@@ -1,230 +1,232 @@
 package main
 
 import (
-	"context"
-	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
-	"time"
+	"strings"
 
 	"github.com/jymchng/evra/internal/client"
 	"github.com/jymchng/evra/internal/core"
 )
 
-func init() {
-	subcommands["agent"] = runAgentCommand
-}
+func init() { subcommands["agent"] = runAgent }
 
-func runAgentCommand(args []string, stdout, stderr io.Writer) int {
-	g, rest := parseGlobal(args)
-	if len(rest) == 0 {
-		fmt.Fprintln(stderr, "usage: evra agent <create|list|get|delete> [flags]")
-		return 2
+// runAgent dispatches `evra agent <subcommand>`.
+func runAgent(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, agentUsage)
+		return exitUsage
 	}
-	switch rest[0] {
+	sub, rest := args[0], args[1:]
+	switch sub {
 	case "create":
-		return agentCreate(g, rest[1:], stdout, stderr)
+		return agentCreate(rest, stdout, stderr)
 	case "list", "ls":
-		return agentList(g, rest[1:], stdout, stderr)
+		return agentList(rest, stdout, stderr)
 	case "get", "show":
-		return agentGet(g, rest[1:], stdout, stderr)
+		return agentGet(rest, stdout, stderr)
 	case "delete", "rm":
-		return agentDelete(g, rest[1:], stdout, stderr)
+		return agentDelete(rest, stdout, stderr)
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, agentUsage)
+		return exitOK
 	default:
-		fmt.Fprintf(stderr, "evra agent: unknown subcommand %q\n", rest[0])
-		return 2
+		fmt.Fprintf(stderr, "evra agent: unknown subcommand %q\n\n%s", sub, agentUsage)
+		return exitUsage
 	}
 }
 
-func agentCreate(g globalFlags, args []string, stdout, stderr io.Writer) int {
-	fs := flagSet("agent create", stderr)
+const agentUsage = `usage: evra agent <command> [flags]
+
+Commands:
+  create   Create an agent
+  list     List agents
+  get      Show one agent
+  delete   Delete an agent
+`
+
+// agentCreate implements `evra agent create`.
+func agentCreate(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra agent create", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
 	name := fs.String("name", "", "agent name (required)")
-	description := fs.String("description", "", "human description")
-	model := fs.String("model", envOr("EVRA_MODEL", "claude-sonnet-5-5"), "model identifier")
-	provider := fs.String("provider", envOr("EVRA_PROVIDER", "anthropic"), "model provider")
-	mode := fs.String("mode", "autonomous", "autonomy mode: guided|adaptive|autonomous")
-	maxRuntime := fs.Int("max-runtime", 3600, "max runtime in seconds")
-	maxBudget := fs.Float64("max-budget", 5.0, "max spend in USD")
-	maxTurns := fs.Int("max-turns", 200, "max model turns")
-	caps := fs.String("capabilities", "bash,delegation", "comma-separated capabilities")
-	if err := fs.Parse(args); err != nil {
-		return 2
+	model := fs.String("model", defaultModel(), "model identifier")
+	provider := fs.String("provider", defaultProvider(), "model provider")
+	description := fs.String("description", "", "human-readable description")
+	mode := fs.String("mode", string(core.ModeAutonomous), "autonomy mode: guided|adaptive|autonomous")
+	maxBudget := fs.Float64("max-budget", 5, "maximum spend in USD")
+	maxRuntime := fs.Int("max-runtime", 3600, "maximum wall-clock seconds")
+	capabilities := fs.String("capabilities", "", "comma-separated capability list")
+	systemPrompt := fs.String("system-prompt", "", "system prompt")
+
+	code, ok, _ := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
 	}
 	if *name == "" {
-		fmt.Fprintln(stderr, "evra agent create: --name is required")
-		return 2
+		return usageError(stderr, "agent create: --name is required")
 	}
-	m, err := modeFromFlag(*mode)
+	autonomy, err := core.ParseAutonomyMode(*mode)
 	if err != nil {
-		fmt.Fprintln(stderr, "evra agent create:", err)
-		return 2
+		return usageError(stderr, "agent create: %v", err)
 	}
 
-	execution := core.DefaultExecutionConfig()
-	execution.Mode = m
-	execution.MaxRuntimeSec = *maxRuntime
-	execution.MaxBudgetUSD = *maxBudget
-	execution.MaxTurns = *maxTurns
+	exec := core.DefaultExecutionConfig()
+	exec.Mode = autonomy
+	exec.MaxBudgetUSD = *maxBudget
+	exec.MaxRuntimeSec = *maxRuntime
 
-	agent, err := g.newClient().CreateAgent(context.Background(), client.AgentCreate{
+	in := client.AgentCreate{
 		Name:         *name,
 		Description:  *description,
 		Model:        *model,
 		Provider:     *provider,
 		Runtime:      core.RuntimeFreehand,
-		Capabilities: splitList(*caps),
-		Execution:    execution,
-		Sandbox:      core.SandboxConfig{Executor: "local"},
-	})
+		SystemPrompt: *systemPrompt,
+		Execution:    exec,
+		Capabilities: splitCSV(*capabilities),
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	c := newAPIClient(cf)
+	ag, err := c.CreateAgent(ctx, in)
 	if err != nil {
 		return fail(stderr, err)
 	}
-	if g.json {
-		writeJSONLine(stdout, agent)
-		return 0
+	if cf.json {
+		if err := emitJSON(stdout, ag); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
 	}
 	fmt.Fprintf(stdout, "created agent %s  %s  mode=%s  max_budget=$%.2f\n",
-		agent.ID, agent.Name, agent.Execution.Mode, agent.Execution.MaxBudgetUSD)
-	return 0
+		ag.ID, ag.Name, ag.Execution.Mode, ag.Execution.MaxBudgetUSD)
+	return exitOK
 }
 
-func agentList(g globalFlags, args []string, stdout, stderr io.Writer) int {
-	fs := flagSet("agent list", stderr)
-	name := fs.String("name", "", "filter by exact name")
-	if err := fs.Parse(args); err != nil {
-		return 2
+// agentList implements `evra agent list`.
+func agentList(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra agent list", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	name := fs.String("name", "", "filter by name")
+	limit := fs.String("limit", "", "maximum results")
+
+	code, ok, _ := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
 	}
-	filter := map[string]string{}
-	if *name != "" {
-		filter["name"] = *name
-	}
-	agents, err := g.newClient().ListAgents(context.Background(), filter)
+	filter := map[string]string{"name": *name, "limit": *limit}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	agents, err := newAPIClient(cf).ListAgents(ctx, filter)
 	if err != nil {
 		return fail(stderr, err)
 	}
-	if g.json {
-		writeJSONLine(stdout, map[string]any{"agents": agents})
-		return 0
+	if cf.json {
+		if err := emitJSON(stdout, map[string]any{"agents": agents}); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
 	}
 	if len(agents) == 0 {
 		fmt.Fprintln(stdout, "no agents")
-		return 0
+		return exitOK
 	}
-	printAgents(stdout, agents)
-	return 0
+	rows := make([][]string, 0, len(agents))
+	for _, a := range agents {
+		rows = append(rows, []string{a.ID, a.Name, a.Model, string(a.Execution.Mode), formatTime(a.CreatedAt)})
+	}
+	printTable(stdout, []string{"ID", "NAME", "MODEL", "MODE", "CREATED"}, rows)
+	return exitOK
 }
 
-func agentGet(g globalFlags, args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: evra agent get <agent_id>")
-		return 2
+// agentGet implements `evra agent get`.
+func agentGet(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra agent get", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
 	}
-	agent, err := g.newClient().GetAgent(context.Background(), args[0])
+	if len(rest) != 1 {
+		return usageError(stderr, "agent get: exactly one agent id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	ag, err := newAPIClient(cf).GetAgent(ctx, rest[0])
 	if err != nil {
 		return fail(stderr, err)
 	}
-	if g.json {
-		writeJSONLine(stdout, agent)
-		return 0
+	if cf.json {
+		if err := emitJSON(stdout, ag); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
 	}
-	printAgents(stdout, []*core.Agent{agent})
-	fmt.Fprintf(stdout, "\ndescription: %s\ncapabilities: %v\n",
-		orDash(agent.Description), agent.Capabilities)
-	return 0
+	st := newStyle(stdout)
+	fmt.Fprintf(stdout, "%s  %s\n", st.bold(ag.ID), ag.Name)
+	fmt.Fprintf(stdout, "  model      %s (%s)\n", ag.Model, ag.Provider)
+	fmt.Fprintf(stdout, "  runtime    %s\n", ag.Runtime)
+	fmt.Fprintf(stdout, "  mode       %s\n", ag.Execution.Mode)
+	fmt.Fprintf(stdout, "  budget     $%.2f / %ds\n", ag.Execution.MaxBudgetUSD, ag.Execution.MaxRuntimeSec)
+	fmt.Fprintf(stdout, "  version    %d\n", ag.Version)
+	if ag.Description != "" {
+		fmt.Fprintf(stdout, "  about      %s\n", ag.Description)
+	}
+	if len(ag.Capabilities) > 0 {
+		fmt.Fprintf(stdout, "  abilities  %v\n", ag.Capabilities)
+	}
+	return exitOK
 }
 
-func agentDelete(g globalFlags, args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: evra agent delete <agent_id>")
-		return 2
+// agentDelete implements `evra agent delete`.
+func agentDelete(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra agent delete", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
 	}
-	if err := g.newClient().DeleteAgent(context.Background(), args[0]); err != nil {
+	if len(rest) != 1 {
+		return usageError(stderr, "agent delete: exactly one agent id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	if err := newAPIClient(cf).DeleteAgent(ctx, rest[0]); err != nil {
 		return fail(stderr, err)
 	}
-	fmt.Fprintf(stdout, "deleted %s\n", args[0])
-	return 0
+	if cf.json {
+		_ = emitJSON(stdout, map[string]string{"deleted": rest[0]})
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "deleted agent %s\n", rest[0])
+	return exitOK
 }
 
-// task helpers shared by the run and task commands.
-
-func writeJSONLine(out io.Writer, v any) {
-	enc := json.NewEncoder(out)
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(v)
-}
-
-func splitList(s string) []string {
+// splitCSV splits a comma-separated list, trimming blanks.
+func splitCSV(s string) []string {
 	if s == "" {
 		return nil
 	}
-	var out []string
-	for _, part := range splitComma(s) {
-		if part != "" {
+	out := []string{}
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
 			out = append(out, part)
 		}
 	}
 	return out
 }
 
-func splitComma(s string) []string {
-	var out []string
-	cur := ""
-	for _, r := range s {
-		if r == ',' {
-			out = append(out, trimSpace(cur))
-			cur = ""
-			continue
-		}
-		cur += string(r)
-	}
-	out = append(out, trimSpace(cur))
-	return out
-}
-
-func trimSpace(s string) string {
-	start, end := 0, len(s)
-	for start < end && (s[start] == ' ' || s[start] == '\t') {
-		start++
-	}
-	for end > start && (s[end-1] == ' ' || s[end-1] == '\t') {
-		end--
-	}
-	return s[start:end]
-}
-
-func orDash(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
-}
-
-// waitForTerminal polls a task until it reaches a terminal state or the
-// deadline expires.
-func waitForTerminal(ctx context.Context, c *client.Client, taskID string, deadline time.Duration, onUpdate func(*core.Task)) (*core.Task, error) {
-	end := time.Now().Add(deadline)
-	last := core.TaskState("")
-	for {
-		task, err := c.GetTask(ctx, taskID)
-		if err != nil {
-			return nil, err
-		}
-		if task.State != last {
-			last = task.State
-			if onUpdate != nil {
-				onUpdate(task)
-			}
-		}
-		if task.State.Terminal() {
-			return task, nil
-		}
-		if time.Now().After(end) {
-			return task, fmt.Errorf("timed out waiting for task %s (state %s)", taskID, task.State)
-		}
-		select {
-		case <-ctx.Done():
-			return task, ctx.Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
-}
+// compile-time assertion that the client types used here stay in sync.
+var _ = client.AgentCreate{}

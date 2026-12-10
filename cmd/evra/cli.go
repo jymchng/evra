@@ -40,10 +40,13 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-// hoistGlobalFlags moves --server/--token/--json (with their values) to the end
-// of the argument list without disturbing the subcommand in position 0.
+// hoistGlobalFlags lets `evra --server URL agent create ...` work by moving
+// global flags to just after the command words (at most two: command and
+// subcommand), where each subcommand's flag parser expects them. Flags already
+// in the right place are left untouched.
 func hoistGlobalFlags(args []string) []string {
-	var globals, rest []string
+	var globals []string
+	var positional []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -56,13 +59,22 @@ func hoistGlobalFlags(args []string) []string {
 		case strings.HasPrefix(a, "--server=") || strings.HasPrefix(a, "--token=") || a == "--json":
 			globals = append(globals, a)
 		default:
-			rest = append(rest, a)
+			positional = append(positional, a)
 		}
 	}
-	if len(rest) == 0 {
+	if len(globals) == 0 || len(positional) == 0 {
 		return args
 	}
-	return append(rest, globals...)
+	// Command words are the leading non-flag tokens (at most two).
+	words := 0
+	for words < len(positional) && words < 2 && !strings.HasPrefix(positional[words], "-") {
+		words++
+	}
+	out := make([]string, 0, len(args))
+	out = append(out, positional[:words]...)
+	out = append(out, globals...)
+	out = append(out, positional[words:]...)
+	return out
 }
 
 // subcommands is populated by the cli_*.go files.

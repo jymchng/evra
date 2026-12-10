@@ -2,87 +2,114 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
-	"strings"
-	"time"
 
 	"github.com/jymchng/evra/internal/client"
 	"github.com/jymchng/evra/internal/core"
 )
 
-func init() {
-	subcommands["run"] = runRunCommand
-}
+func init() { subcommands["run"] = runRun }
 
-// runRunCommand submits one task and waits for the result. When --server is
-// unreachable and a provider API key is configured, it falls back to an
-// in-process server so `evra run "..."` works with zero setup.
-func runRunCommand(args []string, stdout, stderr io.Writer) int {
-	g, rest := parseGlobal(args)
-	fs := flagSet("run", stderr)
-	agentRef := fs.String("agent", "", "agent id or name (default: create/use one named 'default')")
-	model := fs.String("model", envOr("EVRA_MODEL", "claude-sonnet-5-5"), "model identifier")
-	timeout := fs.Duration("timeout", 30*time.Minute, "overall timeout")
-	local := fs.Bool("local", false, "run against an in-process server instead of a remote one")
-	if err := fs.Parse(rest); err != nil {
-		return 2
+// runRun implements `evra run`: submit one task, stream it to completion and
+// print the final result. It talks to an EVRA server over the HTTP API.
+func runRun(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra run", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	agent := fs.String("agent", "", "agent id (an ephemeral agent is created when empty)")
+	model := fs.String("model", "", "model identifier")
+	provider := fs.String("provider", "", "model provider")
+	mode := fs.String("mode", string(core.ModeAutonomous), "autonomy mode: guided|adaptive|autonomous")
+	idem := fs.String("idempotency-key", "", "idempotency key for safe replay")
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
 	}
-	input := strings.Join(fs.Args(), " ")
-	if input == "" {
-		fmt.Fprintln(stderr, `usage: evra run "your task"`)
-		return 2
+	prompt := joinPrompt(rest)
+	if prompt == "" {
+		return usageError(stderr, "run: a prompt is required")
+	}
+	autonomy, err := core.ParseAutonomyMode(*mode)
+	if err != nil {
+		return usageError(stderr, "run: %v", err)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	ctx, cancel := context.WithTimeout(ctx, *timeout)
+	ctx, cancel := signalContext()
 	defer cancel()
+	c := newAPIClient(cf)
 
-	if *local {
-		return runLocal(ctx, *model, input, stdout, stderr)
-	}
-
-	c := g.newClient()
-	agentID, err := ensureAgent(ctx, c, *agentRef, *model)
+	agentID, err := ensureAgent(ctx, c, *agent, *model, *provider, string(autonomy))
 	if err != nil {
 		return fail(stderr, err)
 	}
-	ref, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{Input: input}, "")
+	if *model == "" {
+		*model = defaultModel()
+	}
+
+	ref, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
+		Input:     prompt,
+		Execution: &core.ExecutionConfig{Mode: autonomy},
+	}, *idem)
 	if err != nil {
 		return fail(stderr, err)
 	}
-	if g.json {
-		writeJSONLine(stdout, ref)
+
+	stream, err := c.StreamEvents(ctx, ref.TaskID)
+	if err != nil {
+		return fail(stderr, err)
 	}
-	return watchTask(ctx, g, c, ref.TaskID, stdout, stderr, *timeout)
+	defer stream.Close()
+
+	var tools int
+	for {
+		ev, serr, done := streamNext(stream)
+		if done {
+			if serr != nil {
+				return fail(stderr, serr)
+			}
+			return runFinish(ctx, c, ref.TaskID, stdout, stderr, cf.json)
+		}
+		switch ev.Type {
+		case "tool.start":
+			tools++
+			tool, _ := ev.Data["tool"].(string)
+			cmd, _ := ev.Data["command"].(string)
+			fmt.Fprintf(stderr, "⏺ %-8s %s\n", tool, truncateRunes(cmd, 100))
+		case "model.delta":
+			// Streaming deltas are shown as they arrive only on a TTY;
+			// piped output receives the final result once.
+			if text, ok := ev.Data["text"].(string); ok && newStyle(stdout).enabled {
+				fmt.Fprint(stdout, text)
+			}
+		case "task.failed":
+			msg, _ := ev.Data["error"].(string)
+			fmt.Fprintf(stderr, "evra: task failed: %s\n", msg)
+			return exitError
+		case "task.cancelled":
+			fmt.Fprintln(stderr, "■ cancelled")
+			return exitOK
+		}
+	}
 }
 
-// ensureAgent resolves an agent reference, creating a default agent when none
-// is specified and the named agent does not exist.
-func ensureAgent(ctx context.Context, c *client.Client, ref, model string) (string, error) {
-	if ref != "" {
-		return resolveAgent(ctx, c, ref)
-	}
-	agents, err := c.ListAgents(ctx, map[string]string{"name": "default"})
+// runFinish prints the final result of a one-shot run.
+func runFinish(ctx context.Context, c *client.Client, taskID string, stdout, stderr io.Writer, asJSON bool) int {
+	res, err := c.Result(ctx, taskID)
 	if err != nil {
-		return "", err
+		return fail(stderr, err)
 	}
-	if len(agents) > 0 {
-		return agents[0].ID, nil
+	if asJSON {
+		_ = emitJSON(stdout, res)
+		return exitOK
 	}
-	execution := core.DefaultExecutionConfig()
-	agent, err := c.CreateAgent(ctx, client.AgentCreate{
-		Name:      "default",
-		Model:     model,
-		Runtime:   core.RuntimeFreehand,
-		Execution: execution,
-		Sandbox:   core.SandboxConfig{Executor: "local"},
-	})
-	if err != nil {
-		return "", err
+	if newStyle(stdout).enabled && res.Output != "" {
+		fmt.Fprintln(stdout)
 	}
-	return agent.ID, nil
+	if res.Output != "" {
+		fmt.Fprintln(stdout, res.Output)
+	}
+	return exitOK
 }

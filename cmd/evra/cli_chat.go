@@ -1,69 +1,74 @@
 package main
 
 import (
-	"context"
-	"fmt"
+	"flag"
 	"io"
 	"os"
-	"os/signal"
 
 	"github.com/jymchng/evra/internal/core"
 	"github.com/jymchng/evra/internal/tui"
 )
 
-func init() {
-	subcommands["chat"] = runChatCommand
-}
+func init() { subcommands["chat"] = runChat }
 
-func runChatCommand(args []string, stdout, stderr io.Writer) int {
-	g, rest := parseGlobal(args)
-	fs := flagSet("chat", stderr)
-	agentRef := fs.String("agent", "", "agent id or name (required)")
-	model := fs.String("model", "", "model to display in the header")
-	mode := fs.String("mode", "autonomous", "autonomy mode: guided|adaptive|autonomous")
-	plain := fs.Bool("plain", false, "plain text output (no TUI)")
-	if err := fs.Parse(rest); err != nil {
-		return 2
+// runChat implements `evra chat`: it starts the Claude-Code-styled terminal
+// client against the configured EVRA server.
+func runChat(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra chat", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	agent := fs.String("agent", "", "agent id (an ephemeral agent is created when empty)")
+	model := fs.String("model", "", "model identifier")
+	provider := fs.String("provider", "", "model provider")
+	mode := fs.String("mode", string(core.ModeAutonomous), "initial autonomy mode: guided|adaptive|autonomous")
+	workspace := fs.String("workspace", "", "workspace path shown in the header")
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
 	}
-	if *agentRef == "" {
-		fmt.Fprintln(stderr, "evra chat: --agent is required")
-		return 2
+	if len(rest) > 0 {
+		return usageError(stderr, "chat: unexpected arguments: %v", rest)
 	}
-	m, err := modeFromFlag(*mode)
+	autonomy, err := core.ParseAutonomyMode(*mode)
 	if err != nil {
-		fmt.Fprintln(stderr, "evra chat:", err)
-		return 2
+		return usageError(stderr, "chat: %v", err)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
+	ctx, cancel := signalContext()
+	defer cancel()
+	c := newAPIClient(cf)
 
-	c := g.newClient()
-	id, err := resolveAgent(ctx, c, *agentRef)
+	agentID, err := ensureAgent(ctx, c, *agent, *model, *provider, string(autonomy))
 	if err != nil {
 		return fail(stderr, err)
 	}
-	wd, _ := os.Getwd()
-
-	return runTUI(ctx, tui.Options{
-		Client:    c,
-		AgentID:   id,
-		Model:     *model,
-		Mode:      m,
-		Version:   version,
-		Workspace: wd,
-		Plain:     *plain,
-		Out:       stdout,
-	}, stderr)
-}
-
-// runTUI is separated so tests can substitute it.
-var runTUI = func(ctx context.Context, opts tui.Options, stderr io.Writer) int {
-	if err := tui.Run(ctx, opts); err != nil {
-		fmt.Fprintln(stderr, "evra chat:", err)
-		return 1
+	effectiveModel := *model
+	if effectiveModel == "" {
+		effectiveModel = defaultModel()
 	}
-	return 0
-}
+	ws := *workspace
+	if ws == "" {
+		ws, _ = os.Getwd()
+	}
 
-var _ = core.ModeAutonomous
+	opts := tui.Options{
+		Client:    c,
+		AgentID:   agentID,
+		Model:     effectiveModel,
+		Mode:      autonomy,
+		Workspace: ws,
+		Version:   version,
+		Plain:     cf.json, // --json forces the plain renderer for scripting
+		Out:       stdout,
+	}
+	// The TUI draws to the terminal directly; stdout is the logical sink for
+	// the plain fallback.
+	if f, ok := stdout.(*os.File); ok {
+		opts.Out = f
+	}
+	if err := tui.Run(ctx, opts); err != nil {
+		return fail(stderr, err)
+	}
+	return exitOK
+}

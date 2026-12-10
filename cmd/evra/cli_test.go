@@ -1,0 +1,275 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// apiStub serves the subset of the Agent API used by the CLI tests.
+func apiStub(t *testing.T) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/agents", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			_, _ = w.Write([]byte(`{"agents":[{"id":"agt_1","name":"researcher","model":"m","execution":{"mode":"autonomous"},"created_at":"2026-12-10T10:00:00Z"}]}`))
+		case http.MethodPost:
+			var in map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if in["name"] == "" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":{"code":"invalid","message":"name required"}}`))
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"agt_new","name":"` + in["name"].(string) + `","version":1,"execution":{"mode":"guided","max_budget":5}}`))
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	})
+	mux.HandleFunc("/v1/agents/agt_1", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"agt_1","name":"researcher","model":"m","execution":{"mode":"autonomous"}}`))
+	})
+	mux.HandleFunc("/v1/agents/agt_new/tasks", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"task_id":"tsk_1","state":"CREATED"}`))
+	})
+	mux.HandleFunc("/v1/agents/agt_1/tasks", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"task_id":"tsk_1","state":"CREATED"}`))
+	})
+	mux.HandleFunc("/v1/tasks/tsk_1/events/stream", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"type\":\"task.started\"}\n\n"))
+		_, _ = w.Write([]byte("data: {\"type\":\"tool.start\",\"data\":{\"tool\":\"bash\",\"command\":\"rg foo\"}}\n\n"))
+		_, _ = w.Write([]byte("data: {\"type\":\"task.completed\",\"data\":{\"tokens\":12400,\"cost_usd\":0.04}}\n\n"))
+	})
+	mux.HandleFunc("/v1/tasks/tsk_1/result", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"task_id":"tsk_1","state":"COMPLETED","output":"the answer"}`))
+	})
+	mux.HandleFunc("/v1/tasks/tsk_1", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"task_id":"tsk_1","agent_id":"agt_1","state":"COMPLETED","result":"the answer"}`))
+	})
+	mux.HandleFunc("/v1/sessions", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"sessions":[{"session_id":"ses_1","agent_id":"agt_1","status":"running"}]}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func run(args ...string) (int, string, string) {
+	var out, errb bytes.Buffer
+	code := runCLI(args, &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+func TestCLINoArgsIsUsage(t *testing.T) {
+	t.Parallel()
+	code, _, errOut := run()
+	if code != exitUsage {
+		t.Fatalf("code %d", code)
+	}
+	if !strings.Contains(errOut, "Usage:") {
+		t.Fatalf("missing usage: %q", errOut)
+	}
+}
+
+func TestCLIVersion(t *testing.T) {
+	t.Parallel()
+	code, out, _ := run("version")
+	if code != exitOK || !strings.Contains(out, "evra") {
+		t.Fatalf("code %d out %q", code, out)
+	}
+}
+
+func TestCLIUnknownCommand(t *testing.T) {
+	t.Parallel()
+	code, _, errOut := run("frobnicate")
+	if code != exitUsage || !strings.Contains(errOut, "unknown command") {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+}
+
+func TestCLIServerSubcommandLinked(t *testing.T) {
+	t.Parallel()
+	// `server` must dispatch to the linked server entrypoint rather than
+	// reporting "not linked". We point it at an invalid address so it fails
+	// fast without binding anything.
+	code, _, errOut := run("server", "--addr", "127.0.0.1:-1")
+	if strings.Contains(errOut, "not linked") {
+		t.Fatalf("server subcommand is not linked: %q", errOut)
+	}
+	if code == exitOK {
+		t.Fatalf("expected a failure starting on an invalid address")
+	}
+}
+
+func TestAgentListPlain(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, out, errOut := run("agent", "list", "--server", srv.URL)
+	if code != exitOK {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+	for _, want := range []string{"ID", "agt_1", "researcher", "autonomous"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in %q", want, out)
+		}
+	}
+}
+
+func TestAgentListJSON(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, out, errOut := run("agent", "list", "--server", srv.URL, "--json")
+	if code != exitOK {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+	var payload struct {
+		Agents []struct{ ID string } `json:"agents"`
+	}
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatalf("decode: %v (%q)", err, out)
+	}
+	if len(payload.Agents) != 1 || payload.Agents[0].ID != "agt_1" {
+		t.Fatalf("unexpected payload %+v", payload)
+	}
+}
+
+func TestAgentCreateRequiresName(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, _, errOut := run("agent", "create", "--server", srv.URL)
+	if code != exitUsage || !strings.Contains(errOut, "--name is required") {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+}
+
+func TestAgentCreate(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, out, errOut := run("agent", "create", "--server", srv.URL, "--name", "planner", "--mode", "guided")
+	if code != exitOK {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+	if !strings.Contains(out, "agt_new") || !strings.Contains(out, "guided") {
+		t.Fatalf("out %q", out)
+	}
+}
+
+func TestAgentCreateRejectsBadMode(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, _, errOut := run("agent", "create", "--server", srv.URL, "--name", "x", "--mode", "chaos")
+	if code != exitUsage || !strings.Contains(errOut, "unknown autonomy mode") {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+}
+
+func TestAgentDelete(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, out, errOut := run("agent", "delete", "--server", srv.URL, "agt_1")
+	if code != exitOK || !strings.Contains(out, "deleted agent agt_1") {
+		t.Fatalf("code %d out %q err %q", code, out, errOut)
+	}
+}
+
+func TestTaskSubmitUsesAgent(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, out, errOut := run("task", "submit", "--server", srv.URL, "--agent", "agt_1", "hello", "world")
+	if code != exitOK {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+	if !strings.Contains(out, "tsk_1") {
+		t.Fatalf("out %q", out)
+	}
+}
+
+func TestTaskSubmitEphemeralAgent(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, out, errOut := run("task", "submit", "--server", srv.URL, "--model", "m", "do work")
+	if code != exitOK {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+	if !strings.Contains(out, "tsk_1") {
+		t.Fatalf("out %q", out)
+	}
+}
+
+func TestTaskWatchStreams(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, out, errOut := run("task", "watch", "--server", srv.URL, "tsk_1")
+	if code != exitOK {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+	if !strings.Contains(out, "tool.start") && !strings.Contains(out, "⏺ bash") {
+		t.Fatalf("stream output missing tool line: %q", out)
+	}
+	if !strings.Contains(out, "COMPLETED") {
+		t.Fatalf("missing final state: %q", out)
+	}
+}
+
+func TestTaskWatchJSON(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, out, errOut := run("task", "watch", "--server", srv.URL, "--json", "tsk_1")
+	if code != exitOK {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+	if !strings.Contains(out, `"type":"tool.start"`) && !strings.Contains(out, `"type": "tool.start"`) {
+		t.Fatalf("missing JSON event: %q", out)
+	}
+}
+
+func TestTaskResult(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, out, errOut := run("task", "result", "--server", srv.URL, "tsk_1")
+	if code != exitOK || !strings.Contains(out, "the answer") {
+		t.Fatalf("code %d out %q err %q", code, out, errOut)
+	}
+}
+
+func TestSessionList(t *testing.T) {
+	t.Parallel()
+	srv := apiStub(t)
+	code, out, errOut := run("session", "list", "--server", srv.URL)
+	if code != exitOK {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+	if !strings.Contains(out, "ses_1") || !strings.Contains(out, "running") {
+		t.Fatalf("out %q", out)
+	}
+}
+
+func TestTaskSubmitRequiresPrompt(t *testing.T) {
+	t.Parallel()
+	code, _, errOut := run("task", "submit", "--agent", "agt_1")
+	if code != exitUsage || !strings.Contains(errOut, "prompt is required") {
+		t.Fatalf("code %d err %q", code, errOut)
+	}
+}
+
+func TestTruncateRunes(t *testing.T) {
+	t.Parallel()
+	if got := truncateRunes("abcdef", 3); got != "abc…" {
+		t.Fatalf("got %q", got)
+	}
+	if got := truncateRunes("abc", 10); got != "abc" {
+		t.Fatalf("got %q", got)
+	}
+}
