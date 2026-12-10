@@ -1,15 +1,13 @@
 name: Release
 
+# Manual re-release for an existing tag. Normal releases run as the `release`
+# job in ci.yml, because a tag pushed by the workflow token does not trigger
+# `push: tags` events.
 on:
-  push:
-    tags: ['v*']
-  # A tag pushed by the CI workflow's own GITHUB_TOKEN does not trigger `push`
-  # events (GitHub suppresses recursive runs). The tag job therefore dispatches
-  # this workflow explicitly with workflow_dispatch, which GITHUB_TOKEN may use.
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to release (e.g. v0.1.0)'
+        description: 'Existing tag to release (e.g. v0.1.0)'
         required: true
         type: string
 
@@ -18,26 +16,12 @@ permissions:
 
 jobs:
   goreleaser:
-    name: Build and publish
+    name: Publish ${{ inputs.tag }}
     runs-on: ubuntu-latest
     steps:
-      - name: Resolve ref
-        id: ref
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          if [ -n "$INPUT_TAG" ]; then
-            echo "ref=refs/tags/$INPUT_TAG" >> "$GITHUB_OUTPUT"
-            echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$GITHUB_REF" >> "$GITHUB_OUTPUT"
-            echo "tag=$REF_NAME" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.ref.outputs.ref }}
+          ref: refs/tags/${{ inputs.tag }}
           fetch-depth: 0
 
       - uses: actions/setup-go@v5

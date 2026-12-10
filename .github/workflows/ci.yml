@@ -56,10 +56,8 @@ jobs:
             CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/evra
           done
 
-  # On main only: after verification succeeds, derive and push the next
-  # semantic version tag. The tag then triggers release.yml.
-  tag:
-    name: Tag release
+  release:
+    name: Tag and publish
     needs: verify
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -82,10 +80,10 @@ jobs:
           range="$last..HEAD"
           [ "$last" = "v0.0.0" ] && range="HEAD"
           commits=$(git log --format='%s%n%b' "$range" 2>/dev/null || git log --format='%s%n%b' HEAD)
-          if echo "$commits" | grep -qE '^(feat|fix|perf|refactor|docs|test|chore|build|ci)(\(.+\))?!:|BREAKING CHANGE:'; then
+          if echo "$commits" | grep -qE '^[a-z]+(\(.+\))?!:|BREAKING CHANGE:'; then
             major=$((major+1)); minor=0; patch=0
           elif echo "$commits" | grep -qE '^feat(\(.+\))?:'; then
-            if [ "$major" -eq 0 ]; then minor=$((minor+1)); patch=0; else minor=$((minor+1)); patch=0; fi
+            minor=$((minor+1)); patch=0
           else
             patch=$((patch+1))
           fi
@@ -97,19 +95,25 @@ jobs:
         env:
           NEXT: ${{ steps.nextver.outputs.next }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git rev-parse -q --verify "refs/tags/$NEXT" >/dev/null; then
-            echo "tag $NEXT already exists; skipping"
+            echo "tag $NEXT already exists; reusing it"
           else
             git tag -a "$NEXT" -m "Release $NEXT"
             git push origin "$NEXT"
           fi
 
-      - name: Dispatch release workflow
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEXT: ${{ steps.nextver.outputs.next }}
-        run: |
-          gh workflow run release.yml --ref main -f tag="$NEXT"
-          echo "dispatched release.yml for $NEXT"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
