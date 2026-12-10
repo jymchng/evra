@@ -16,6 +16,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `Config.Redacted` now redacts database credentials properly (it previously
+  left the password in place when truncating at `@`).
+- A task cancelled during session setup ends `CANCELLED`, not `FAILED`.
+- A provider failure now persists `FAILED` reliably instead of leaving the task
+  `RUNNING`.
+- The executor's completion event carries `output`, so clients can render the
+  answer from the stream.
+- Windows and macOS cross-builds work: process-group handling is build-tagged.
 - Executor no longer cancels a task's run context when submission returns.
 - Task version tracking now mirrors the store's compare-and-swap result.
 - Sandbox root is the session workspace, keeping `memory/transcript.json`

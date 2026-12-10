@@ -124,6 +124,13 @@ func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Age
 
 	session, err := e.ensureSession(ctx, task, agent)
 	if err != nil {
+		// A cancelled run during setup is a cancellation, not a failure.
+		if ctx.Err() != nil {
+			task.Error = "cancelled"
+			_ = e.transition(context.WithoutCancel(ctx), task, core.TaskCancelled)
+			e.recordEvent(ctx, task, nil, core.Event{Type: "task.cancelled"})
+			return
+		}
 		e.fail(ctx, task, err)
 		return
 	}
@@ -167,13 +174,21 @@ func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Age
 	}
 
 	// The runtime owns strategy but not persistence: it annotates the task
-	// cursor, and the executor alone decides the terminal transition.
+	// cursor, and the executor alone decides the terminal transition. Reset to
+	// the persisted RUNNING state in case an earlier failure in this attempt
+	// left a local terminal state behind.
 	task.State = core.TaskRunning
+	if stored, serr := s.Store.GetTask(ctx, task.ID); serr == nil {
+		task.Version = stored.Version
+		if stored.State != core.TaskRunning {
+			task.State = stored.State
+		}
+	}
 	result, err := e.engine.Run(ctx, cfg)
 	switch {
 	case err == nil:
 		e.finish(ctx, task, session, result, started)
-	case errors.Is(err, runtime.ErrCancelled) || errors.Is(err, context.Canceled):
+	case errors.Is(err, runtime.ErrCancelled) || errors.Is(err, context.Canceled) || ctx.Err() != nil:
 		task.Error = "cancelled"
 		task.State = core.TaskRunning
 		_ = e.transition(context.WithoutCancel(ctx), task, core.TaskCancelled)
@@ -197,6 +212,7 @@ func (e *Executor) finish(ctx context.Context, task *core.Task, session *core.Se
 		Type: "task.completed",
 		Data: map[string]any{
 			"turns":      res.Turns,
+			"output":     res.Output,
 			"tokens":     res.Usage.Total(),
 			"cost_usd":   res.Cost,
 			"elapsed_ms": res.Elapsed.Milliseconds(),
@@ -210,6 +226,18 @@ func (e *Executor) fail(ctx context.Context, task *core.Task, cause error) {
 	task.Error = cause.Error()
 	now := core.Now()
 	task.FinishedAt = &now
+	// A task that never reached RUNNING (e.g. session creation failed) is
+	// still ACCEPTED; both edges are legal.
+	task.State = core.TaskRunning
+	if stored, serr := e.srv.Store.GetTask(context.WithoutCancel(ctx), task.ID); serr == nil {
+		task.Version = stored.Version
+		if stored.State.Terminal() {
+			return
+		}
+		if stored.State == core.TaskAccepted || stored.State == core.TaskCreated {
+			task.State = stored.State
+		}
+	}
 	if err := e.transition(context.WithoutCancel(ctx), task, core.TaskFailed); err != nil {
 		slog.Warn("persist failed task", "task_id", task.ID, "err", err)
 	}

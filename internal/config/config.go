@@ -124,11 +124,25 @@ func (c Config) Redacted() Config {
 	if c.APIToken != "" {
 		c.APIToken = "***"
 	}
-	if c.DBURL != "" && strings.Contains(c.DBURL, "@") {
-		i := strings.Index(c.DBURL, "@")
-		c.DBURL = c.DBURL[:i] + "@***"
+	if c.DBURL != "" {
+		c.DBURL = redactDSN(c.DBURL)
 	}
 	return c
+}
+
+// redactDSN removes credentials from a database URL, keeping the scheme, host
+// and database name so the value stays useful for logs.
+func redactDSN(dsn string) string {
+	// scheme://user:pass@host/db -> scheme://***@host/db
+	at := strings.LastIndex(dsn, "@")
+	if at < 0 {
+		return dsn
+	}
+	schemeEnd := strings.Index(dsn, "://")
+	if schemeEnd < 0 || schemeEnd > at {
+		return dsn
+	}
+	return dsn[:schemeEnd+3] + "***@" + dsn[at+1:]
 }
 
 func env(k, def string) string {
