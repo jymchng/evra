@@ -638,40 +638,6 @@ func (e *EngineImpl) transitionTask(cfg *Config, next core.TaskState, output, er
 	}
 }
 
-// completionPayload is the terminal event body. It carries the final output and
-// the resource snapshot so a client can render a finished turn from the stream
-// alone.
-func completionPayload(st *runState, output string) map[string]any {
-	return map[string]any{
-		"turn":         st.turn,
-		"output":       output,
-		"output_bytes": len(output),
-		"tokens":       st.meter.Usage().Total(),
-		"cost_usd":     st.meter.Cost(),
-	}
-}
-
-// commandPreview extracts a short, human-readable preview of a tool call so
-// progress lines can show what the model is doing.
-func commandPreview(tool, rawArgs string) string {
-	if rawArgs == "" {
-		return ""
-	}
-	var args map[string]any
-	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
-		return ""
-	}
-	for _, key := range []string{"command", "path", "action", "agent_id"} {
-		if v, ok := args[key].(string); ok && v != "" {
-			if len(v) > 120 {
-				return v[:120] + "…"
-			}
-			return v
-		}
-	}
-	return ""
-}
-
 // transcriptMessages converts transcript entries into model messages.
 func transcriptMessages(tr *Transcript) []model.Message {
 	entries := tr.Entries()

@@ -76,6 +76,30 @@ func (e *Executor) Run(ctx context.Context, taskID string) error {
 	return nil
 }
 
+// Close cancels every in-flight task and waits briefly for the goroutines to
+// stop, so shutdown does not race with task output.
+func (e *Executor) Close() {
+	e.mu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(e.inflight))
+	for _, c := range e.inflight {
+		cancels = append(cancels, c)
+	}
+	e.mu.Unlock()
+	for _, c := range cancels {
+		c()
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		e.mu.Lock()
+		n := len(e.inflight)
+		e.mu.Unlock()
+		if n == 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // Cancel stops an in-flight task. Idempotent.
 func (e *Executor) Cancel(taskID string) {
 	e.mu.Lock()
