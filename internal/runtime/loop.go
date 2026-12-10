@@ -36,6 +36,7 @@ type EngineImpl struct {
 	cancel    atomic.Bool
 	runMu     sync.Mutex
 	runCancel context.CancelFunc
+	runSerial sync.Mutex
 	seq       atomic.Int64
 }
 
@@ -159,6 +160,10 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 	if cfg.Provider == nil {
 		return nil, ErrNoModel
 	}
+	// One engine executes one run at a time; callers that need parallelism
+	// create one engine per session.
+	e.runSerial.Lock()
+	defer e.runSerial.Unlock()
 	now := func() time.Time { return e.now(&cfg) }
 	startedAt := now()
 
