@@ -131,3 +131,27 @@ make e2e      # end-to-end suite with a fake model provider
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+## Status
+
+The PRD is implemented end to end and released:
+
+* **v0.1.2** — [release](https://github.com/jymchng/evra/releases) with binaries
+  for linux/darwin/windows on amd64 and arm64.
+* All packages pass `go test -race ./...` and the e2e suite
+  (`go test -race -tags e2e ./test/e2e/...`).
+* CI on `main` verifies, derives the next semantic version from the commits,
+  tags it and publishes through goreleaser in one workflow.
+
+Verified against a live model: an autonomous agent created a file through the
+sandboxed `bash` tool, verified it, and streamed its progress to the CLI:
+
+```
+$ evra task submit --agent research-agent --wait "Create hello.txt ..."
+  ⏺ bash  printf 'hello from evra' > hello.txt && cat hello.txt
+  Thought for 3s, 1 tool call
+
+● Created `hello.txt` and verified it contains `hello from evra`.
+
+✻ Brewed for 3s
+```
