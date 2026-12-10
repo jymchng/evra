@@ -235,19 +235,17 @@ func watchTask(ctx context.Context, c *client.Client, taskID string, stdout, std
 			continue
 		}
 		switch ev.Type {
-		case "task.accepted", "task.started", "turn.start":
-			fmt.Fprintln(stdout, st.dim(strings.ToUpper(ev.Type)))
 		case "tool.start":
 			tools++
 			tool, _ := ev.Data["tool"].(string)
 			cmd, _ := ev.Data["command"].(string)
-			fmt.Fprintf(stdout, "⏺ %-8s %s\n", tool, truncateRunes(cmd, 100))
-		case "model.delta":
-			if text, ok := ev.Data["text"].(string); ok && text != "" {
-				fmt.Fprint(stdout, text)
+			if cmd != "" {
+				fmt.Fprintf(stdout, "  ⏺ %s  %s\n", tool, truncateRunes(cmd, 100))
+			} else {
+				fmt.Fprintf(stdout, "  ⏺ %s\n", tool)
 			}
 		case "approval.required":
-			fmt.Fprintln(stdout, st.accent("⚠ approval required"))
+			fmt.Fprintln(stdout, st.accent("  ⚠ approval required"))
 		case "task.failed":
 			msg, _ := ev.Data["error"].(string)
 			fmt.Fprintf(stderr, "evra: task failed: %s\n", msg)
@@ -274,19 +272,42 @@ func watchFinish(ctx context.Context, c *client.Client, taskID string, stdout, s
 		return exitOK
 	}
 	elapsed := time.Since(start).Round(time.Second)
-	state := string(task.State)
+	st := newStyle(stdout)
 	switch task.State {
 	case core.TaskCompleted:
-		fmt.Fprintf(stdout, "✓ %s  %s\n", state, elapsed)
+		fmt.Fprintf(stdout, "  Thought for %s, %d %s\n\n", elapsed, tools, plural(tools, "tool call", "tool calls"))
+		if task.Result != "" {
+			fmt.Fprintf(stdout, "● %s\n", indentContinuation(task.Result, "  "))
+		}
+		fmt.Fprintf(stdout, "\n%s\n", st.dim(fmt.Sprintf("✻ %s for %s", costVerb(0), elapsed)))
 	case core.TaskFailed:
-		fmt.Fprintf(stderr, "✗ %s  %s\n", state, elapsed)
+		fmt.Fprintf(stderr, "✗ failed after %s: %s\n", elapsed, task.Error)
 		return exitError
 	case core.TaskCancelled:
-		fmt.Fprintf(stdout, "■ %s  %s\n", state, elapsed)
+		fmt.Fprintf(stdout, "■ cancelled after %s\n", elapsed)
 	default:
-		fmt.Fprintf(stdout, "· %s  %s\n", state, elapsed)
+		fmt.Fprintf(stdout, "· %s after %s\n", task.State, elapsed)
 	}
 	return exitOK
+}
+
+// plural returns one or other depending on n.
+func plural(n int, one, other string) string {
+	if n == 1 {
+		return one
+	}
+	return other
+}
+
+// costVerb rotates the playful turn-summary verb.
+func costVerb(turn int) string {
+	verbs := []string{"Brewed", "Pondered", "Noodled", "Marinated", "Simmered", "Cogitated"}
+	return verbs[turn%len(verbs)]
+}
+
+// indentContinuation indents every line after the first by prefix.
+func indentContinuation(text, prefix string) string {
+	return strings.ReplaceAll(strings.TrimRight(text, "\n"), "\n", "\n"+prefix)
 }
 
 // taskCancel implements `evra task cancel`.

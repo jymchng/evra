@@ -165,9 +165,9 @@ func defaultProvider() string {
 
 // ensureAgent returns agentID, or creates an ephemeral agent when it is empty.
 // It is used by `evra run` and `evra chat` so both work without prior setup.
-func ensureAgent(ctx context.Context, c *client.Client, agentID, model, provider, mode string) (string, error) {
-	if agentID != "" {
-		return agentID, nil
+func ensureAgent(ctx context.Context, c *client.Client, agentRef, model, provider, mode string) (string, error) {
+	if agentRef != "" {
+		return resolveAgent(ctx, c, agentRef)
 	}
 	if model == "" {
 		model = defaultModel()
@@ -187,6 +187,27 @@ func ensureAgent(ctx context.Context, c *client.Client, agentID, model, provider
 		return "", fmt.Errorf("create ephemeral agent: %w", err)
 	}
 	return ag.ID, nil
+}
+
+// resolveAgent accepts an agent id or a unique agent name and returns the id.
+func resolveAgent(ctx context.Context, c *client.Client, ref string) (string, error) {
+	if ag, err := c.GetAgent(ctx, ref); err == nil {
+		return ag.ID, nil
+	} else if !client.IsNotFound(err) {
+		return "", err
+	}
+	agents, err := c.ListAgents(ctx, map[string]string{"name": ref})
+	if err != nil {
+		return "", err
+	}
+	switch len(agents) {
+	case 0:
+		return "", fmt.Errorf("agent %q not found", ref)
+	case 1:
+		return agents[0].ID, nil
+	default:
+		return "", fmt.Errorf("agent name %q is ambiguous (%d matches); use the id", ref, len(agents))
+	}
 }
 
 // joinPrompt joins trailing positional arguments into one prompt string.

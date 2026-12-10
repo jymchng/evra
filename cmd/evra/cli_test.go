@@ -218,8 +218,12 @@ func TestTaskWatchStreams(t *testing.T) {
 	if !strings.Contains(out, "tool.start") && !strings.Contains(out, "⏺ bash") {
 		t.Fatalf("stream output missing tool line: %q", out)
 	}
-	if !strings.Contains(out, "COMPLETED") {
-		t.Fatalf("missing final state: %q", out)
+	// The final state is rendered in the Claude-Code style summary: a status
+	// line, the answer under a bullet, and a cost line.
+	for _, want := range []string{"Thought for", "● the answer", "✻ "} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in final summary: %q", want, out)
+		}
 	}
 }
 
