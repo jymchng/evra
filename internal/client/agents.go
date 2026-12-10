@@ -1,0 +1,340 @@
+package client
+
+import (
+	"context"
+
+	"github.com/jymchng/evra/internal/core"
+)
+
+// AgentCreate is the request body for creating an agent.
+type AgentCreate struct {
+	Name         string               `json:"name"`
+	Description  string               `json:"description,omitempty"`
+	Model        string               `json:"model"`
+	Provider     string               `json:"provider,omitempty"`
+	Runtime      string               `json:"runtime,omitempty"`
+	Capabilities []string             `json:"capabilities,omitempty"`
+	SystemPrompt string               `json:"system_prompt,omitempty"`
+	Execution    core.ExecutionConfig `json:"execution"`
+	Sandbox      core.SandboxConfig   `json:"sandbox"`
+	Labels       map[string]string    `json:"labels,omitempty"`
+}
+
+// AgentUpdate is a partial update; nil fields are left unchanged.
+type AgentUpdate struct {
+	Name         *string               `json:"name,omitempty"`
+	Description  *string               `json:"description,omitempty"`
+	Model        *string               `json:"model,omitempty"`
+	SystemPrompt *string               `json:"system_prompt,omitempty"`
+	Execution    *core.ExecutionConfig `json:"execution,omitempty"`
+	Version      int64                 `json:"version"`
+}
+
+// CreateAgent creates an agent.
+func (c *Client) CreateAgent(ctx context.Context, in AgentCreate) (*core.Agent, error) {
+	var out core.Agent
+	if err := c.do(ctx, "POST", "/v1/agents", in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetAgent fetches an agent by ID.
+func (c *Client) GetAgent(ctx context.Context, id string) (*core.Agent, error) {
+	var out core.Agent
+	if err := c.do(ctx, "GET", "/v1/agents/"+id, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListAgents lists agents, optionally filtered.
+func (c *Client) ListAgents(ctx context.Context, filter map[string]string) ([]*core.Agent, error) {
+	var out struct {
+		Agents []*core.Agent `json:"agents"`
+	}
+	if err := c.do(ctx, "GET", "/v1/agents"+query(filter), nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Agents, nil
+}
+
+// UpdateAgent patches an agent. The version field enables optimistic
+// concurrency; a mismatch returns a conflict error.
+func (c *Client) UpdateAgent(ctx context.Context, id string, in AgentUpdate) (*core.Agent, error) {
+	var out core.Agent
+	if err := c.do(ctx, "PATCH", "/v1/agents/"+id, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteAgent deletes an agent.
+func (c *Client) DeleteAgent(ctx context.Context, id string) error {
+	return c.do(ctx, "DELETE", "/v1/agents/"+id, nil, nil)
+}
+
+// RuntimeInfo describes the server's runtime configuration.
+type RuntimeInfo struct {
+	Version   string `json:"version"`
+	Provider  string `json:"provider"`
+	Runtime   string `json:"runtime"`
+	Transport string `json:"transport"`
+}
+
+// RuntimeInfo fetches server runtime information.
+func (c *Client) RuntimeInfo(ctx context.Context) (*RuntimeInfo, error) {
+	var out RuntimeInfo
+	if err := c.do(ctx, "GET", "/v1/runtime/info", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Health reports server health.
+func (c *Client) Health(ctx context.Context) (map[string]any, error) {
+	var out map[string]any
+	if err := c.do(ctx, "GET", "/healthz", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func agentPath(id string) string { return "/v1/agents/" + id }
+
+// TaskSubmit is the request body for submitting a task.
+type TaskSubmit struct {
+	Input     string                `json:"input"`
+	Execution *core.ExecutionConfig `json:"execution,omitempty"`
+	Metadata  map[string]string     `json:"metadata,omitempty"`
+}
+
+// TaskRef is the response to a task submission.
+type TaskRef struct {
+	TaskID string         `json:"task_id"`
+	State  core.TaskState `json:"state"`
+}
+
+// SubmitTask submits a task. An empty idempotency key disables replay
+// protection.
+func (c *Client) SubmitTask(ctx context.Context, agentID string, in TaskSubmit, idempotencyKey string) (*TaskRef, error) {
+	path := agentPath(agentID) + "/tasks"
+	var out TaskRef
+	if idempotencyKey == "" {
+		if err := c.do(ctx, "POST", path, in, &out); err != nil {
+			return nil, err
+		}
+		return &out, nil
+	}
+	req, err := c.newJSONRequest(ctx, "POST", path, in)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Idempotency-Key", idempotencyKey)
+	if err := c.send(req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetTask fetches a task.
+func (c *Client) GetTask(ctx context.Context, id string) (*core.Task, error) {
+	var out core.Task
+	if err := c.do(ctx, "GET", "/v1/tasks/"+id, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListTasks lists tasks, optionally filtered.
+func (c *Client) ListTasks(ctx context.Context, filter map[string]string) ([]*core.Task, error) {
+	var out struct {
+		Tasks []*core.Task `json:"tasks"`
+	}
+	if err := c.do(ctx, "GET", "/v1/tasks"+query(filter), nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Tasks, nil
+}
+
+// CancelTask requests cancellation.
+func (c *Client) CancelTask(ctx context.Context, id string) error {
+	return c.do(ctx, "POST", "/v1/tasks/"+id+"/cancel", nil, nil)
+}
+
+// ResumeTask resumes a task from its latest checkpoint.
+func (c *Client) ResumeTask(ctx context.Context, id string) error {
+	return c.do(ctx, "POST", "/v1/tasks/"+id+"/resume", nil, nil)
+}
+
+// TaskResult is the final result of a task.
+type TaskResult struct {
+	TaskID string `json:"task_id"`
+	State  string `json:"state"`
+	Output string `json:"output"`
+}
+
+// Result fetches a task's final result. It returns a conflict error while the
+// task is still running.
+func (c *Client) Result(ctx context.Context, id string) (*TaskResult, error) {
+	var out TaskResult
+	if err := c.do(ctx, "GET", "/v1/tasks/"+id+"/result", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Events lists recorded events for a task.
+func (c *Client) Events(ctx context.Context, id string, afterSeq int64) ([]*core.Event, error) {
+	q := map[string]string{}
+	if afterSeq > 0 {
+		q["after_seq"] = itoa(int(afterSeq))
+	}
+	var out struct {
+		Events []*core.Event `json:"events"`
+	}
+	if err := c.do(ctx, "GET", "/v1/tasks/"+id+"/events"+query(q), nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Events, nil
+}
+
+// Artifacts lists artifacts produced by a task.
+func (c *Client) Artifacts(ctx context.Context, taskID string) ([]*core.Artifact, error) {
+	var out struct {
+		Artifacts []*core.Artifact `json:"artifacts"`
+	}
+	if err := c.do(ctx, "GET", "/v1/tasks/"+taskID+"/artifacts", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Artifacts, nil
+}
+
+// CreateApprovalDecision records a decision on an approval.
+func (c *Client) DecideApproval(ctx context.Context, id, decision, by string) error {
+	return c.do(ctx, "POST", "/v1/approvals/"+id+"/decision", map[string]string{
+		"decision": decision,
+		"by":       by,
+	}, nil)
+}
+
+// ListApprovals lists approvals, optionally filtered by task or state.
+func (c *Client) ListApprovals(ctx context.Context, taskID, state string) ([]*core.Approval, error) {
+	var out struct {
+		Approvals []*core.Approval `json:"approvals"`
+	}
+	q := map[string]string{}
+	if taskID != "" {
+		q["task_id"] = taskID
+	}
+	if state != "" {
+		q["state"] = state
+	}
+	if err := c.do(ctx, "GET", "/v1/approvals"+query(q), nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Approvals, nil
+}
+
+// CreateArtifact registers an artifact reference.
+func (c *Client) CreateArtifact(ctx context.Context, a *core.Artifact) (*core.Artifact, error) {
+	var out core.Artifact
+	if err := c.do(ctx, "POST", "/v1/artifacts", a, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetArtifact fetches artifact metadata.
+func (c *Client) GetArtifact(ctx context.Context, id string) (*core.Artifact, error) {
+	var out core.Artifact
+	if err := c.do(ctx, "GET", "/v1/artifacts/"+id, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateSession starts a session for an agent.
+func (c *Client) CreateSession(ctx context.Context, agentID string) (*core.Session, error) {
+	var out core.Session
+	if err := c.do(ctx, "POST", agentPath(agentID)+"/sessions", map[string]any{}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetSession fetches a session.
+func (c *Client) GetSession(ctx context.Context, id string) (*core.Session, error) {
+	var out core.Session
+	if err := c.do(ctx, "GET", "/v1/sessions/"+id, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListSessions lists sessions.
+func (c *Client) ListSessions(ctx context.Context, filter map[string]string) ([]*core.Session, error) {
+	var out struct {
+		Sessions []*core.Session `json:"sessions"`
+	}
+	if err := c.do(ctx, "GET", "/v1/sessions"+query(filter), nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Sessions, nil
+}
+
+// Heartbeat extends a session lease.
+func (c *Client) Heartbeat(ctx context.Context, id string) error {
+	return c.do(ctx, "POST", "/v1/sessions/"+id+"/heartbeat", nil, nil)
+}
+
+// PauseSession pauses a session between turns.
+func (c *Client) PauseSession(ctx context.Context, id string) error {
+	return c.do(ctx, "POST", "/v1/sessions/"+id+"/pause", nil, nil)
+}
+
+// CloseSession terminates and unregisters a session.
+func (c *Client) CloseSession(ctx context.Context, id string) error {
+	return c.do(ctx, "POST", "/v1/sessions/"+id+"/close", nil, nil)
+}
+
+// Transcript fetches the model-editable working memory.
+func (c *Client) Transcript(ctx context.Context, id string) (map[string]any, error) {
+	var out map[string]any
+	if err := c.do(ctx, "GET", "/v1/sessions/"+id+"/transcript", nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// PutTranscript replaces the transcript.
+func (c *Client) PutTranscript(ctx context.Context, id string, t map[string]any) error {
+	return c.do(ctx, "PUT", "/v1/sessions/"+id+"/transcript", t, nil)
+}
+
+// Checkpoints lists infrastructure checkpoints for a session.
+func (c *Client) Checkpoints(ctx context.Context, id string) ([]*core.Checkpoint, error) {
+	var out struct {
+		Checkpoints []*core.Checkpoint `json:"checkpoints"`
+	}
+	if err := c.do(ctx, "GET", "/v1/sessions/"+id+"/checkpoints", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Checkpoints, nil
+}
+
+// FabricSessions returns the live registry view.
+func (c *Client) FabricSessions(ctx context.Context) ([]map[string]any, error) {
+	var out struct {
+		Sessions []map[string]any `json:"sessions"`
+	}
+	if err := c.do(ctx, "GET", "/v1/fabric/sessions", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Sessions, nil
+}
+
+// SendMessage sends an AMP envelope through the fabric.
+func (c *Client) SendMessage(ctx context.Context, m *core.Message) error {
+	return c.do(ctx, "POST", "/v1/fabric/messages", m, nil)
+}
