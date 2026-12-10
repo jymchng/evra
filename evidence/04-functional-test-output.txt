@@ -1,0 +1,5 @@
+=== POST /shorten -> 200 {'code': '_m6Ut905'}
+=== GET /_m6Ut905 -> 307 Location: https://example.com/very/long/path
+=== GET /stats/_m6Ut905 -> 200 {'code': '_m6Ut905', 'clicks': 1}
+=== GET /nope -> 404
+=== invalid url -> 422

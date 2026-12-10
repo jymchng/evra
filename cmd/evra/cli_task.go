@@ -222,13 +222,15 @@ func watchTask(ctx context.Context, c *client.Client, taskID string, stdout, std
 	st := newStyle(stdout)
 	start := time.Now()
 	var tools int
+	var tokens int64
+	var cost float64
 	for {
 		ev, serr, done := streamNext(stream)
 		if done {
 			if serr != nil {
 				return fail(stderr, serr)
 			}
-			return watchFinish(ctx, c, taskID, stdout, stderr, asJSON, start, tools)
+			return watchFinish(ctx, c, taskID, stdout, stderr, asJSON, start, tools, tokens, cost)
 		}
 		if asJSON {
 			_ = emitJSON(stdout, ev)
@@ -244,6 +246,16 @@ func watchTask(ctx context.Context, c *client.Client, taskID string, stdout, std
 			} else {
 				fmt.Fprintf(stdout, "  ⏺ %s\n", tool)
 			}
+		case "task.completed":
+			// Capture the resource snapshot for the summary line. The event is
+			// also emitted by the runtime, but the executor's copy is the one
+			// that reaches this stream.
+			if n, ok := ev.Data["tokens"].(float64); ok {
+				tokens = int64(n)
+			}
+			if v, ok := ev.Data["cost_usd"].(float64); ok {
+				cost = v
+			}
 		case "approval.required":
 			fmt.Fprintln(stdout, st.accent("  ⚠ approval required"))
 		case "task.failed":
@@ -258,7 +270,7 @@ func watchTask(ctx context.Context, c *client.Client, taskID string, stdout, std
 }
 
 // watchFinish prints a final summary once the stream closes.
-func watchFinish(ctx context.Context, c *client.Client, taskID string, stdout, stderr io.Writer, asJSON bool, start time.Time, tools int) int {
+func watchFinish(ctx context.Context, c *client.Client, taskID string, stdout, stderr io.Writer, asJSON bool, start time.Time, tools int, tokens int64, cost float64) int {
 	task, err := c.GetTask(ctx, taskID)
 	if err != nil {
 		if asJSON {
@@ -279,7 +291,14 @@ func watchFinish(ctx context.Context, c *client.Client, taskID string, stdout, s
 		if task.Result != "" {
 			fmt.Fprintf(stdout, "● %s\n", indentContinuation(task.Result, "  "))
 		}
-		fmt.Fprintf(stdout, "\n%s\n", st.dim(fmt.Sprintf("✻ %s for %s", costVerb(0), elapsed)))
+		detail := ""
+		if tokens > 0 {
+			detail = fmt.Sprintf(" · %s tokens", humanTokens(tokens))
+		}
+		if cost > 0 {
+			detail += fmt.Sprintf(" · $%.2f", cost)
+		}
+		fmt.Fprintf(stdout, "\n%s\n", st.dim(fmt.Sprintf("✻ %s for %s%s", costVerb(0), elapsed, detail)))
 	case core.TaskFailed:
 		fmt.Fprintf(stderr, "✗ failed after %s: %s\n", elapsed, task.Error)
 		return exitError

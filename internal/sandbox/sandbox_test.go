@@ -486,3 +486,46 @@ func TestDockerExecSkipsWhenUnavailable(t *testing.T) {
 		t.Fatalf("stdout = %q", res.Stdout)
 	}
 }
+
+// TestLocalAllowsURLsInCommands guards against treating URL paths as
+// filesystem escapes: an agent must be able to curl its own local server.
+func TestLocalAllowsURLsInCommands(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	ex := NewLocal(Policy{Workspace: ws, AllowedEnv: []string{"PATH"}})
+	defer func() { _ = ex.Close() }()
+
+	commands := []string{
+		`curl -s http://localhost:8000/shorten`,
+		`curl -X POST http://127.0.0.1:9090/api/v1/urls -d '{"url":"https://example.com/a/b"}'`,
+		`python -c "import requests; requests.get('https://httpbin.org/get')"`,
+		`wget https://example.org/file.tar.gz -O ./file.tar.gz`,
+	}
+	for _, cmd := range commands {
+		// Only the path policy is under test; the command may fail to run.
+		if err := ex.checkCommandPaths(cmd); err != nil {
+			t.Fatalf("URL rejected as a path escape: %q -> %v", cmd, err)
+		}
+	}
+}
+
+// TestLocalStillRejectsRealEscapes confirms the URL allowance did not weaken
+// filesystem confinement.
+func TestLocalStillRejectsRealEscapes(t *testing.T) {
+	t.Parallel()
+	ws := t.TempDir()
+	ex := NewLocal(Policy{Workspace: ws, AllowedEnv: []string{"PATH"}})
+	defer func() { _ = ex.Close() }()
+
+	bad := []string{
+		`cat /etc/passwd`,
+		`cp /tmp/secret ./stolen`,
+		`echo x > /root/.bashrc`,
+		`ls /home/user/.ssh`,
+	}
+	for _, cmd := range bad {
+		if err := ex.checkCommandPaths(cmd); err == nil {
+			t.Fatalf("escape not rejected: %q", cmd)
+		}
+	}
+}

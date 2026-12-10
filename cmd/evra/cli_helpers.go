@@ -210,6 +210,18 @@ func resolveAgent(ctx context.Context, c *client.Client, ref string) (string, er
 	}
 }
 
+// humanTokens formats a token count compactly ("950", "12.4k", "1.2M").
+func humanTokens(n int64) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1e6)
+	case n >= 1_000:
+		return fmt.Sprintf("%.1fk", float64(n)/1e3)
+	default:
+		return fmt.Sprintf("%d", n)
+	}
+}
+
 // joinPrompt joins trailing positional arguments into one prompt string.
 func joinPrompt(args []string) string {
 	return strings.TrimSpace(strings.Join(args, " "))

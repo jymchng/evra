@@ -511,3 +511,11 @@ func TestEndpointURL(t *testing.T) {
 		}
 	}
 }
+
+// TestDefaultClientHasTimeout guards against an unbounded provider call that
+// would silently consume the whole run budget.
+func TestDefaultClientHasTimeout(t *testing.T) {
+	if defaultHTTPClient.Timeout <= 0 {
+		t.Fatal("default HTTP client must have a timeout")
+	}
+}

@@ -32,8 +32,13 @@ var safeSystemPrefixes = []string{
 	"/dev/urandom", "/dev/random", "/dev/tty",
 }
 
-// absolutePathPattern finds absolute paths in a shell command line.
-var absolutePathPattern = regexp.MustCompile(`(?:^|[\s"'=:(])/[^\s"'` + "`" + `)|;<>]*`)
+// absolutePathPattern finds absolute paths in a shell command line. The
+// leading guard avoids matching the "//" in a URL scheme separator.
+var absolutePathPattern = regexp.MustCompile(`(?:^|[\s"'=:(\(,])/[^\s"'` + "`" + `)|;<>]*`)
+
+// urlPattern matches absolute URLs (http, https, ftp, ...). Their paths are not
+// filesystem paths and must not be treated as workspace escapes.
+var urlPattern = regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://\S+`)
 
 // Local runs commands as child processes on the host. It uses a process group
 // so that a timeout kills grandchildren, caps captured output and confines
@@ -255,7 +260,10 @@ func (l *Local) checkCommandPaths(command string) error {
 	if l.policy.AllowHostFS || l.root == "" {
 		return nil
 	}
-	for _, match := range absolutePathPattern.FindAllString(command, -1) {
+	// Blank out URLs first so "http://host/path" is not read as an absolute
+	// filesystem path. This is what lets an agent curl its own local server.
+	scanned := urlPattern.ReplaceAllString(command, "\x00")
+	for _, match := range absolutePathPattern.FindAllString(scanned, -1) {
 		p := strings.TrimSpace(strings.TrimLeft(match, " \t\"'=:("))
 		p = strings.TrimRight(p, `;"'`)
 		if !strings.HasPrefix(p, "/") {
