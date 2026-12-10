@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -112,12 +111,12 @@ func (d *Docker) Exec(ctx context.Context, req ExecRequest) (*ExecResult, error)
 	stderr := newCappedBuffer(maxOut)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(cmd)
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
 			return nil
 		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return killProcessGroup(cmd.Process.Pid)
 	}
 	cmd.WaitDelay = 2 * time.Second
 
@@ -241,7 +240,7 @@ func (d *Docker) Close() error {
 	}
 	d.closed = true
 	for pid := range d.procs {
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		_ = killProcessGroup(pid)
 	}
 	d.procs = nil
 	return nil
