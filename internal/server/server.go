@@ -27,9 +27,11 @@ type Server struct {
 	Fabric   fabric.Fabric
 	Provider model.Provider
 	API      *api.Server
+	Logger   *slog.Logger
 
 	httpServer *http.Server
 	closers    []func() error
+	executor   *Executor
 }
 
 // Options control assembly, mainly for tests.
@@ -52,6 +54,11 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 		return nil, errors.New("server: nil config")
 	}
 	s := &Server{Config: cfg}
+	if opts.Logger != nil {
+		s.Logger = opts.Logger
+	} else {
+		s.Logger = slog.Default()
+	}
 
 	st := opts.Store
 	if st == nil {
@@ -111,6 +118,9 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 		Provider: cfg.Provider,
 	})
 	s.API = apiSrv
+	exec := s.NewExecutor()
+	s.executor = exec
+	apiSrv.SetTaskExecutor(exec.Run)
 	return s, nil
 }
 

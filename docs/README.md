@@ -1,0 +1,28 @@
+# EVRA documentation
+
+| Document | Read it when |
+| --- | --- |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | You need the layer model, invariants or the task state machine. |
+| [api.md](api.md) | You are calling or changing the HTTP Agent API. |
+| [protocol.md](protocol.md) | You are touching the AMP envelope, routing or delivery semantics. |
+| [tui.md](tui.md) | You are changing the terminal client's look or key handling. |
+| [BRANCHING.md](BRANCHING.md) | You are integrating work or cutting a release. |
+| [IMPLEMENTATION.md](IMPLEMENTATION.md) | You are implementing a package and need the contract. |
+
+## The idea in one paragraph
+
+EVRA standardises how agents communicate — identity, sessions, tasks, events,
+delegation, artifacts, approval — and refuses to standardise how they think. A
+Freehand runtime gives each session a model, a short system prompt, one
+general-purpose Bash tool, an editable transcript and a resource meter. The
+model picks the strategy; the infrastructure enforces the boundaries with
+sandboxes, budgets, leases and audit events.
+
+## Three source documents
+
+1. *The Bitter Lesson Comes to Agent Harnesses* — Freehand: fewer instructions,
+   general tools, editable memory.
+2. *Autonomous Agent API* — the Agent API + runtime + infrastructure layering and
+   the three autonomy modes.
+3. *Distributed Agent Session Fabric* — agent ≠ session, AMP, leases,
+   at-least-once delivery, location transparency.

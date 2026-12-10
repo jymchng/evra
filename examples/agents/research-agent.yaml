@@ -1,0 +1,28 @@
+# A capable, autonomous research agent. The definition states identity and
+# boundaries only — never a workflow.
+name: research-agent
+description: Autonomous research agent that gathers, compares and reports
+model: claude-sonnet-5-5
+provider: anthropic
+runtime: freehand
+capabilities:
+  - bash
+  - file_io
+  - delegation
+execution:
+  mode: autonomous          # guided | adaptive | autonomous
+  max_runtime: 3600         # seconds
+  max_budget: 5.00          # USD
+  max_tokens: 2000000
+  max_turns: 200
+  approval_policy: sensitive
+sandbox:
+  executor: docker
+  image: python:3.12-slim
+  network: true
+  cpu_limit: "2"
+  memory_limit: 2g
+  pids_limit: 512
+  allowed_env:
+    - HOME
+    - PATH

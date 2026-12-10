@@ -1,0 +1,20 @@
+# A guided agent for a weaker model or a predictable task: more scaffolding,
+# tighter budgets, approval on every sensitive command.
+name: coder-agent
+description: Repository maintenance agent
+model: claude-haiku-5-5
+provider: anthropic
+runtime: freehand
+capabilities:
+  - bash
+  - file_io
+execution:
+  mode: guided
+  max_runtime: 900
+  max_budget: 1.00
+  max_tokens: 400000
+  max_turns: 60
+  approval_policy: always
+sandbox:
+  executor: local
+  network: false
