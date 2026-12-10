@@ -11,6 +11,10 @@ import (
 	"github.com/jymchng/evra/internal/model"
 )
 
+// maxDelegationBytes caps the text handed back from a child agent so a large
+// answer cannot blow the parent's working memory.
+const maxDelegationBytes = 64 * 1024
+
 // transcriptArgs is the argument object for the transcript tool. Which fields
 // are used depends on the action.
 type transcriptArgs struct {
@@ -188,11 +192,16 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 			if err != nil {
 				return errorResult("delegation to %s failed: %v", args.AgentID, err)
 			}
-			return toolResult{Data: map[string]any{
+			capped, omitted := truncateOutput(answer, maxDelegationBytes, "answer")
+			data := map[string]any{
 				"agent_id": args.AgentID,
 				"status":   "completed",
-				"answer":   answer,
-			}}
+				"answer":   capped,
+			}
+			if omitted > 0 {
+				data["answer_bytes_omitted"] = omitted
+			}
+			return toolResult{Data: data}
 		},
 	}
 }

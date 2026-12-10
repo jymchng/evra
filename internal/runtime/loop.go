@@ -345,6 +345,8 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			if out.IsError {
 				toolErrored = true
 			}
+			// The result is recorded even when the run is stopping, so the
+			// transcript keeps one tool result per tool call.
 			tr.Append(TranscriptEntry{
 				Role:       model.RoleTool,
 				Content:    payload,
