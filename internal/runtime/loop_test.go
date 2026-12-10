@@ -577,6 +577,30 @@ func TestRunApprovalDenial(t *testing.T) {
 	}
 }
 
+func TestApprovalShellWriteOutsideWorkspace(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "echo hi > /etc/passwd"})),
+		toolTurn(call("c2", "bash", map[string]any{"command": "echo hi > inside.txt"})),
+		textTurn("done", model.Usage{}),
+	)
+	run.cfg.Execution.ApprovalPolicy = core.ApprovalSensitive
+	var asked []string
+	run.cfg.Approvals = func(ctx context.Context, task *core.Task, action, detail string) error {
+		asked = append(asked, detail)
+		return nil
+	}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(asked) != 1 || !strings.Contains(asked[0], "/etc/passwd") {
+		t.Fatalf("approval asked for %v, want only the outside write", asked)
+	}
+	if len(run.exec.requests) != 2 {
+		t.Fatalf("executor requests = %d", len(run.exec.requests))
+	}
+}
+
 func TestRunApprovalAllowed(t *testing.T) {
 	t.Parallel()
 	run := newTestRun(t,
@@ -754,6 +778,36 @@ func TestBashTimeoutAndBackground(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("background pid missing from result")
+	}
+}
+
+func TestToolResultStaysValidJSON(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "true"})),
+		textTurn("done", model.Usage{}),
+	)
+	// A quote-heavy payload expands under JSON escaping; the final payload must
+	// still parse even when it hits the cap.
+	run.cfg.Execution.MaxToolOutput = 256
+	run.exec.results = []*sandbox.ExecResult{{Stdout: strings.Repeat(`"`, 4096)}}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	run.script.mu.Lock()
+	second := run.script.requests[1]
+	run.script.mu.Unlock()
+	for _, m := range second.Messages {
+		if m.Role != model.RoleTool {
+			continue
+		}
+		var decoded map[string]any
+		if err := json.Unmarshal([]byte(m.Content), &decoded); err != nil {
+			t.Fatalf("tool result is not valid JSON: %v (%d bytes)", err, len(m.Content))
+		}
+		if _, ok := decoded["ok"]; !ok {
+			t.Fatalf("tool result lacks the ok field: %v", decoded)
+		}
 	}
 }
 

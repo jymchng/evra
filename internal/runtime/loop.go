@@ -334,10 +334,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			})
 			toolStart := now()
 			out := st.tools.dispatch(runCtx, call)
-			payload := out.encode()
-			if len(payload) > e.toolOutputBudget(&cfg) {
-				payload, _ = truncateOutput(payload, e.toolOutputBudget(&cfg), "tool result")
-			}
+			payload := capToolPayload(out.encode(), e.toolOutputBudget(&cfg))
 			e.emit(&cfg, "tool.end", map[string]any{
 				"tool_call_id": call.ID,
 				"name":         call.Name,
