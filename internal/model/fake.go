@@ -9,10 +9,14 @@ import (
 // FakeTurn is one scripted completion. Err, when set, makes Complete return the
 // error instead of a response.
 type FakeTurn struct {
-	Text      string
+	// Text is the assistant text for the turn.
+	Text string
+	// ToolCalls are the tool invocations the assistant requests.
 	ToolCalls []ToolCall
-	Usage     Usage
-	Err       error
+	// Usage reports the token accounting for the turn.
+	Usage Usage
+	// Err, when non-nil, is returned from Complete instead of a response.
+	Err error
 }
 
 // Fake is a deterministic Provider for tests. It returns scripted turns in
