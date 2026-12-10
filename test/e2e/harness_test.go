@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jymchng/evra/internal/config"
+	"github.com/jymchng/evra/internal/core"
 	"github.com/jymchng/evra/internal/server"
 )
 
@@ -116,4 +117,22 @@ func (h *harness) do(method, path string, body any, out any) int {
 		}
 	}
 	return resp.StatusCode
+}
+
+// createApproval writes a pending approval directly through the store so the
+// approval API can be exercised without driving a full runtime run.
+func (h *harness) createApproval(taskID, action, detail string) string {
+	h.t.Helper()
+	apr := &core.Approval{
+		ID:          core.NewID(core.PrefixApproval),
+		TaskID:      taskID,
+		Action:      action,
+		Detail:      detail,
+		State:       core.ApprovalPending,
+		RequestedAt: core.Now(),
+	}
+	if err := h.srv.Store.CreateApproval(context.Background(), apr); err != nil {
+		h.t.Fatalf("create approval: %v", err)
+	}
+	return apr.ID
 }
