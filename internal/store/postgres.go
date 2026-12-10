@@ -1,0 +1,890 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jymchng/evra/internal/core"
+)
+
+// Postgres is a durable Store backed by PostgreSQL via pgx. It implements the
+// same semantics as Memory: optimistic concurrency, atomic idempotency claims
+// and lease expiry. The schema is created idempotently on open.
+type Postgres struct {
+	pool *pgxpool.Pool
+}
+
+// Compile-time assertion that Postgres satisfies the full Store interface.
+var _ Store = (*Postgres)(nil)
+
+// schema is the idempotent DDL applied on open. It is intentionally portable to
+// plain PostgreSQL without extensions.
+const schema = `
+CREATE TABLE IF NOT EXISTS agents (
+	id           text PRIMARY KEY,
+	name         text NOT NULL DEFAULT '',
+	version      bigint NOT NULL DEFAULT 0,
+	created_at   timestamptz NOT NULL,
+	updated_at   timestamptz,
+	data         jsonb NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+	id           text PRIMARY KEY,
+	agent_id     text NOT NULL DEFAULT '',
+	machine_id   text NOT NULL DEFAULT '',
+	status       text NOT NULL DEFAULT '',
+	lease_expiry timestamptz,
+	created_at   timestamptz NOT NULL,
+	updated_at   timestamptz,
+	version      bigint NOT NULL DEFAULT 0,
+	data         jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_lease_idx ON sessions (lease_expiry);
+
+CREATE TABLE IF NOT EXISTS tasks (
+	id            text PRIMARY KEY,
+	agent_id      text NOT NULL DEFAULT '',
+	session_id    text NOT NULL DEFAULT '',
+	state         text NOT NULL DEFAULT '',
+	created_at    timestamptz NOT NULL,
+	version       bigint NOT NULL DEFAULT 0,
+	data          jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tasks_agent_idx ON tasks (agent_id);
+CREATE INDEX IF NOT EXISTS tasks_session_idx ON tasks (session_id);
+CREATE INDEX IF NOT EXISTS tasks_state_idx ON tasks (state);
+
+CREATE TABLE IF NOT EXISTS events (
+	id       text PRIMARY KEY,
+	task_id  text NOT NULL DEFAULT '',
+	seq      bigint NOT NULL,
+	at       timestamptz NOT NULL,
+	data     jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_task_seq_idx ON events (task_id, seq);
+
+CREATE TABLE IF NOT EXISTS artifacts (
+	id         text PRIMARY KEY,
+	task_id    text NOT NULL DEFAULT '',
+	created_at timestamptz NOT NULL,
+	data       jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS artifacts_task_idx ON artifacts (task_id);
+
+CREATE TABLE IF NOT EXISTS checkpoints (
+	id         text PRIMARY KEY,
+	session_id text NOT NULL DEFAULT '',
+	task_id    text NOT NULL DEFAULT '',
+	created_at timestamptz NOT NULL,
+	data       jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS checkpoints_session_idx ON checkpoints (session_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS approvals (
+	id           text PRIMARY KEY,
+	task_id      text NOT NULL DEFAULT '',
+	state        text NOT NULL DEFAULT '',
+	requested_at timestamptz NOT NULL,
+	data         jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS approvals_task_idx ON approvals (task_id, state);
+
+CREATE TABLE IF NOT EXISTS idempotency (
+	key         text PRIMARY KEY,
+	expires_at  timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idempotency_expiry_idx ON idempotency (expires_at);
+`
+
+// OpenPostgres connects to dsn, verifies the connection and applies the
+// idempotent schema.
+func OpenPostgres(ctx context.Context, dsn string) (*Postgres, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("store: parse postgres dsn: %w", err)
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("store: connect postgres: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("store: ping postgres: %w", err)
+	}
+	if _, err := pool.Exec(ctx, schema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("store: create schema: %w", err)
+	}
+	return &Postgres{pool: pool}, nil
+}
+
+// Ping verifies database connectivity.
+func (p *Postgres) Ping(ctx context.Context) error {
+	return p.pool.Ping(ctx)
+}
+
+// Close releases the connection pool.
+func (p *Postgres) Close() error {
+	p.pool.Close()
+	return nil
+}
+
+// CreateAgent stores a new agent, returning ErrConflict on a duplicate ID.
+func (p *Postgres) CreateAgent(ctx context.Context, a *core.Agent) error {
+	if a == nil || a.ID == "" {
+		return fmt.Errorf("create agent: missing id: %w", ErrInvalidArgument)
+	}
+	data, err := json.Marshal(a)
+	if err != nil {
+		return fmt.Errorf("create agent: encode: %w", err)
+	}
+	tag, err := p.pool.Exec(ctx,
+		`INSERT INTO agents (id, name, version, created_at, updated_at, data)
+		 VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
+		a.ID, a.Name, a.Version, a.CreatedAt, nullTime(a.UpdatedAt), data)
+	if err != nil {
+		return fmt.Errorf("create agent: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("agent %s already exists: %w", a.ID, ErrConflict)
+	}
+	return nil
+}
+
+// GetAgent returns an agent or ErrNotFound.
+func (p *Postgres) GetAgent(ctx context.Context, id string) (*core.Agent, error) {
+	var data []byte
+	err := p.pool.QueryRow(ctx, `SELECT data FROM agents WHERE id=$1`, id).Scan(&data)
+	if err != nil {
+		return nil, notFoundOr("agent "+id, err)
+	}
+	var a core.Agent
+	if err := json.Unmarshal(data, &a); err != nil {
+		return nil, fmt.Errorf("get agent %s: decode: %w", id, err)
+	}
+	return &a, nil
+}
+
+// UpdateAgent replaces an agent when its stored version equals expectedVersion.
+func (p *Postgres) UpdateAgent(ctx context.Context, a *core.Agent, expectedVersion int64) error {
+	if a == nil {
+		return fmt.Errorf("update agent: nil agent: %w", ErrInvalidArgument)
+	}
+	next := cloneAgent(a)
+	next.Version = expectedVersion + 1
+	data, err := json.Marshal(next)
+	if err != nil {
+		return fmt.Errorf("update agent: encode: %w", err)
+	}
+	tag, err := p.pool.Exec(ctx,
+		`UPDATE agents SET data=$1, name=$2, version=$3, updated_at=$4
+		 WHERE id=$5 AND version=$6`,
+		data, next.Name, next.Version, nullTime(next.UpdatedAt), next.ID, expectedVersion)
+	if err != nil {
+		return fmt.Errorf("update agent: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return p.missingOrConflict(ctx, "agents", a.ID)
+	}
+	return nil
+}
+
+// DeleteAgent removes an agent or returns ErrNotFound.
+func (p *Postgres) DeleteAgent(ctx context.Context, id string) error {
+	tag, err := p.pool.Exec(ctx, `DELETE FROM agents WHERE id=$1`, id)
+	if err != nil {
+		return fmt.Errorf("delete agent: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("agent %s: %w", id, ErrNotFound)
+	}
+	return nil
+}
+
+// ListAgents returns agents matching the filter ordered by creation time.
+func (p *Postgres) ListAgents(ctx context.Context, f AgentFilter) ([]*core.Agent, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT data FROM agents
+		 WHERE ($1::text = '' OR name = $1::text)
+		   AND ($2::jsonb IS NULL OR data->'labels' @> $2::jsonb)
+		 ORDER BY created_at ASC, id ASC
+		 LIMIT $3::bigint`,
+		f.Name, jsonFilter(f.Label), limitOrAll(f.Limit))
+	if err != nil {
+		return nil, fmt.Errorf("list agents: %w", err)
+	}
+	defer rows.Close()
+	out := make([]*core.Agent, 0)
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("list agents: scan: %w", err)
+		}
+		var a core.Agent
+		if err := json.Unmarshal(data, &a); err != nil {
+			return nil, fmt.Errorf("list agents: decode: %w", err)
+		}
+		out = append(out, &a)
+	}
+	return out, rows.Err()
+}
+
+// CreateSession stores a new session, returning ErrConflict on a duplicate ID.
+func (p *Postgres) CreateSession(ctx context.Context, s *core.Session) error {
+	if s == nil || s.ID == "" {
+		return fmt.Errorf("create session: missing id: %w", ErrInvalidArgument)
+	}
+	data, err := json.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("create session: encode: %w", err)
+	}
+	tag, err := p.pool.Exec(ctx,
+		`INSERT INTO sessions (id, agent_id, machine_id, status, lease_expiry, created_at, updated_at, version, data)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING`,
+		s.ID, s.AgentID, s.MachineID, string(s.Status), nullTime(s.LeaseExpiry),
+		s.CreatedAt, nullTime(s.UpdatedAt), s.Version, data)
+	if err != nil {
+		return fmt.Errorf("create session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("session %s already exists: %w", s.ID, ErrConflict)
+	}
+	return nil
+}
+
+// GetSession returns a session or ErrNotFound.
+func (p *Postgres) GetSession(ctx context.Context, id string) (*core.Session, error) {
+	var data []byte
+	err := p.pool.QueryRow(ctx, `SELECT data FROM sessions WHERE id=$1`, id).Scan(&data)
+	if err != nil {
+		return nil, notFoundOr("session "+id, err)
+	}
+	var s core.Session
+	if err := json.Unmarshal(data, &s); err != nil {
+		return nil, fmt.Errorf("get session %s: decode: %w", id, err)
+	}
+	return &s, nil
+}
+
+// UpdateSession replaces a session when its stored version matches.
+func (p *Postgres) UpdateSession(ctx context.Context, s *core.Session, expectedVersion int64) error {
+	if s == nil {
+		return fmt.Errorf("update session: nil session: %w", ErrInvalidArgument)
+	}
+	next := cloneSession(s)
+	next.Version = expectedVersion + 1
+	data, err := json.Marshal(next)
+	if err != nil {
+		return fmt.Errorf("update session: encode: %w", err)
+	}
+	tag, err := p.pool.Exec(ctx,
+		`UPDATE sessions SET data=$1, agent_id=$2, machine_id=$3, status=$4,
+		        lease_expiry=$5, updated_at=$6, version=$7
+		 WHERE id=$8 AND version=$9`,
+		data, next.AgentID, next.MachineID, string(next.Status), nullTime(next.LeaseExpiry),
+		nullTime(next.UpdatedAt), next.Version, next.ID, expectedVersion)
+	if err != nil {
+		return fmt.Errorf("update session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return p.missingOrConflict(ctx, "sessions", s.ID)
+	}
+	return nil
+}
+
+// HeartbeatSession extends a session lease and records the heartbeat time.
+func (p *Postgres) HeartbeatSession(ctx context.Context, id string, at time.Time, leaseTTL time.Duration) error {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("heartbeat session: begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var data []byte
+	if err := tx.QueryRow(ctx, `SELECT data FROM sessions WHERE id=$1 FOR UPDATE`, id).Scan(&data); err != nil {
+		return notFoundOr("session "+id, err)
+	}
+	var s core.Session
+	if err := json.Unmarshal(data, &s); err != nil {
+		return fmt.Errorf("heartbeat session %s: decode: %w", id, err)
+	}
+	s.HeartbeatAt = at
+	s.LeaseExpiry = at.Add(leaseTTL)
+	s.UpdatedAt = at
+	s.Version++
+	next, err := json.Marshal(&s)
+	if err != nil {
+		return fmt.Errorf("heartbeat session: encode: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE sessions SET data=$1, lease_expiry=$2, updated_at=$3, version=$4 WHERE id=$5`,
+		next, nullTime(s.LeaseExpiry), nullTime(s.UpdatedAt), s.Version, id); err != nil {
+		return fmt.Errorf("heartbeat session: update: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+// DeleteSession removes a session or returns ErrNotFound.
+func (p *Postgres) DeleteSession(ctx context.Context, id string) error {
+	tag, err := p.pool.Exec(ctx, `DELETE FROM sessions WHERE id=$1`, id)
+	if err != nil {
+		return fmt.Errorf("delete session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("session %s: %w", id, ErrNotFound)
+	}
+	return nil
+}
+
+// ListSessions returns sessions matching the filter ordered by creation time.
+func (p *Postgres) ListSessions(ctx context.Context, f SessionFilter) ([]*core.Session, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT data FROM sessions
+		 WHERE ($1::text = '' OR agent_id = $1::text)
+		   AND ($2::text = '' OR machine_id = $2::text)
+		   AND ($3::text = '' OR status = $3::text)
+		   AND (NOT $4::boolean OR lease_expiry IS NULL OR lease_expiry > now())
+		 ORDER BY created_at ASC, id ASC
+		 LIMIT $5::bigint`,
+		f.AgentID, f.MachineID, string(f.Status), f.AliveOnly, limitOrAll(f.Limit))
+	if err != nil {
+		return nil, fmt.Errorf("list sessions: %w", err)
+	}
+	defer rows.Close()
+	out := make([]*core.Session, 0)
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("list sessions: scan: %w", err)
+		}
+		var s core.Session
+		if err := json.Unmarshal(data, &s); err != nil {
+			return nil, fmt.Errorf("list sessions: decode: %w", err)
+		}
+		out = append(out, &s)
+	}
+	return out, rows.Err()
+}
+
+// ExpireSessions marks sessions whose lease elapsed as offline and returns the
+// affected IDs. It is atomic.
+func (p *Postgres) ExpireSessions(ctx context.Context, now time.Time) ([]string, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("expire sessions: begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	rows, err := tx.Query(ctx,
+		`SELECT id, data FROM sessions
+		 WHERE lease_expiry IS NOT NULL AND lease_expiry < $1 AND status <> $2
+		 FOR UPDATE`, now, string(core.SessionOffline))
+	if err != nil {
+		return nil, fmt.Errorf("expire sessions: select: %w", err)
+	}
+	var expired []string
+	updates := make(map[string][]byte)
+	for rows.Next() {
+		var id string
+		var data []byte
+		if err := rows.Scan(&id, &data); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("expire sessions: scan: %w", err)
+		}
+		var s core.Session
+		if err := json.Unmarshal(data, &s); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("expire sessions: decode: %w", err)
+		}
+		s.Status = core.SessionOffline
+		s.UpdatedAt = now
+		s.Version++
+		next, err := json.Marshal(&s)
+		if err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("expire sessions: encode: %w", err)
+		}
+		updates[id] = next
+		expired = append(expired, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("expire sessions: rows: %w", err)
+	}
+	for id, data := range updates {
+		if _, err := tx.Exec(ctx,
+			`UPDATE sessions SET data=$1, status=$2, updated_at=$3, version=version+1 WHERE id=$4`,
+			data, string(core.SessionOffline), now, id); err != nil {
+			return nil, fmt.Errorf("expire sessions: update %s: %w", id, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("expire sessions: commit: %w", err)
+	}
+	return expired, nil
+}
+
+// CreateTask stores a new task, returning ErrConflict on a duplicate ID.
+func (p *Postgres) CreateTask(ctx context.Context, t *core.Task) error {
+	if t == nil || t.ID == "" {
+		return fmt.Errorf("create task: missing id: %w", ErrInvalidArgument)
+	}
+	data, err := json.Marshal(t)
+	if err != nil {
+		return fmt.Errorf("create task: encode: %w", err)
+	}
+	tag, err := p.pool.Exec(ctx,
+		`INSERT INTO tasks (id, agent_id, session_id, state, created_at, version, data)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
+		t.ID, t.AgentID, t.SessionID, string(t.State), t.CreatedAt, t.Version, data)
+	if err != nil {
+		return fmt.Errorf("create task: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("task %s already exists: %w", t.ID, ErrConflict)
+	}
+	return nil
+}
+
+// GetTask returns a task or ErrNotFound.
+func (p *Postgres) GetTask(ctx context.Context, id string) (*core.Task, error) {
+	var data []byte
+	err := p.pool.QueryRow(ctx, `SELECT data FROM tasks WHERE id=$1`, id).Scan(&data)
+	if err != nil {
+		return nil, notFoundOr("task "+id, err)
+	}
+	var t core.Task
+	if err := json.Unmarshal(data, &t); err != nil {
+		return nil, fmt.Errorf("get task %s: decode: %w", id, err)
+	}
+	return &t, nil
+}
+
+// CompareAndSwapTask applies t only where the stored state and version match,
+// bumping the version. It is a single atomic UPDATE.
+func (p *Postgres) CompareAndSwapTask(ctx context.Context, t *core.Task, expectedState core.TaskState, expectedVersion int64) error {
+	if t == nil {
+		return fmt.Errorf("compare-and-swap task: nil task: %w", ErrInvalidArgument)
+	}
+	next := cloneTask(t)
+	next.Version = expectedVersion + 1
+	data, err := json.Marshal(next)
+	if err != nil {
+		return fmt.Errorf("compare-and-swap task: encode: %w", err)
+	}
+	tag, err := p.pool.Exec(ctx,
+		`UPDATE tasks SET data=$1, state=$2, session_id=$3, version=$4
+		 WHERE id=$5 AND state=$6 AND version=$7`,
+		data, string(next.State), next.SessionID, next.Version, next.ID, string(expectedState), expectedVersion)
+	if err != nil {
+		return fmt.Errorf("compare-and-swap task: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return p.missingOrConflict(ctx, "tasks", t.ID)
+	}
+	return nil
+}
+
+// UpdateTask replaces a task when its stored version matches.
+func (p *Postgres) UpdateTask(ctx context.Context, t *core.Task, expectedVersion int64) error {
+	if t == nil {
+		return fmt.Errorf("update task: nil task: %w", ErrInvalidArgument)
+	}
+	next := cloneTask(t)
+	next.Version = expectedVersion + 1
+	data, err := json.Marshal(next)
+	if err != nil {
+		return fmt.Errorf("update task: encode: %w", err)
+	}
+	tag, err := p.pool.Exec(ctx,
+		`UPDATE tasks SET data=$1, agent_id=$2, session_id=$3, state=$4, version=$5
+		 WHERE id=$6 AND version=$7`,
+		data, next.AgentID, next.SessionID, string(next.State), next.Version, next.ID, expectedVersion)
+	if err != nil {
+		return fmt.Errorf("update task: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return p.missingOrConflict(ctx, "tasks", t.ID)
+	}
+	return nil
+}
+
+// ListTasks returns tasks matching the filter ordered by creation time.
+func (p *Postgres) ListTasks(ctx context.Context, f TaskFilter) ([]*core.Task, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT data FROM tasks
+		 WHERE ($1::text = '' OR agent_id = $1::text)
+		   AND ($2::text = '' OR session_id = $2::text)
+		   AND ($3::text = '' OR state = $3::text)
+		 ORDER BY created_at ASC, id ASC
+		 LIMIT $4::bigint`,
+		f.AgentID, f.SessionID, string(f.State), limitOrAll(f.Limit))
+	if err != nil {
+		return nil, fmt.Errorf("list tasks: %w", err)
+	}
+	defer rows.Close()
+	out := make([]*core.Task, 0)
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("list tasks: scan: %w", err)
+		}
+		var t core.Task
+		if err := json.Unmarshal(data, &t); err != nil {
+			return nil, fmt.Errorf("list tasks: decode: %w", err)
+		}
+		out = append(out, &t)
+	}
+	return out, rows.Err()
+}
+
+// AppendEvent records an event, assigning a per-task sequence number.
+func (p *Postgres) AppendEvent(ctx context.Context, e *core.Event) error {
+	if e == nil {
+		return fmt.Errorf("append event: nil event: %w", ErrInvalidArgument)
+	}
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("append event: begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var next int64
+	if err := tx.QueryRow(ctx,
+		`SELECT COALESCE(MAX(seq),0)+1 FROM events WHERE task_id=$1`, e.TaskID).Scan(&next); err != nil {
+		return fmt.Errorf("append event: next seq: %w", err)
+	}
+	if e.Seq > next {
+		next = e.Seq
+	}
+	cp := cloneEvent(e)
+	if cp.ID == "" {
+		cp.ID = core.NewID(core.PrefixEvent)
+	}
+	cp.Seq = next
+	data, err := json.Marshal(cp)
+	if err != nil {
+		return fmt.Errorf("append event: encode: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO events (id, task_id, seq, at, data) VALUES ($1,$2,$3,$4,$5)`,
+		cp.ID, cp.TaskID, cp.Seq, cp.At, data); err != nil {
+		return fmt.Errorf("append event: insert: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+// ListEvents returns events for a task with Seq > afterSeq ordered by Seq.
+func (p *Postgres) ListEvents(ctx context.Context, taskID string, afterSeq int64, limit int) ([]*core.Event, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT data FROM events WHERE task_id=$1::text AND seq>$2 ORDER BY seq ASC LIMIT $3::bigint`,
+		taskID, afterSeq, limitOrAll(limit))
+	if err != nil {
+		return nil, fmt.Errorf("list events: %w", err)
+	}
+	defer rows.Close()
+	out := make([]*core.Event, 0)
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("list events: scan: %w", err)
+		}
+		var e core.Event
+		if err := json.Unmarshal(data, &e); err != nil {
+			return nil, fmt.Errorf("list events: decode: %w", err)
+		}
+		out = append(out, &e)
+	}
+	return out, rows.Err()
+}
+
+// PutArtifact stores or replaces an artifact reference.
+func (p *Postgres) PutArtifact(ctx context.Context, a *core.Artifact) error {
+	if a == nil || a.ID == "" {
+		return fmt.Errorf("put artifact: missing id: %w", ErrInvalidArgument)
+	}
+	data, err := json.Marshal(a)
+	if err != nil {
+		return fmt.Errorf("put artifact: encode: %w", err)
+	}
+	_, err = p.pool.Exec(ctx,
+		`INSERT INTO artifacts (id, task_id, created_at, data) VALUES ($1,$2,$3,$4)
+		 ON CONFLICT (id) DO UPDATE SET task_id=EXCLUDED.task_id, created_at=EXCLUDED.created_at, data=EXCLUDED.data`,
+		a.ID, a.TaskID, a.CreatedAt, data)
+	if err != nil {
+		return fmt.Errorf("put artifact: %w", err)
+	}
+	return nil
+}
+
+// GetArtifact returns an artifact or ErrNotFound.
+func (p *Postgres) GetArtifact(ctx context.Context, id string) (*core.Artifact, error) {
+	var data []byte
+	err := p.pool.QueryRow(ctx, `SELECT data FROM artifacts WHERE id=$1`, id).Scan(&data)
+	if err != nil {
+		return nil, notFoundOr("artifact "+id, err)
+	}
+	var a core.Artifact
+	if err := json.Unmarshal(data, &a); err != nil {
+		return nil, fmt.Errorf("get artifact %s: decode: %w", id, err)
+	}
+	return &a, nil
+}
+
+// ListArtifacts returns artifacts for a task (or all when taskID is empty).
+func (p *Postgres) ListArtifacts(ctx context.Context, taskID string) ([]*core.Artifact, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT data FROM artifacts WHERE ($1::text = '' OR task_id = $1::text) ORDER BY created_at ASC, id ASC`,
+		taskID)
+	if err != nil {
+		return nil, fmt.Errorf("list artifacts: %w", err)
+	}
+	defer rows.Close()
+	out := make([]*core.Artifact, 0)
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("list artifacts: scan: %w", err)
+		}
+		var a core.Artifact
+		if err := json.Unmarshal(data, &a); err != nil {
+			return nil, fmt.Errorf("list artifacts: decode: %w", err)
+		}
+		out = append(out, &a)
+	}
+	return out, rows.Err()
+}
+
+// PutCheckpoint stores or replaces a checkpoint.
+func (p *Postgres) PutCheckpoint(ctx context.Context, c *core.Checkpoint) error {
+	if c == nil {
+		return fmt.Errorf("put checkpoint: nil checkpoint: %w", ErrInvalidArgument)
+	}
+	cp := cloneCheckpoint(c)
+	if cp.ID == "" {
+		cp.ID = core.NewID(core.PrefixCheckpoint)
+	}
+	data, err := json.Marshal(cp)
+	if err != nil {
+		return fmt.Errorf("put checkpoint: encode: %w", err)
+	}
+	_, err = p.pool.Exec(ctx,
+		`INSERT INTO checkpoints (id, session_id, task_id, created_at, data) VALUES ($1,$2,$3,$4,$5)
+		 ON CONFLICT (id) DO UPDATE SET session_id=EXCLUDED.session_id, task_id=EXCLUDED.task_id,
+		   created_at=EXCLUDED.created_at, data=EXCLUDED.data`,
+		cp.ID, cp.SessionID, cp.TaskID, cp.CreatedAt, data)
+	if err != nil {
+		return fmt.Errorf("put checkpoint: %w", err)
+	}
+	return nil
+}
+
+// LatestCheckpoint returns the most recent checkpoint for a session.
+func (p *Postgres) LatestCheckpoint(ctx context.Context, sessionID string) (*core.Checkpoint, error) {
+	var data []byte
+	err := p.pool.QueryRow(ctx,
+		`SELECT data FROM checkpoints WHERE session_id=$1 ORDER BY created_at DESC, id DESC LIMIT 1`,
+		sessionID).Scan(&data)
+	if err != nil {
+		return nil, notFoundOr("checkpoint for session "+sessionID, err)
+	}
+	var c core.Checkpoint
+	if err := json.Unmarshal(data, &c); err != nil {
+		return nil, fmt.Errorf("latest checkpoint: decode: %w", err)
+	}
+	return &c, nil
+}
+
+// ListCheckpoints returns checkpoints for a session, newest first.
+func (p *Postgres) ListCheckpoints(ctx context.Context, sessionID string, limit int) ([]*core.Checkpoint, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT data FROM checkpoints WHERE session_id=$1::text ORDER BY created_at DESC, id DESC LIMIT $2::bigint`,
+		sessionID, limitOrAll(limit))
+	if err != nil {
+		return nil, fmt.Errorf("list checkpoints: %w", err)
+	}
+	defer rows.Close()
+	out := make([]*core.Checkpoint, 0)
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("list checkpoints: scan: %w", err)
+		}
+		var c core.Checkpoint
+		if err := json.Unmarshal(data, &c); err != nil {
+			return nil, fmt.Errorf("list checkpoints: decode: %w", err)
+		}
+		out = append(out, &c)
+	}
+	return out, rows.Err()
+}
+
+// CreateApproval stores a new approval, returning ErrConflict on a duplicate.
+func (p *Postgres) CreateApproval(ctx context.Context, a *core.Approval) error {
+	if a == nil || a.ID == "" {
+		return fmt.Errorf("create approval: missing id: %w", ErrInvalidArgument)
+	}
+	data, err := json.Marshal(a)
+	if err != nil {
+		return fmt.Errorf("create approval: encode: %w", err)
+	}
+	tag, err := p.pool.Exec(ctx,
+		`INSERT INTO approvals (id, task_id, state, requested_at, data) VALUES ($1,$2,$3,$4,$5)
+		 ON CONFLICT (id) DO NOTHING`,
+		a.ID, a.TaskID, a.State, a.RequestedAt, data)
+	if err != nil {
+		return fmt.Errorf("create approval: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("approval %s already exists: %w", a.ID, ErrConflict)
+	}
+	return nil
+}
+
+// GetApproval returns an approval or ErrNotFound.
+func (p *Postgres) GetApproval(ctx context.Context, id string) (*core.Approval, error) {
+	var data []byte
+	err := p.pool.QueryRow(ctx, `SELECT data FROM approvals WHERE id=$1`, id).Scan(&data)
+	if err != nil {
+		return nil, notFoundOr("approval "+id, err)
+	}
+	var a core.Approval
+	if err := json.Unmarshal(data, &a); err != nil {
+		return nil, fmt.Errorf("get approval %s: decode: %w", id, err)
+	}
+	return &a, nil
+}
+
+// DecideApproval records a decision for an approval.
+func (p *Postgres) DecideApproval(ctx context.Context, id, decision, by string, at time.Time) error {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("decide approval: begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var data []byte
+	if err := tx.QueryRow(ctx, `SELECT data FROM approvals WHERE id=$1 FOR UPDATE`, id).Scan(&data); err != nil {
+		return notFoundOr("approval "+id, err)
+	}
+	var a core.Approval
+	if err := json.Unmarshal(data, &a); err != nil {
+		return fmt.Errorf("decide approval %s: decode: %w", id, err)
+	}
+	a.State = decision
+	a.DecidedBy = by
+	decidedAt := at
+	a.DecidedAt = &decidedAt
+	next, err := json.Marshal(&a)
+	if err != nil {
+		return fmt.Errorf("decide approval: encode: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE approvals SET state=$1, data=$2 WHERE id=$3`, decision, next, id); err != nil {
+		return fmt.Errorf("decide approval: update: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+// ListApprovals returns approvals matching task and state, oldest first.
+func (p *Postgres) ListApprovals(ctx context.Context, taskID, state string) ([]*core.Approval, error) {
+	rows, err := p.pool.Query(ctx,
+		`SELECT data FROM approvals
+		 WHERE ($1::text = '' OR task_id = $1::text) AND ($2::text = '' OR state = $2::text)
+		 ORDER BY requested_at ASC, id ASC`,
+		taskID, state)
+	if err != nil {
+		return nil, fmt.Errorf("list approvals: %w", err)
+	}
+	defer rows.Close()
+	out := make([]*core.Approval, 0)
+	for rows.Next() {
+		var data []byte
+		if err := rows.Scan(&data); err != nil {
+			return nil, fmt.Errorf("list approvals: scan: %w", err)
+		}
+		var a core.Approval
+		if err := json.Unmarshal(data, &a); err != nil {
+			return nil, fmt.Errorf("list approvals: decode: %w", err)
+		}
+		out = append(out, &a)
+	}
+	return out, rows.Err()
+}
+
+// ClaimIdempotency atomically claims a key for ttl using INSERT ... ON CONFLICT
+// DO NOTHING. It returns true when the key was newly claimed.
+func (p *Postgres) ClaimIdempotency(ctx context.Context, key string, ttl time.Duration) (bool, error) {
+	now := time.Now().UTC()
+	// Purge an expired row for this key first so a lapsed claim can be retaken.
+	if _, err := p.pool.Exec(ctx,
+		`DELETE FROM idempotency WHERE key=$1 AND expires_at <= $2`, key, now); err != nil {
+		return false, fmt.Errorf("claim idempotency: purge: %w", err)
+	}
+	tag, err := p.pool.Exec(ctx,
+		`INSERT INTO idempotency (key, expires_at) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING`,
+		key, now.Add(ttl))
+	if err != nil {
+		return false, fmt.Errorf("claim idempotency: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// missingOrConflict distinguishes a missing row from a version mismatch after
+// an UPDATE affected no rows.
+func (p *Postgres) missingOrConflict(ctx context.Context, table, id string) error {
+	var exists bool
+	err := p.pool.QueryRow(ctx,
+		`SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id=$1)`, id).Scan(&exists)
+	if err != nil {
+		return fmt.Errorf("check %s %s: %w", table, id, err)
+	}
+	if !exists {
+		return fmt.Errorf("%s %s: %w", table, id, ErrNotFound)
+	}
+	return fmt.Errorf("%s %s: %w", table, id, ErrConflict)
+}
+
+// notFoundOr maps pgx.ErrNoRows to ErrNotFound, preserving other errors.
+func notFoundOr(label string, err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("%s: %w", label, ErrNotFound)
+	}
+	return fmt.Errorf("%s: %w", label, err)
+}
+
+// nullTime renders a zero time as SQL NULL so that empty timestamps do not
+// collide with real values.
+func nullTime(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t.UTC()
+}
+
+// limitOrAll maps a zero limit to SQL's "no limit" (LIMIT NULL).
+func limitOrAll(limit int) any {
+	if limit <= 0 {
+		return nil
+	}
+	return limit
+}
+
+// jsonFilter renders a label map as a JSON containment operand, or nil.
+func jsonFilter(labels map[string]string) any {
+	if len(labels) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(labels)
+	if err != nil {
+		return nil
+	}
+	return string(b)
+}
