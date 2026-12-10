@@ -131,28 +131,6 @@ func (r *toolRegistry) dispatch(ctx context.Context, call model.ToolCall) toolRe
 	return t.exec(ctx, raw)
 }
 
-// argString reads a required string argument.
-func argString(raw json.RawMessage, field string) (string, error) {
-	var args map[string]any
-	if err := json.Unmarshal(raw, &args); err != nil {
-		return "", fmt.Errorf("invalid arguments: %w", err)
-	}
-	v, ok := args[field]
-	if !ok || v == nil {
-		return "", fmt.Errorf("missing required argument %q", field)
-	}
-	s, ok := v.(string)
-	if !ok {
-		return "", fmt.Errorf("argument %q must be a string", field)
-	}
-	return s, nil
-}
-
-func stringArg(raw json.RawMessage, field string) string {
-	s, _ := argString(raw, field)
-	return s
-}
-
 // decodeArgs decodes arguments into a typed struct, rejecting unknown fields
 // so a typo surfaces as a clear result rather than silent misbehaviour.
 func decodeArgs(raw json.RawMessage, dst any) error {
@@ -277,9 +255,11 @@ func (e *EngineImpl) gate(ctx context.Context, cfg *Config, action, detail strin
 	return nil
 }
 
-// resolveWorkspacePath confines a model-supplied path to the workspace. It
-// applies the same contract as sandbox.ResolvePath: absolute paths and ".."
-// escapes are rejected before any I/O happens.
+// resolveWorkspacePath confines a model-supplied path to the workspace. The
+// executor's own resolver (sandbox.ResolvePath, once the executor branch is
+// merged into this branch) is the authoritative check; meanwhile the workspace
+// resolver applies the same contract: absolute paths, ".." escapes and
+// symlinked parents are rejected before any I/O happens.
 func resolveWorkspacePath(ws *Workspace, cfg *Config, rel string) (string, error) {
 	if ws == nil {
 		return "", errors.New("workspace is not configured")

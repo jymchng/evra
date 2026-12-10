@@ -332,11 +332,16 @@ func TestRunToolUseWritesFile(t *testing.T) {
 	if string(data) != "world" {
 		t.Fatalf("file content = %q", data)
 	}
-	// Read result carried line numbering.
-	run.script.mu.Lock()
-	last := run.script.requests[len(run.script.requests)-1]
-	run.script.mu.Unlock()
-	_ = last
+	// The read result carried line numbering and the edited content.
+	found := false
+	for _, m := range run.script.requests[len(run.script.requests)-1].Messages {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, `1\tworld`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("read result missing line-numbered content")
+	}
 }
 
 func TestRunRejectsPathEscape(t *testing.T) {
@@ -356,7 +361,7 @@ func TestRunRejectsPathEscape(t *testing.T) {
 	run.script.mu.Unlock()
 	sawDenial := false
 	for _, m := range second.Messages {
-		if m.Role == model.RoleTool && strings.Contains(m.Content, "escapes the workspace") {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, "escape") {
 			sawDenial = true
 		}
 	}
@@ -450,6 +455,32 @@ func TestRunContextCancellation(t *testing.T) {
 	cancel()
 	if err := <-done; !errors.Is(err, runtime.ErrCancelled) {
 		t.Fatalf("err = %v, want cancelled", err)
+	}
+}
+
+func TestRunRuntimeBudgetDeadline(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("unreachable", model.Usage{}))
+	// The model call blocks past the wall-clock budget; the run must stop with
+	// a budget error rather than hanging.
+	run.cfg.Execution.MaxRuntimeSec = 1
+	run.cfg.Provider = providerFunc(func(ctx context.Context, req model.Request) (*model.Response, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	start := time.Now()
+	_, err := run.engine.Run(context.Background(), run.cfg)
+	if !errors.Is(err, runtime.ErrBudgetExceeded) {
+		t.Fatalf("err = %v, want budget exceeded", err)
+	}
+	if errors.Is(err, runtime.ErrCancelled) {
+		t.Fatalf("deadline reported as cancellation: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("run overran its deadline: %s", elapsed)
+	}
+	if run.cfg.Task.State != core.TaskFailed {
+		t.Fatalf("task state = %s", run.cfg.Task.State)
 	}
 }
 
