@@ -322,8 +322,29 @@ func TestDeliverFillsDestination(t *testing.T) {
 	if got.Load() != 1 {
 		t.Fatalf("delivered %d, want 1", got.Load())
 	}
+	// Send copies the envelope for routing, so it must not mutate the caller's
+	// message; Deliver resolves dest into Destination before publishing.
 	if m.Destination.SessionID != "ses_dst" {
-		t.Errorf("destination = %v, want ses_dst", m.Destination)
+		t.Errorf("destination = %v, want ses_dst filled by Deliver", m.Destination)
+	}
+}
+
+func TestDeliverKeepsExistingDestination(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newTestFabric(t, Config{})
+	registerSession(t, f, "ses_dst", "agent-dst")
+	sub, err := f.Receive(ctx, "ses_dst", func(context.Context, *core.Message) error { return nil })
+	if err != nil {
+		t.Fatalf("Receive: %v", err)
+	}
+	defer sub.Unsubscribe()
+
+	// Deliver must not override an explicitly addressed message.
+	m := newEnvelope("msg_1", core.Party{SessionID: "ses_other"})
+	err = f.Deliver(ctx, core.Party{SessionID: "ses_dst"}, m)
+	if !errors.Is(err, ErrNoRoute) {
+		t.Fatalf("Deliver: err = %v, want ErrNoRoute for the explicit destination", err)
 	}
 }
 

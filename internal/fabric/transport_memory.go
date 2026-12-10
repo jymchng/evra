@@ -106,9 +106,6 @@ func (t *memoryTransport) Publish(ctx context.Context, e core.Endpoint, m *core.
 		} else {
 			err = s.deliverSync(ctx, m)
 		}
-		if err != nil && !errors.Is(err, ErrQueueFull) {
-			return err
-		}
 		if err != nil && firstErr == nil {
 			firstErr = err
 		}
@@ -266,6 +263,8 @@ func endpointSubject(e core.Endpoint) string {
 	return e.Address
 }
 
+// ctxErr reports a cancelled or expired context. A nil context is valid and
+// means "no cancellation".
 func ctxErr(ctx context.Context) error {
 	if ctx == nil {
 		return nil
