@@ -1,0 +1,35 @@
+# Local stack: EVRA + NATS JetStream + PostgreSQL.
+services:
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js", "-m", "8222"]
+    ports: ["4222:4222", "8222:8222"]
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: evra
+      POSTGRES_PASSWORD: evra
+      POSTGRES_DB: evra
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+
+  evra:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    depends_on: [nats, postgres]
+    environment:
+      EVRA_TRANSPORT: nats
+      EVRA_NATS_URL: nats://nats:4222
+      EVRA_DB_URL: postgres://evra:evra@postgres:5432/evra?sslmode=disable
+      EVRA_EXECUTOR: local
+      EVRA_PROVIDER: ${EVRA_PROVIDER:-anthropic}
+      EVRA_MODEL: ${EVRA_MODEL:-claude-sonnet-5-5}
+      EVRA_API_KEY: ${EVRA_API_KEY:-}
+    ports: ["8080:8080"]
+    volumes: ["evradata:/data"]
+
+volumes:
+  pgdata:
+  evradata:
