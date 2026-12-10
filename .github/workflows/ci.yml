@@ -90,5 +90,17 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$NEXT" -m "Release $NEXT"
-          git push origin "$NEXT"
+          if git rev-parse -q --verify "refs/tags/$NEXT" >/dev/null; then
+            echo "tag $NEXT already exists; skipping"
+          else
+            git tag -a "$NEXT" -m "Release $NEXT"
+            git push origin "$NEXT"
+          fi
+
+      - name: Dispatch release workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXT: ${{ steps.nextver.outputs.next }}
+        run: |
+          gh workflow run release.yml --ref main -f tag="$NEXT"
+          echo "dispatched release.yml for $NEXT"
