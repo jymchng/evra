@@ -1,0 +1,347 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/evra/internal/model"
+)
+
+// Delegator forwards a subtask to another agent. The runtime only knows this
+// interface; how the child is scheduled (local session, fabric message) is
+// infrastructure's concern. The child gets its own scoped configuration and
+// inherits no privileges from the parent.
+type Delegator interface {
+	Delegate(ctx context.Context, agentID, input string) (string, error)
+}
+
+// toolResult is the decoded JSON object a tool returns to the model. Every
+// tool answers with a JSON object, never a bare scalar.
+type toolResult struct {
+	Data    map[string]any
+	IsError bool
+}
+
+func newResult() toolResult { return toolResult{Data: map[string]any{}} }
+
+func errorResult(format string, args ...any) toolResult {
+	return toolResult{Data: map[string]any{"error": fmt.Sprintf(format, args...)}, IsError: true}
+}
+
+// encode renders the result as compact JSON, coercing non-JSON Go values.
+func (r toolResult) encode() string {
+	if r.Data == nil {
+		r.Data = map[string]any{}
+	}
+	if r.IsError {
+		if _, ok := r.Data["error"]; !ok {
+			r.Data["error"] = "tool failed"
+		}
+		r.Data["ok"] = false
+	} else {
+		r.Data["ok"] = true
+	}
+	payload, err := json.Marshal(r.Data)
+	if err != nil {
+		return `{"ok":false,"error":"encode tool result"}`
+	}
+	return string(payload)
+}
+
+// tool is one callable function. exec receives raw JSON arguments and returns
+// a result object. It never returns a Go error: failures are results so the
+// model can adapt.
+type tool struct {
+	schema model.ToolSchema
+	exec   func(ctx context.Context, raw json.RawMessage) toolResult
+}
+
+// toolRegistry dispatches JSON tool calls by name.
+type toolRegistry struct {
+	tools map[string]tool
+	order []string
+}
+
+func newToolRegistry() *toolRegistry {
+	return &toolRegistry{tools: make(map[string]tool)}
+}
+
+func (r *toolRegistry) register(t tool) {
+	if _, exists := r.tools[t.schema.Name]; !exists {
+		r.order = append(r.order, t.schema.Name)
+	}
+	r.tools[t.schema.Name] = t
+}
+
+// pin moves name to the front of the schema order, so a small model sees the
+// guided finish tool before more open-ended ones.
+func (r *toolRegistry) pin(name string) {
+	if !r.has(name) {
+		return
+	}
+	out := []string{name}
+	for _, n := range r.order {
+		if n != name {
+			out = append(out, n)
+		}
+	}
+	r.order = out
+}
+
+// has reports whether name is registered.
+func (r *toolRegistry) has(name string) bool {
+	_, ok := r.tools[name]
+	return ok
+}
+
+// schemas returns tool schemas in registration order.
+func (r *toolRegistry) schemas() []model.ToolSchema {
+	out := make([]model.ToolSchema, 0, len(r.order))
+	for _, name := range r.order {
+		if t, ok := r.tools[name]; ok {
+			out = append(out, t.schema)
+		}
+	}
+	return out
+}
+
+// dispatch executes a tool call. Unknown tools and malformed arguments become
+// error results; only a cancelled context short-circuits as an error.
+func (r *toolRegistry) dispatch(ctx context.Context, call model.ToolCall) toolResult {
+	t, ok := r.tools[call.Name]
+	if !ok {
+		names := make([]string, 0, len(r.order))
+		names = append(names, r.order...)
+		sort.Strings(names)
+		return errorResult("unknown tool %q (available: %s)", call.Name, strings.Join(names, ", "))
+	}
+	raw := json.RawMessage(strings.TrimSpace(call.Arguments))
+	if len(raw) == 0 {
+		raw = json.RawMessage("{}")
+	}
+	if !json.Valid(raw) {
+		return errorResult("arguments for %s are not valid JSON", call.Name)
+	}
+	return t.exec(ctx, raw)
+}
+
+// decodeArgs decodes arguments into a typed struct, rejecting unknown fields
+// so a typo surfaces as a clear result rather than silent misbehaviour.
+func decodeArgs(raw json.RawMessage, dst any) error {
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return fmt.Errorf("invalid arguments: %w", err)
+	}
+	return nil
+}
+
+func stringSchema(desc string) map[string]any {
+	return map[string]any{"type": "string", "description": desc}
+}
+
+// buildTools registers the standard tool set for a run.
+func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *toolRegistry {
+	r := newToolRegistry()
+	r.register(e.bashTool(cfg, ws))
+	r.register(e.readTool(cfg, ws))
+	r.register(e.writeTool(cfg, ws))
+	r.register(e.editTool(cfg, ws))
+	r.register(e.transcriptTool(cfg, tr))
+	if e.delegator != nil {
+		r.register(e.taskTool(cfg))
+	}
+	if modeOf(cfg) == core.ModeGuided {
+		r.register(e.finishTool())
+		r.pin("finish")
+	}
+	return r
+}
+
+func modeOf(cfg *Config) core.AutonomyMode {
+	m := cfg.Execution.Mode
+	if !m.Valid() {
+		return core.ModeAdaptive
+	}
+	return m
+}
+
+// toolOutputBudget is the effective per-result cap: the run execution config
+// wins when set, otherwise the engine option.
+func (e *EngineImpl) toolOutputBudget(cfg *Config) int {
+	if cfg.Execution.MaxToolOutput > 0 {
+		return cfg.Execution.MaxToolOutput
+	}
+	return e.maxToolOutput
+}
+
+// defaultTimeout is the effective bash timeout.
+func defaultTimeout(cfg *Config) time.Duration {
+	if cfg.DefaultTimeout > 0 {
+		return cfg.DefaultTimeout
+	}
+	return 120 * time.Second
+}
+
+// truncateOutput caps s at max bytes with a marker that states how many bytes
+// were omitted and suggests redirecting output to a file.
+func truncateOutput(s string, max int, stream string) (string, int) {
+	if max <= 0 || len(s) <= max {
+		return s, 0
+	}
+	head := truncateBytes(s, max)
+	omitted := len(s) - len(head)
+	hint := fmt.Sprintf(
+		"\n... [%s truncated: %d of %d bytes omitted; write output to a file (e.g. command > out.txt) and read it with offset/limit to see the rest] ...\n",
+		stream, omitted, len(s))
+	return head + hint, omitted
+}
+
+// requiresApproval decides whether an action needs human authorisation given
+// the policy. It matches the documented sensitive set: destructive shell
+// commands, writes outside the workspace and network use when disabled.
+func requiresApproval(policy string, sensitive bool) bool {
+	switch policy {
+	case core.ApprovalAlways:
+		return true
+	case core.ApprovalNever:
+		return false
+	default:
+		return sensitive
+	}
+}
+
+var destructivePatterns = []string{
+	"rm -rf", "rm -fr", "rm --recursive", "mkfs", "dd if=", "dd of=",
+	":(){", "chmod -r 777 /", "chown -r", "shutdown", "reboot", "halt",
+	"> /dev/sd", "sudo", "doas ",
+}
+
+// capToolPayload keeps a tool result valid JSON. Tools truncate their own
+// content fields; this is a last-resort guard for pathological escaping, where
+// the encoded object grew past the budget. It replaces the payload with a
+// small JSON notice plus a preview instead of cutting JSON mid-object.
+func capToolPayload(payload string, max int) string {
+	if max <= 0 || len(payload) <= max {
+		return payload
+	}
+	preview, _ := truncateOutput(payload, max/2, "tool result")
+	notice := map[string]any{
+		"ok":            false,
+		"error":         "tool result exceeded the output cap",
+		"truncated":     true,
+		"bytes_omitted": len(payload) - len(preview),
+		"preview":       preview,
+	}
+	encoded, err := json.Marshal(notice)
+	if err != nil {
+		return `{"ok":false,"error":"tool result exceeded the output cap"}`
+	}
+	return string(encoded)
+}
+
+// commandSensitive reports whether a shell command matches the sensitive
+// policy: destructive commands, writes to absolute paths outside the
+// workspace, or network use when network is disabled.
+func commandSensitive(cmd string, networkAllowed bool, workspace string) bool {
+	lower := strings.ToLower(cmd)
+	for _, p := range destructivePatterns {
+		if strings.Contains(lower, p) {
+			return true
+		}
+	}
+	if writesOutside(cmd, workspace) {
+		return true
+	}
+	if !networkAllowed {
+		for _, p := range []string{"curl ", "wget ", "nc ", "ncat ", "ssh ", "scp ", "git clone", "pip install", "npm install", "go get "} {
+			if strings.Contains(lower, p) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// writesOutside is a conservative heuristic for shell output that targets an
+// absolute path outside the workspace. /dev/null and the workspace subtree are
+// ignored, and relative paths are left to the executor. It only looks at
+// redirections and obvious copy/dump targets, not at every argument, so it
+// never mistakes an input path for a write.
+func writesOutside(cmd, workspace string) bool {
+	if workspace == "" {
+		return false
+	}
+	ws := strings.TrimSuffix(workspace, "/")
+	fields := strings.Fields(cmd)
+	addTarget := func(targets *[]string, f string) {
+		if strings.HasPrefix(f, ">") {
+			t := strings.TrimLeft(f, ">0123456789&")
+			if t != "" {
+				*targets = append(*targets, t)
+			}
+		}
+	}
+	for i, f := range fields {
+		var targets []string
+		addTarget(&targets, f)
+		// A bare redirect operator takes the next field as its target.
+		if f == ">" || f == ">>" {
+			if i+1 < len(fields) {
+				targets = append(targets, fields[i+1])
+			}
+		}
+		for _, verb := range []string{"tee", "cp", "mv", "dd"} {
+			if f == verb && i+1 < len(fields) {
+				// For cp/mv the last argument is the destination.
+				targets = append(targets, fields[len(fields)-1])
+				break
+			}
+		}
+		for _, target := range targets {
+			if !strings.HasPrefix(target, "/") {
+				continue
+			}
+			switch target {
+			case "/dev/null", "/dev/stdout", "/dev/stderr":
+				continue
+			}
+			if target == ws || strings.HasPrefix(target, ws+"/") {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// gate consults the approval gate. A nil gate allows everything; a nil error
+// allows, any error denies with its message preserved.
+func (e *EngineImpl) gate(ctx context.Context, cfg *Config, action, detail string) error {
+	if cfg.Approvals == nil {
+		return nil
+	}
+	err := cfg.Approvals(ctx, cfg.Task, action, detail)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrApprovalDenied, err)
+	}
+	return nil
+}
+
+// resolveWorkspacePath confines a model-supplied path to the workspace. The
+// executor's own resolver (sandbox.ResolvePath, once the executor branch is
+// merged into this branch) is the authoritative check; meanwhile the workspace
+// resolver applies the same contract: absolute paths, ".." escapes and
+// symlinked parents are rejected before any I/O happens.
+func resolveWorkspacePath(ws *Workspace, cfg *Config, rel string) (string, error) {
+	if ws == nil {
+		return "", errors.New("workspace is not configured")
+	}
+	return ws.Resolve(rel)
+}

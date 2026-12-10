@@ -125,3 +125,57 @@ The same external API serves all three; only the runtime's scaffolding differs.
 
 See [api.md](api.md) for the HTTP surface and [protocol.md](protocol.md) for the
 AMP wire format.
+
+## Package dependency graph
+
+```
+cmd/evra ──▶ internal/server ──▶ internal/api
+                    │            └──▶ internal/store, internal/fabric
+                    ├──▶ internal/runtime ──▶ internal/model, internal/sandbox
+                    ├──▶ internal/fabric ──▶ internal/store
+                    ├──▶ internal/store
+                    └──▶ internal/config
+
+internal/core  (leaf: every package depends on it)
+internal/client ◀── internal/tui, cmd/evra CLI
+```
+
+`core` has no dependencies outside the standard library. `server` is the only
+package that knows how to assemble everything; everything else receives its
+collaborators through constructors.
+
+## Request path for one task
+
+```
+POST /v1/agents/{id}/tasks
+   │  validate + create task (state CREATED)
+   │  transition ACCEPTED, persist, return 202
+   ▼
+server.Executor.Run ──▶ goroutine
+   ├─ ensureSession: create session row + fabric registration
+   ├─ transition RUNNING
+   ├─ materialise workspace (<data>/sessions/<ses>/{workspace,memory,artifact})
+   ├─ choose executor (local | docker | none)
+   └─ runtime.Engine.Run
+         ├─ model turn ──▶ tool calls ──▶ sandbox.Executor
+         ├─ meter.Add(...)  (tokens, cost, wall time)
+         ├─ Events ──▶ store.AppendEvent ──▶ SSE stream
+         ├─ Checkpoints ──▶ store.PutCheckpoint
+         └─ finish ──▶ COMPLETED | FAILED | CANCELLED
+```
+
+The API never blocks on execution. Cancellation flows from
+`POST /v1/tasks/{id}/cancel` to `Executor.Cancel`, which cancels the runtime
+context; the runtime stops at the next safe point and the task ends
+`CANCELLED`.
+
+## Failure behaviour
+
+| Failure | Behaviour |
+| --- | --- |
+| Model provider error | Task `FAILED` with the provider error; retries happen inside the provider for 429/5xx. |
+| Budget exceeded | Run stops; task `FAILED` with `budget exceeded`; the partial transcript and checkpoint remain. |
+| Sandbox timeout | Tool result reports the timeout; the model may choose to retry, background the work, or change approach. |
+| Approval denied | Tool result explains the denial; the run continues so the model can adapt. |
+| Server crash mid-task | Task remains `RUNNING`; on restart it can be resumed from the latest checkpoint (`POST /v1/tasks/{id}/resume`). |
+| Session lease expiry | Session becomes `offline` and drops out of agent resolution; tasks addressed to that agent resolve to another live session or fail `NO_ROUTE`. |

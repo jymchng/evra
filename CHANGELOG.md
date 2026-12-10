@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `evra task watch` and the TUI share the Claude Code visual language: tool
+  lines with `⏺`, a dim `Thought for Ns, N tool calls` status line, `●` answers
+  and a `✻ <verb> for Ns` cost line.
+- The task executor owns terminal state transitions; the runtime only annotates
+  the task cursor.
+
+### Fixed
+
+- Executor no longer cancels a task's run context when submission returns.
+- Task version tracking now mirrors the store's compare-and-swap result.
+- Sandbox root is the session workspace, keeping `memory/transcript.json`
+  outside shell reach while letting `bash` operate normally.
+- Fabric unregistration marks a session stopped instead of deleting it, so
+  repeated closes return `409` rather than `404`.
+- Server shutdown cancels and drains in-flight tasks before closing the store.
+- Dependency graph is pinned through `tools.go` so `go mod tidy` cannot strip
+  packages that are only imported by in-flight branches.
+
 ### Added
 
 - Agent API: agents, sessions, tasks, events (with SSE streaming), artifacts,
@@ -22,3 +42,10 @@ All notable changes to this project are documented here. The format follows
 - CLI: `server`, `run`, `chat`, `agent`, `task`, `session` commands.
 - Claude-Code-styled terminal client (`evra chat`, `evra run`).
 - Documentation: architecture, API, protocol and TUI specifications.
+
+### Documentation
+
+- Architecture, protocol, API, TUI, implementation contract, branching/release,
+  deployment, operations, lifecycle and extension guides.
+- CI on `dev`/`main` plus tag-driven release workflow publishing cross-compiled
+  binaries.

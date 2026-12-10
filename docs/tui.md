@@ -95,3 +95,41 @@ spinner should animate between the status line and the cost summary.
 
 No writing to stdout when not a TTY, no animated colour gradients, no emoji in
 status information. Quiet, dense, scannable.
+
+## Captured reference (verbatim, 120x36)
+
+From Claude Code v2.1.339, local model via `localhost:4000`:
+
+```
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  gpt-6-luna with xhigh effort · API Usage Billing
+ ▝▝   ▝▝   /tmp/claude_study
+
+❯ list the files here and explain what you see
+
+  Thought for 15s, listed 1 directory
+
+● Current directory is empty. . means here; .. means parent directory. No files or hidden files present.
+
+✻ Brewed for 18s · done 6:19 PM
+
+────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────
+  [CAVEMAN]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 3 agents
+```
+
+Mapping to EVRA:
+
+| Claude Code | EVRA |
+| --- | --- |
+| `Claude Code v2.1.339` | `EVRA v0.1.0` |
+| `gpt-6-luna with xhigh effort · API Usage Billing` | `<model> · <mode> · freehand` |
+| `Thought for 15s, listed 1 directory` | `<verb> for <n>s, <n> tool calls` |
+| `✻ Brewed for 18s · done 6:19 PM` | `✻ Brewed for 18s · 12.4k tokens · $0.04` |
+| `[CAVEMAN]` | `[AUTONOMOUS]` |
+| `← 3 agents` | `← 3 agents` (connected sessions from the fabric registry) |
+
+Both `✻` and the verb rotate: use the spinner frames
+`· ✢ ✳ ✶ ✻ ✽` while running, and settle on `✻` when finished.

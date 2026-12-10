@@ -1,0 +1,1104 @@
+package runtime_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/evra/internal/runtime"
+	"github.com/jymchng/evra/internal/sandbox"
+)
+
+// fakeProvider replays scripted turns in order.
+type fakeProvider struct {
+	mu       sync.Mutex
+	turns    []*model.Response
+	err      error
+	requests []model.Request
+}
+
+func (f *fakeProvider) Name() string { return "fake" }
+
+func (f *fakeProvider) Complete(ctx context.Context, req model.Request) (*model.Response, error) {
+	f.mu.Lock()
+	f.requests = append(f.requests, req)
+	err := f.err
+	if len(f.turns) == 0 {
+		f.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		return nil, errors.New("fake: script exhausted")
+	}
+	resp := f.turns[0]
+	f.turns = f.turns[1:]
+	f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+// fakeExecutor records requests and returns a scripted result per call.
+type fakeExecutor struct {
+	mu       sync.Mutex
+	requests []sandbox.ExecRequest
+	results  []*sandbox.ExecResult
+	err      error
+}
+
+func (f *fakeExecutor) Name() string { return "fake" }
+
+func (f *fakeExecutor) Exec(ctx context.Context, req sandbox.ExecRequest) (*sandbox.ExecResult, error) {
+	f.mu.Lock()
+	f.requests = append(f.requests, req)
+	var res *sandbox.ExecResult
+	if len(f.results) > 0 {
+		res = f.results[0]
+		f.results = f.results[1:]
+	}
+	err := f.err
+	f.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		res = &sandbox.ExecResult{}
+	}
+	return res, nil
+}
+
+func (f *fakeExecutor) WriteFile(ctx context.Context, relPath string, data []byte) error {
+	return nil
+}
+
+func (f *fakeExecutor) ReadFile(ctx context.Context, relPath string) ([]byte, error) {
+	return nil, os.ErrNotExist
+}
+
+func (f *fakeExecutor) Close() error { return nil }
+
+func (f *fakeExecutor) lastRequest(t *testing.T) sandbox.ExecRequest {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.requests) == 0 {
+		t.Fatal("executor received no requests")
+	}
+	return f.requests[len(f.requests)-1]
+}
+
+// checkpointStore is an in-memory CheckpointStore.
+type checkpointStore struct {
+	mu    sync.Mutex
+	saved []*core.Checkpoint
+}
+
+func (c *checkpointStore) Save(ctx context.Context, cp *core.Checkpoint) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.saved = append(c.saved, cp)
+	return nil
+}
+
+func (c *checkpointStore) Latest(ctx context.Context, sessionID string) (*core.Checkpoint, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i := len(c.saved) - 1; i >= 0; i-- {
+		if c.saved[i].SessionID == sessionID {
+			return c.saved[i], nil
+		}
+	}
+	return nil, errors.New("no checkpoint")
+}
+
+func (c *checkpointStore) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.saved)
+}
+
+func (c *checkpointStore) last() *core.Checkpoint {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.saved) == 0 {
+		return nil
+	}
+	return c.saved[len(c.saved)-1]
+}
+
+func textTurn(text string, usage model.Usage) *model.Response {
+	return &model.Response{
+		Message: model.Message{Role: model.RoleAssistant, Content: text},
+		Usage:   usage,
+	}
+}
+
+func toolTurn(calls ...model.ToolCall) *model.Response {
+	return &model.Response{
+		Message: model.Message{Role: model.RoleAssistant, ToolCalls: calls},
+		Usage:   model.Usage{InputTokens: 100, OutputTokens: 20},
+	}
+}
+
+func call(id, name string, args any) model.ToolCall {
+	raw, _ := json.Marshal(args)
+	return model.ToolCall{ID: id, Name: name, Arguments: string(raw)}
+}
+
+// testRun wires the per-test collaborators.
+type testRun struct {
+	engine  *runtime.EngineImpl
+	cfg     runtime.Config
+	script  *fakeProvider
+	exec    *fakeExecutor
+	ckpts   *checkpointStore
+	workdir string
+	events  []core.Event
+	eventsM sync.Mutex
+}
+
+func newTestRun(t *testing.T, turns ...*model.Response) *testRun {
+	t.Helper()
+	workdir := t.TempDir()
+	tr := &testRun{
+		engine:  runtime.NewEngine(runtime.Options{}),
+		script:  &fakeProvider{turns: turns},
+		exec:    &fakeExecutor{},
+		ckpts:   &checkpointStore{},
+		workdir: workdir,
+	}
+	session := &core.Session{ID: "ses_test", AgentID: "agt_test"}
+	task := &core.Task{
+		ID:        "tsk_test",
+		AgentID:   "agt_test",
+		SessionID: "ses_test",
+		State:     core.TaskAccepted,
+		Execution: core.ExecutionConfig{Mode: core.ModeAdaptive},
+	}
+	tr.cfg = runtime.Config{
+		Session:        session,
+		Agent:          &core.Agent{ID: "agt_test"},
+		Task:           task,
+		Provider:       tr.script,
+		Executor:       tr.exec,
+		Pricing:        model.Pricing{InputPerMTok: 3, OutputPerMTok: 15},
+		DefaultTimeout: 5 * time.Second,
+		Workspace:      workdir,
+		TranscriptPath: filepath.Join(workdir, "memory", "transcript.json"),
+		Prompt:         "do the thing",
+		Execution: core.ExecutionConfig{
+			Mode:           core.ModeAdaptive,
+			MaxRuntimeSec:  3600,
+			MaxBudgetUSD:   100,
+			MaxTokens:      1_000_000,
+			MaxTurns:       50,
+			MaxToolOutput:  64 * 1024,
+			ApprovalPolicy: core.ApprovalNever,
+		},
+		Checkpoints: tr.ckpts,
+		Events: func(e core.Event) {
+			tr.eventsM.Lock()
+			defer tr.eventsM.Unlock()
+			tr.events = append(tr.events, e)
+		},
+	}
+	return tr
+}
+
+func (tr *testRun) eventTypes() []string {
+	tr.eventsM.Lock()
+	defer tr.eventsM.Unlock()
+	out := make([]string, 0, len(tr.events))
+	for _, e := range tr.events {
+		out = append(out, e.Type)
+	}
+	return out
+}
+
+func (tr *testRun) eventOfType(kind string) *core.Event {
+	tr.eventsM.Lock()
+	defer tr.eventsM.Unlock()
+	for i := range tr.events {
+		if tr.events[i].Type == kind {
+			return &tr.events[i]
+		}
+	}
+	return nil
+}
+
+func (tr *testRun) hasEvent(kind string) bool {
+	for _, got := range tr.eventTypes() {
+		if got == kind {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRunHappyPath(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("all done", model.Usage{InputTokens: 1000, OutputTokens: 100}))
+	res, err := run.engine.Run(context.Background(), run.cfg)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Output != "all done" {
+		t.Fatalf("output = %q", res.Output)
+	}
+	if res.Turns != 1 {
+		t.Fatalf("turns = %d", res.Turns)
+	}
+	if res.Cost <= 0 {
+		t.Fatalf("cost = %f", res.Cost)
+	}
+	if run.cfg.Task.State != core.TaskCompleted {
+		t.Fatalf("task state = %s", run.cfg.Task.State)
+	}
+	for _, kind := range []string{"task.started", "turn.start", "model.delta", "task.completed"} {
+		if !run.hasEvent(kind) {
+			t.Errorf("missing event %s (got %v)", kind, run.eventTypes())
+		}
+	}
+	// The terminal event carries the output and a resource snapshot so a
+	// client can render the result from the stream alone.
+	completed := run.eventOfType("task.completed")
+	if completed == nil {
+		t.Fatal("no task.completed event")
+	}
+	for _, key := range []string{"output", "tokens", "cost_usd"} {
+		if _, ok := completed.Data[key]; !ok {
+			t.Errorf("task.completed missing %q: %v", key, completed.Data)
+		}
+	}
+	if completed.Data["output"] != "all done" {
+		t.Errorf("task.completed output = %v", completed.Data["output"])
+	}
+	if run.ckpts.count() == 0 {
+		t.Fatal("expected a checkpoint")
+	}
+	if run.ckpts.last().ExecutionState != "completed" {
+		t.Fatalf("checkpoint state = %s", run.ckpts.last().ExecutionState)
+	}
+	// The transcript persisted, including the prompt and the final answer.
+	data, err := os.ReadFile(run.cfg.TranscriptPath)
+	if err != nil {
+		t.Fatalf("read transcript: %v", err)
+	}
+	if !strings.Contains(string(data), "do the thing") || !strings.Contains(string(data), "all done") {
+		t.Fatalf("transcript missing content: %s", data)
+	}
+}
+
+func TestRunToolUse(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "echo hi"})),
+		textTurn("done", model.Usage{}),
+	)
+	run.exec.results = []*sandbox.ExecResult{{Stdout: "hi\n", ExitCode: 0, Duration: 12 * time.Millisecond}}
+	res, err := run.engine.Run(context.Background(), run.cfg)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Turns != 2 {
+		t.Fatalf("turns = %d", res.Turns)
+	}
+	if run.exec.lastRequest(t).Command != "echo hi" {
+		t.Fatalf("command = %q", run.exec.lastRequest(t).Command)
+	}
+	for _, kind := range []string{"tool.start", "tool.end"} {
+		if !run.hasEvent(kind) {
+			t.Errorf("missing event %s", kind)
+		}
+	}
+	start := run.eventOfType("tool.start")
+	if start == nil {
+		t.Fatal("no tool.start event")
+	}
+	if start.Data["tool"] != "bash" {
+		t.Errorf("tool.start tool = %v", start.Data["tool"])
+	}
+	if start.Data["command"] != "echo hi" {
+		t.Errorf("tool.start command = %v", start.Data["command"])
+	}
+	// The tool result is in the transcript the next turn saw.
+	run.script.mu.Lock()
+	second := run.script.requests[1]
+	run.script.mu.Unlock()
+	found := false
+	for _, m := range second.Messages {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, `"stdout":"hi\n"`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("tool result not appended to the conversation: %+v", second.Messages)
+	}
+}
+
+func TestRunToolUseWritesFile(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "write", map[string]any{"path": "notes.txt", "content": "hello"})),
+		toolTurn(call("c2", "edit", map[string]any{"path": "notes.txt", "old_string": "hello", "new_string": "world"})),
+		toolTurn(call("c3", "read", map[string]any{"path": "notes.txt"})),
+		textTurn("done", model.Usage{}),
+	)
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(run.workdir, "notes.txt"))
+	if err != nil {
+		t.Fatalf("read file: %v", err)
+	}
+	if string(data) != "world" {
+		t.Fatalf("file content = %q", data)
+	}
+	// The read result carried line numbering and the edited content.
+	found := false
+	for _, m := range run.script.requests[len(run.script.requests)-1].Messages {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, `1\tworld`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("read result missing line-numbered content")
+	}
+}
+
+func TestRunRejectsPathEscape(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "write", map[string]any{"path": "../escape.txt", "content": "x"})),
+		textTurn("done", model.Usage{}),
+	)
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(run.workdir, "..", "escape.txt")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("escape write reached outside workspace: %v", statErr)
+	}
+	run.script.mu.Lock()
+	second := run.script.requests[1]
+	run.script.mu.Unlock()
+	sawDenial := false
+	for _, m := range second.Messages {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, "escape") {
+			sawDenial = true
+		}
+	}
+	if !sawDenial {
+		t.Fatalf("expected an escape denial in the transcript")
+	}
+}
+
+func TestRunBudgetExceeded(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("one", model.Usage{InputTokens: 5000, OutputTokens: 100}))
+	run.cfg.Execution.MaxTokens = 1000
+	_, err := run.engine.Run(context.Background(), run.cfg)
+	if !errors.Is(err, runtime.ErrBudgetExceeded) {
+		t.Fatalf("err = %v, want budget exceeded", err)
+	}
+	if run.cfg.Task.State != core.TaskFailed {
+		t.Fatalf("task state = %s", run.cfg.Task.State)
+	}
+	if !run.hasEvent("task.failed") {
+		t.Fatal("missing task.failed event")
+	}
+}
+
+func TestRunMaxTurns(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "true"})),
+		toolTurn(call("c2", "bash", map[string]any{"command": "true"})),
+		textTurn("never", model.Usage{}),
+	)
+	run.cfg.Execution.MaxTurns = 2
+	_, err := run.engine.Run(context.Background(), run.cfg)
+	if !errors.Is(err, runtime.ErrMaxTurns) {
+		t.Fatalf("err = %v, want max turns", err)
+	}
+	if !run.hasEvent("task.failed") {
+		t.Fatal("missing task.failed event")
+	}
+}
+
+func TestRunCancellation(t *testing.T) {
+	t.Parallel()
+	block := make(chan struct{})
+	run := newTestRun(t, textTurn("unreachable", model.Usage{}))
+	run.cfg.Provider = providerFunc(func(ctx context.Context, req model.Request) (*model.Response, error) {
+		close(block)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	done := make(chan struct{})
+	var res *runtime.Result
+	var err error
+	go func() {
+		defer close(done)
+		res, err = run.engine.Run(context.Background(), run.cfg)
+	}()
+	<-block
+	run.engine.Cancel()
+	<-done
+	if !errors.Is(err, runtime.ErrCancelled) {
+		t.Fatalf("err = %v, want cancelled", err)
+	}
+	if res == nil || !res.Cancelled {
+		t.Fatalf("result = %+v, want Cancelled", res)
+	}
+	if run.cfg.Task.State != core.TaskCancelled {
+		t.Fatalf("task state = %s", run.cfg.Task.State)
+	}
+	if !run.hasEvent("task.cancelled") {
+		t.Fatal("missing task.cancelled event")
+	}
+}
+
+func TestRunContextCancellation(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	block := make(chan struct{})
+	run := newTestRun(t, textTurn("unreachable", model.Usage{}))
+	run.cfg.Provider = providerFunc(func(got context.Context, req model.Request) (*model.Response, error) {
+		close(block)
+		<-got.Done()
+		return nil, got.Err()
+	})
+	done := make(chan error)
+	go func() {
+		_, err := run.engine.Run(ctx, run.cfg)
+		done <- err
+	}()
+	<-block
+	cancel()
+	if err := <-done; !errors.Is(err, runtime.ErrCancelled) {
+		t.Fatalf("err = %v, want cancelled", err)
+	}
+}
+
+func TestRunRuntimeBudgetDeadline(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("unreachable", model.Usage{}))
+	// The model call blocks past the wall-clock budget; the run must stop with
+	// a budget error rather than hanging.
+	run.cfg.Execution.MaxRuntimeSec = 1
+	run.cfg.Provider = providerFunc(func(ctx context.Context, req model.Request) (*model.Response, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	start := time.Now()
+	_, err := run.engine.Run(context.Background(), run.cfg)
+	if !errors.Is(err, runtime.ErrBudgetExceeded) {
+		t.Fatalf("err = %v, want budget exceeded", err)
+	}
+	if errors.Is(err, runtime.ErrCancelled) {
+		t.Fatalf("deadline reported as cancellation: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("run overran its deadline: %s", elapsed)
+	}
+	if run.cfg.Task.State != core.TaskFailed {
+		t.Fatalf("task state = %s", run.cfg.Task.State)
+	}
+}
+
+func TestRunPauseResume(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "true"})),
+		textTurn("done", model.Usage{}),
+	)
+	// A paused engine holds the first model turn until Resume.
+	run.engine.Pause()
+	done := make(chan error, 1)
+	go func() {
+		_, err := run.engine.Run(context.Background(), run.cfg)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("run finished while paused: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if got := len(run.script.requests); got != 0 {
+		t.Fatalf("model called while paused: %d requests", got)
+	}
+	run.engine.Resume()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("run did not resume")
+	}
+}
+
+func TestRunCancelWhilePaused(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("unreachable", model.Usage{}))
+	run.engine.Pause()
+	done := make(chan error, 1)
+	go func() {
+		_, err := run.engine.Run(context.Background(), run.cfg)
+		done <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	run.engine.Cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, runtime.ErrCancelled) {
+			t.Fatalf("err = %v, want cancelled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("cancel did not unblock paused run")
+	}
+}
+
+func TestRunApprovalDenial(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "rm -rf /tmp/x"})),
+		textTurn("adapted", model.Usage{}),
+	)
+	run.cfg.Execution.ApprovalPolicy = core.ApprovalSensitive
+	run.cfg.Approvals = func(ctx context.Context, task *core.Task, action, detail string) error {
+		return errors.New("operator said no")
+	}
+	res, err := run.engine.Run(context.Background(), run.cfg)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Output != "adapted" {
+		t.Fatalf("output = %q", res.Output)
+	}
+	if len(run.exec.requests) != 0 {
+		t.Fatalf("executor ran a denied command: %+v", run.exec.requests)
+	}
+	run.script.mu.Lock()
+	second := run.script.requests[1]
+	run.script.mu.Unlock()
+	found := false
+	for _, m := range second.Messages {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, "denied") && strings.Contains(m.Content, "operator said no") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("denial result missing from transcript: %+v", second.Messages)
+	}
+	if !run.hasEvent("task.checkpoint") {
+		t.Fatal("tool error should force a checkpoint")
+	}
+	if run.cfg.Task.State != core.TaskCompleted {
+		t.Fatalf("task state = %s", run.cfg.Task.State)
+	}
+}
+
+func TestApprovalShellWriteOutsideWorkspace(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "echo hi > /etc/passwd"})),
+		toolTurn(call("c2", "bash", map[string]any{"command": "echo hi > inside.txt"})),
+		textTurn("done", model.Usage{}),
+	)
+	run.cfg.Execution.ApprovalPolicy = core.ApprovalSensitive
+	var asked []string
+	run.cfg.Approvals = func(ctx context.Context, task *core.Task, action, detail string) error {
+		asked = append(asked, detail)
+		return nil
+	}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(asked) != 1 || !strings.Contains(asked[0], "/etc/passwd") {
+		t.Fatalf("approval asked for %v, want only the outside write", asked)
+	}
+	if len(run.exec.requests) != 2 {
+		t.Fatalf("executor requests = %d", len(run.exec.requests))
+	}
+}
+
+func TestRunApprovalAllowed(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "sudo true"})),
+		textTurn("done", model.Usage{}),
+	)
+	run.cfg.Execution.ApprovalPolicy = core.ApprovalAlways
+	run.cfg.Approvals = func(ctx context.Context, task *core.Task, action, detail string) error {
+		return nil
+	}
+	run.exec.results = []*sandbox.ExecResult{{ExitCode: 0}}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(run.exec.requests) != 1 {
+		t.Fatalf("executor requests = %d, want 1", len(run.exec.requests))
+	}
+}
+
+func TestRunTranscriptPruning(t *testing.T) {
+	t.Parallel()
+	big := strings.Repeat("x", 2048)
+	run := newTestRun(t,
+		toolTurn(call("c1", "transcript", map[string]any{"action": "append", "content": big})),
+		toolTurn(call("c2", "transcript", map[string]any{"action": "append", "content": big})),
+		toolTurn(call("c3", "transcript", map[string]any{"action": "prune", "max_bytes": 1024})),
+		textTurn("done", model.Usage{}),
+	)
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	info, err := os.Stat(run.cfg.TranscriptPath)
+	if err != nil {
+		t.Fatalf("stat transcript: %v", err)
+	}
+	// The prune call result and later entries are appended after the prune, so
+	// the file may be a little larger; the big content must be gone.
+	data, err := os.ReadFile(run.cfg.TranscriptPath)
+	if err != nil {
+		t.Fatalf("read transcript: %v", err)
+	}
+	if strings.Count(string(data), big) > 0 {
+		t.Fatalf("pruned transcript still contains the large payload (%d bytes on disk)", info.Size())
+	}
+	if !run.hasEvent("memory.updated") {
+		t.Fatal("missing memory.updated event")
+	}
+}
+
+func TestTranscriptDirectPrune(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "transcript.json")
+	tr := runtime.NewTranscript(path)
+	for i := 0; i < 20; i++ {
+		tr.Append(runtime.TranscriptEntry{Role: model.RoleAssistant, Content: strings.Repeat("y", 200)})
+	}
+	if err := tr.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if err := tr.Prune(600); err != nil {
+		t.Fatalf("Prune: %v", err)
+	}
+	if got := tr.Size(); got > 600 {
+		t.Fatalf("size after prune = %d, want <= 600", got)
+	}
+	if tr.Len() == 0 {
+		t.Fatal("prune removed every entry")
+	}
+}
+
+func TestTranscriptCorruptFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "transcript.json")
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tr := runtime.NewTranscript(path)
+	if err := tr.Load(); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if tr.Len() != 0 {
+		t.Fatalf("entries = %d, want 0", tr.Len())
+	}
+	if _, err := os.Stat(path + ".bak"); err != nil {
+		t.Fatalf("expected .bak preserved: %v", err)
+	}
+	tr.Append(runtime.TranscriptEntry{Role: model.RoleUser, Content: "fresh"})
+	if err := tr.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if err := tr.Load(); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if tr.Len() != 1 {
+		t.Fatalf("entries after reload = %d", tr.Len())
+	}
+}
+
+func TestTranscriptMissingFile(t *testing.T) {
+	t.Parallel()
+	tr := runtime.NewTranscript(filepath.Join(t.TempDir(), "nested", "transcript.json"))
+	if err := tr.Load(); err != nil {
+		t.Fatalf("Load on missing file: %v", err)
+	}
+	if tr.Len() != 0 {
+		t.Fatalf("entries = %d", tr.Len())
+	}
+	tr.Append(runtime.TranscriptEntry{Role: model.RoleUser, Content: "hi"})
+	if err := tr.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if _, err := os.Stat(tr.Path()); err != nil {
+		t.Fatalf("transcript not written: %v", err)
+	}
+}
+
+func TestOutputTruncation(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "cat big.txt"})),
+		textTurn("done", model.Usage{}),
+	)
+	run.cfg.Execution.MaxToolOutput = 512
+	run.exec.results = []*sandbox.ExecResult{{Stdout: strings.Repeat("a", 4096)}}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	run.script.mu.Lock()
+	second := run.script.requests[1]
+	run.script.mu.Unlock()
+	var result string
+	for _, m := range second.Messages {
+		if m.Role == model.RoleTool {
+			result = m.Content
+		}
+	}
+	if len(result) > 2048 {
+		t.Fatalf("tool result not truncated (%d bytes)", len(result))
+	}
+	if !strings.Contains(result, "truncated") || !strings.Contains(result, "omitted") {
+		t.Fatalf("truncation marker missing: %s", result)
+	}
+	if !strings.Contains(result, "out.txt") {
+		t.Fatalf("truncation marker should suggest redirecting to a file: %s", result)
+	}
+}
+
+func TestBashTimeoutAndBackground(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "sleep 1", "timeout_seconds": 7, "background": true})),
+		textTurn("done", model.Usage{}),
+	)
+	run.exec.results = []*sandbox.ExecResult{{PID: 4321}}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := run.exec.lastRequest(t)
+	if got.Timeout != 7*time.Second {
+		t.Fatalf("timeout = %s", got.Timeout)
+	}
+	if !got.Background {
+		t.Fatal("background flag lost")
+	}
+	run.script.mu.Lock()
+	second := run.script.requests[1]
+	run.script.mu.Unlock()
+	found := false
+	for _, m := range second.Messages {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, `"pid":4321`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("background pid missing from result")
+	}
+}
+
+func TestToolResultStaysValidJSON(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "true"})),
+		textTurn("done", model.Usage{}),
+	)
+	// A quote-heavy payload expands under JSON escaping; the final payload must
+	// still parse even when it hits the cap.
+	run.cfg.Execution.MaxToolOutput = 256
+	run.exec.results = []*sandbox.ExecResult{{Stdout: strings.Repeat(`"`, 4096)}}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	run.script.mu.Lock()
+	second := run.script.requests[1]
+	run.script.mu.Unlock()
+	for _, m := range second.Messages {
+		if m.Role != model.RoleTool {
+			continue
+		}
+		var decoded map[string]any
+		if err := json.Unmarshal([]byte(m.Content), &decoded); err != nil {
+			t.Fatalf("tool result is not valid JSON: %v (%d bytes)", err, len(m.Content))
+		}
+		if _, ok := decoded["ok"]; !ok {
+			t.Fatalf("tool result lacks the ok field: %v", decoded)
+		}
+	}
+}
+
+func TestBashDefaultTimeout(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "true"})),
+		textTurn("done", model.Usage{}),
+	)
+	run.cfg.DefaultTimeout = 9 * time.Second
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := run.exec.lastRequest(t).Timeout; got != 9*time.Second {
+		t.Fatalf("timeout = %s, want 9s", got)
+	}
+}
+
+func TestFinishToolGuided(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "finish", map[string]any{"answer": "the answer"})),
+		textTurn("unreachable", model.Usage{}),
+	)
+	run.cfg.Execution.Mode = core.ModeGuided
+	run.cfg.Task.Execution.Mode = core.ModeGuided
+	run.cfg.Agent.Execution.Mode = core.ModeGuided
+	res, err := run.engine.Run(context.Background(), run.cfg)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Output != "the answer" {
+		t.Fatalf("output = %q", res.Output)
+	}
+	if res.Turns != 1 {
+		t.Fatalf("turns = %d", res.Turns)
+	}
+	// finish is only offered in guided mode.
+	run.script.mu.Lock()
+	first := run.script.requests[0]
+	run.script.mu.Unlock()
+	if !hasTool(first.Tools, "finish") {
+		t.Fatal("finish tool not registered in guided mode")
+	}
+}
+
+func TestFinishToolAbsentOutsideGuided(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("done", model.Usage{}))
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	run.script.mu.Lock()
+	first := run.script.requests[0]
+	run.script.mu.Unlock()
+	if hasTool(first.Tools, "finish") {
+		t.Fatal("finish tool registered outside guided mode")
+	}
+}
+
+func TestUnknownToolReturnsResult(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "nonexistent", map[string]any{})),
+		textTurn("done", model.Usage{}),
+	)
+	res, err := run.engine.Run(context.Background(), run.cfg)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Output != "done" {
+		t.Fatalf("output = %q", res.Output)
+	}
+	run.script.mu.Lock()
+	second := run.script.requests[1]
+	run.script.mu.Unlock()
+	found := false
+	for _, m := range second.Messages {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, "unknown tool") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("expected unknown-tool result in the transcript")
+	}
+}
+
+func TestCheckpointEveryFiveTurns(t *testing.T) {
+	t.Parallel()
+	turns := make([]*model.Response, 0, 6)
+	for i := 0; i < 5; i++ {
+		turns = append(turns, toolTurn(call(fmt.Sprintf("c%d", i), "bash", map[string]any{"command": "true"})))
+	}
+	turns = append(turns, textTurn("done", model.Usage{}))
+	run := newTestRun(t, turns...)
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var periodic bool
+	for _, cp := range run.ckpts.saved {
+		if cp.Turn == 5 && cp.ExecutionState == "running" {
+			periodic = true
+		}
+	}
+	if !periodic {
+		t.Fatalf("expected a routine checkpoint at turn 5, got %+v", run.ckpts.saved)
+	}
+}
+
+func TestWorkspaceLayout(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	ws, err := runtime.NewWorkspace(root, "ses_abc")
+	if err != nil {
+		t.Fatalf("NewWorkspace: %v", err)
+	}
+	for _, dir := range []string{ws.Workspace, ws.Artifact, ws.Memory} {
+		info, err := os.Stat(dir)
+		if err != nil || !info.IsDir() {
+			t.Fatalf("missing dir %s: %v", dir, err)
+		}
+	}
+	ref, sum, err := ws.WriteArtifact("report.txt", []byte("data"))
+	if err != nil {
+		t.Fatalf("WriteArtifact: %v", err)
+	}
+	if ref != "artifact://ses_abc/report.txt" {
+		t.Fatalf("ref = %q", ref)
+	}
+	if !strings.HasPrefix(sum, "sha256:") || len(sum) != len("sha256:")+64 {
+		t.Fatalf("checksum = %q", sum)
+	}
+	if _, err := ws.Resolve("../x"); err == nil {
+		t.Fatal("expected escape rejection")
+	}
+	if _, err := ws.Resolve("/etc/passwd"); err == nil {
+		t.Fatal("expected absolute path rejection")
+	}
+	if _, err := runtime.NewWorkspace(root, "../evil"); err == nil {
+		t.Fatal("expected unsafe session id rejection")
+	}
+}
+
+func TestMeter(t *testing.T) {
+	t.Parallel()
+	start := time.Unix(1000, 0)
+	m := runtime.NewMeter(core.ExecutionConfig{
+		MaxTokens:     1000,
+		MaxBudgetUSD:  1,
+		MaxRuntimeSec: 60,
+		MaxTurns:      2,
+	}, start)
+	pricing := model.Pricing{InputPerMTok: 1, OutputPerMTok: 1}
+	if err := m.Add(model.Usage{InputTokens: 400, OutputTokens: 100}, pricing, start.Add(time.Second)); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	tokens, cost, dur := m.Remaining(start.Add(time.Second))
+	if tokens != 500 {
+		t.Fatalf("remaining tokens = %d", tokens)
+	}
+	if cost <= 0.99 || cost > 1 {
+		t.Fatalf("remaining cost = %f", cost)
+	}
+	if dur != 59*time.Second {
+		t.Fatalf("remaining runtime = %s", dur)
+	}
+	if err := m.ReserveTurn(); err != nil {
+		t.Fatalf("ReserveTurn 1: %v", err)
+	}
+	if err := m.ReserveTurn(); err != nil {
+		t.Fatalf("ReserveTurn 2: %v", err)
+	}
+	if err := m.ReserveTurn(); !errors.Is(err, runtime.ErrMaxTurns) {
+		t.Fatalf("ReserveTurn 3 = %v", err)
+	}
+	if err := m.Add(model.Usage{InputTokens: 10_000}, pricing, start.Add(2*time.Second)); !errors.Is(err, runtime.ErrBudgetExceeded) {
+		t.Fatalf("Add over budget = %v", err)
+	}
+	snap := m.Snapshot(start.Add(2 * time.Second))
+	if snap.UsedTokens == 0 || snap.UsedCost == 0 {
+		t.Fatalf("snapshot = %+v", snap)
+	}
+}
+
+func TestMeterRuntimeExceeded(t *testing.T) {
+	t.Parallel()
+	start := time.Unix(1000, 0)
+	m := runtime.NewMeter(core.ExecutionConfig{MaxTokens: 100, MaxRuntimeSec: 5}, start)
+	err := m.Add(model.Usage{InputTokens: 1}, model.Pricing{}, start.Add(6*time.Second))
+	if !errors.Is(err, runtime.ErrBudgetExceeded) {
+		t.Fatalf("err = %v", err)
+	}
+	if !strings.Contains(err.Error(), "runtime") {
+		t.Fatalf("error lacks runtime detail: %v", err)
+	}
+}
+
+func TestNoProvider(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t)
+	run.cfg.Provider = nil
+	_, err := run.engine.Run(context.Background(), run.cfg)
+	if !errors.Is(err, runtime.ErrNoModel) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDelegation(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "task", map[string]any{"agent_id": "agt_child", "input": "subtask"})),
+		textTurn("done", model.Usage{}),
+	)
+	e := runtime.NewEngine(runtime.Options{})
+	e.SetDelegator(delegatorFunc(func(ctx context.Context, agentID, input string) (string, error) {
+		if agentID != "agt_child" || input != "subtask" {
+			t.Fatalf("delegate(%q, %q)", agentID, input)
+		}
+		return "child answer", nil
+	}))
+	run.engine = e
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	run.script.mu.Lock()
+	second := run.script.requests[1]
+	run.script.mu.Unlock()
+	found := false
+	for _, m := range second.Messages {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, "child answer") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("delegation answer missing from transcript")
+	}
+}
+
+func hasTool(tools []model.ToolSchema, name string) bool {
+	for _, t := range tools {
+		if t.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+type providerFunc func(ctx context.Context, req model.Request) (*model.Response, error)
+
+func (f providerFunc) Name() string { return "func" }
+func (f providerFunc) Complete(ctx context.Context, req model.Request) (*model.Response, error) {
+	return f(ctx, req)
+}
+
+type delegatorFunc func(ctx context.Context, agentID, input string) (string, error)
+
+func (f delegatorFunc) Delegate(ctx context.Context, agentID, input string) (string, error) {
+	return f(ctx, agentID, input)
+}

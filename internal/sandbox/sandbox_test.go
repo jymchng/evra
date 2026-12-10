@@ -1,0 +1,488 @@
+package sandbox
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jymchng/evra/internal/core"
+)
+
+func newWorkspace(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	return dir
+}
+
+func TestResolvePath(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "sub"), filepath.Join(root, "inside")); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		rel     string
+		wantErr bool
+	}{
+		{"plain", "file.txt", false},
+		{"nested", "a/b/c.txt", false},
+		{"dot", ".", false},
+		{"dotdot prefix is fine", "a/../b", false},
+		{"escape", "../evil", true},
+		{"deep escape", "a/../../evil", true},
+		{"absolute", "/etc/passwd", true},
+		{"symlink escape", "escape/secret", true},
+		{"symlink inside", "inside/file", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ResolvePath(root, tc.rel)
+			if tc.wantErr {
+				if !errors.Is(err, ErrDenied) {
+					t.Fatalf("ResolvePath(%q) = %q, %v; want ErrDenied", tc.rel, got, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ResolvePath(%q): %v", tc.rel, err)
+			}
+			if !withinWorkspace(filepath.Clean(root), got) {
+				t.Fatalf("resolved %q outside root", got)
+			}
+		})
+	}
+
+	if _, err := ResolvePath("", "x"); err == nil {
+		t.Fatal("empty root should fail")
+	}
+}
+
+func TestLocalExec(t *testing.T) {
+	t.Parallel()
+	ws := newWorkspace(t)
+	l := NewLocal(Policy{Workspace: ws})
+	t.Cleanup(func() { _ = l.Close() })
+
+	tests := []struct {
+		name     string
+		req      ExecRequest
+		wantOut  string
+		wantCode int
+		wantErr  error
+	}{
+		{
+			name:     "stdout and exit 0",
+			req:      ExecRequest{Command: "echo hello"},
+			wantOut:  "hello\n",
+			wantCode: 0,
+		},
+		{
+			name:     "nonzero exit",
+			req:      ExecRequest{Command: "exit 3"},
+			wantCode: 3,
+		},
+		{
+			name:     "stderr",
+			req:      ExecRequest{Command: "echo oops >&2"},
+			wantCode: 0,
+		},
+		{
+			name:     "stdin",
+			req:      ExecRequest{Command: "cat", Stdin: "piped"},
+			wantOut:  "piped",
+			wantCode: 0,
+		},
+		{
+			name:     "workspace confinement",
+			req:      ExecRequest{Command: "cat /etc/passwd"},
+			wantErr:  ErrDenied,
+			wantCode: 0,
+		},
+		{
+			name:     "relative traversal stays in workspace",
+			req:      ExecRequest{Command: "cat ../../etc/passwd"},
+			wantCode: 1, // resolved inside the workspace, so the file is absent
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := l.Exec(context.Background(), tc.req)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("err = %v, want %v", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("exec: %v", err)
+			}
+			if tc.wantOut != "" && res.Stdout != tc.wantOut {
+				t.Fatalf("stdout = %q, want %q", res.Stdout, tc.wantOut)
+			}
+			if res.ExitCode != tc.wantCode {
+				t.Fatalf("exit = %d, want %d", res.ExitCode, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestLocalWorkingDirectory(t *testing.T) {
+	t.Parallel()
+	ws := newWorkspace(t)
+	if err := os.MkdirAll(filepath.Join(ws, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l := NewLocal(Policy{Workspace: ws})
+	t.Cleanup(func() { _ = l.Close() })
+
+	res, err := l.Exec(context.Background(), ExecRequest{Command: "pwd", Dir: "sub"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(res.Stdout) != filepath.Join(ws, "sub") {
+		t.Fatalf("pwd = %q", res.Stdout)
+	}
+
+	if _, err := l.Exec(context.Background(), ExecRequest{Command: "pwd", Dir: "/etc"}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("absolute outside dir = %v, want ErrDenied", err)
+	}
+	if _, err := l.Exec(context.Background(), ExecRequest{Command: "pwd", Dir: "../x"}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("escape dir = %v, want ErrDenied", err)
+	}
+
+	// AllowHostFS lifts the confinement for the working directory.
+	open := NewLocal(Policy{Workspace: ws, AllowHostFS: true})
+	t.Cleanup(func() { _ = open.Close() })
+	if _, err := open.Exec(context.Background(), ExecRequest{Command: "pwd", Dir: "/tmp"}); err != nil {
+		t.Fatalf("AllowHostFS dir: %v", err)
+	}
+}
+
+func TestLocalPathConfinement(t *testing.T) {
+	t.Parallel()
+	ws := newWorkspace(t)
+	l := NewLocal(Policy{Workspace: ws})
+	t.Cleanup(func() { _ = l.Close() })
+
+	allowed := []string{
+		"echo hi",
+		"ls -la /usr/bin/env",
+	}
+	// A path equal to the workspace is allowed.
+	allowed = append(allowed, "ls "+ws)
+
+	for _, cmd := range allowed {
+		if _, err := l.Exec(context.Background(), ExecRequest{Command: cmd}); errors.Is(err, ErrDenied) {
+			t.Fatalf("command %q unexpectedly denied", cmd)
+		}
+	}
+
+	denied := []string{
+		"cat /etc/passwd",
+		"cat /root/.ssh/id_rsa",
+		"cp /var/lib/secret x",
+	}
+	for _, cmd := range denied {
+		if _, err := l.Exec(context.Background(), ExecRequest{Command: cmd}); !errors.Is(err, ErrDenied) {
+			t.Fatalf("command %q = %v, want ErrDenied", cmd, err)
+		}
+	}
+
+	open := NewLocal(Policy{Workspace: ws, AllowHostFS: true})
+	t.Cleanup(func() { _ = open.Close() })
+	if _, err := open.Exec(context.Background(), ExecRequest{Command: "ls /etc/hostname"}); err != nil {
+		t.Fatalf("AllowHostFS command: %v", err)
+	}
+}
+
+func TestLocalTimeoutKillsProcessGroup(t *testing.T) {
+	t.Parallel()
+	ws := newWorkspace(t)
+	l := NewLocal(Policy{Workspace: ws})
+	t.Cleanup(func() { _ = l.Close() })
+
+	start := time.Now()
+	res, err := l.Exec(context.Background(), ExecRequest{
+		Command: "sleep 30",
+		Timeout: 100 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("exec: %v", err)
+	}
+	if !res.TimedOut {
+		t.Fatal("expected TimedOut")
+	}
+	if res.ExitCode != -1 {
+		t.Fatalf("exit = %d, want -1", res.ExitCode)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("timeout took %v", elapsed)
+	}
+}
+
+func TestLocalContextCancellation(t *testing.T) {
+	t.Parallel()
+	ws := newWorkspace(t)
+	p := NewLocal(Policy{Workspace: ws})
+	t.Cleanup(func() { _ = p.Close() })
+
+	// An explicit request timeout is reported as TimedOut, not as an error.
+	// A parent-context deadline is also a timeout of the command.
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	res, err := p.Exec(ctx, ExecRequest{Command: "sleep 30"})
+	if err != nil {
+		t.Fatalf("exec: %v", err)
+	}
+	if !res.TimedOut {
+		t.Fatal("expected TimedOut when the parent context expires")
+	}
+
+	// A cancellation observed before starting must surface as an error.
+	cancelled, cancelNow := context.WithCancel(context.Background())
+	cancelNow()
+	if _, err := p.Exec(cancelled, ExecRequest{Command: "echo hi"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("pre-cancelled ctx = %v, want context.Canceled", err)
+	}
+}
+
+func TestLocalOutputCap(t *testing.T) {
+	t.Parallel()
+	ws := newWorkspace(t)
+	l := NewLocal(Policy{Workspace: ws})
+	t.Cleanup(func() { _ = l.Close() })
+
+	res, err := l.Exec(context.Background(), ExecRequest{
+		Command:   "printf 'abcdefghij'",
+		MaxOutput: 4,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Stdout != "abcd" {
+		t.Fatalf("stdout = %q, want abcd", res.Stdout)
+	}
+	if !res.Truncated {
+		t.Fatal("expected Truncated")
+	}
+}
+
+func TestLocalEnvAllowList(t *testing.T) {
+	t.Parallel()
+	ws := newWorkspace(t)
+	l := NewLocal(Policy{Workspace: ws, AllowedEnv: []string{"EVRA_TEST_VAR"}})
+	t.Cleanup(func() { _ = l.Close() })
+
+	res, err := l.Exec(context.Background(), ExecRequest{
+		Command: "printf '%s' \"$EVRA_TEST_VAR\"",
+		Env:     map[string]string{"EVRA_TEST_VAR": "visible", "SECRET": "hidden"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Stdout != "visible" {
+		t.Fatalf("allow-listed var = %q", res.Stdout)
+	}
+
+	res, err = l.Exec(context.Background(), ExecRequest{
+		Command: "printf '%s' \"$SECRET\"",
+		Env:     map[string]string{"SECRET": "hidden"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Stdout != "" {
+		t.Fatalf("non-allow-listed var leaked: %q", res.Stdout)
+	}
+}
+
+func TestLocalInheritedHostEnvNotLeaked(t *testing.T) {
+	t.Setenv("EVRA_HOST_SECRET", "topsecret")
+	ws := newWorkspace(t)
+	l := NewLocal(Policy{Workspace: ws})
+	t.Cleanup(func() { _ = l.Close() })
+
+	res, err := l.Exec(context.Background(), ExecRequest{Command: "printf '%s' \"$EVRA_HOST_SECRET\""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Stdout != "" {
+		t.Fatalf("host env leaked: %q", res.Stdout)
+	}
+}
+
+func TestLocalBackground(t *testing.T) {
+	t.Parallel()
+	ws := newWorkspace(t)
+	l := NewLocal(Policy{Workspace: ws})
+	t.Cleanup(func() { _ = l.Close() })
+
+	res, err := l.Exec(context.Background(), ExecRequest{Command: "sleep 30", Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.PID <= 0 {
+		t.Fatalf("pid = %d", res.PID)
+	}
+}
+
+func TestLocalFileIO(t *testing.T) {
+	t.Parallel()
+	ws := newWorkspace(t)
+	l := NewLocal(Policy{Workspace: ws})
+	t.Cleanup(func() { _ = l.Close() })
+
+	ctx := context.Background()
+	if err := l.WriteFile(ctx, "nested/file.txt", []byte("hello")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	got, err := l.ReadFile(ctx, "nested/file.txt")
+	if err != nil || string(got) != "hello" {
+		t.Fatalf("read = %q, %v", got, err)
+	}
+	if err := l.WriteFile(ctx, "../escape.txt", []byte("x")); !errors.Is(err, ErrDenied) {
+		t.Fatalf("escape write = %v, want ErrDenied", err)
+	}
+	if _, err := l.ReadFile(ctx, "../escape.txt"); !errors.Is(err, ErrDenied) {
+		t.Fatalf("escape read = %v, want ErrDenied", err)
+	}
+	if _, err := l.ReadFile(ctx, "missing.txt"); err == nil {
+		t.Fatal("expected error reading a missing file")
+	}
+}
+
+func TestLocalClose(t *testing.T) {
+	t.Parallel()
+	ws := newWorkspace(t)
+	l := NewLocal(Policy{Workspace: ws})
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatalf("second close: %v", err)
+	}
+	if _, err := l.Exec(context.Background(), ExecRequest{Command: "echo hi"}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("exec after close = %v, want ErrDenied", err)
+	}
+	if err := l.WriteFile(context.Background(), "x", nil); !errors.Is(err, ErrDenied) {
+		t.Fatalf("write after close = %v, want ErrDenied", err)
+	}
+}
+
+func TestLocalEmptyCommand(t *testing.T) {
+	t.Parallel()
+	l := NewLocal(Policy{Workspace: t.TempDir()})
+	t.Cleanup(func() { _ = l.Close() })
+	if _, err := l.Exec(context.Background(), ExecRequest{Command: "   "}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("empty command = %v, want ErrDenied", err)
+	}
+}
+
+func TestNoop(t *testing.T) {
+	t.Parallel()
+	n := NewNoop()
+	ctx := context.Background()
+	if n.Name() != "none" {
+		t.Fatalf("name = %q", n.Name())
+	}
+	if _, err := n.Exec(ctx, ExecRequest{Command: "echo hi"}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("exec = %v", err)
+	}
+	if err := n.WriteFile(ctx, "x", nil); !errors.Is(err, ErrDenied) {
+		t.Fatalf("write = %v", err)
+	}
+	if _, err := n.ReadFile(ctx, "x"); !errors.Is(err, ErrDenied) {
+		t.Fatalf("read = %v", err)
+	}
+	if err := n.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+}
+
+func TestDockerConstructor(t *testing.T) {
+	t.Parallel()
+	if _, err := NewDocker(Policy{}); err == nil {
+		t.Fatal("expected error without workspace")
+	}
+}
+
+func TestDockerRunArgs(t *testing.T) {
+	t.Parallel()
+	d := &Docker{
+		policy: Policy{
+			Workspace:   "/tmp/ws",
+			CPULimit:    "2",
+			MemoryLimit: "1g",
+			PidsLimit:   64,
+			AllowedEnv:  []string{"FOO"},
+			Config:      core.SandboxConfig{Image: "busybox"},
+		},
+		root:  "/tmp/ws",
+		image: "busybox",
+	}
+	args := d.runArgs("/workspace", ExecRequest{
+		Command: "echo hi",
+		Env:     map[string]string{"FOO": "bar", "SECRET": "no"},
+	})
+	joined := strings.Join(args, " ")
+	checks := []string{
+		"run --rm -i",
+		"-v /tmp/ws:/workspace",
+		"-w /workspace",
+		"--network none",
+		"--cpus 2",
+		"--memory 1g",
+		"--pids-limit 64",
+		"-e FOO=bar",
+		"busybox /bin/sh -c echo hi",
+	}
+	for _, want := range checks {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("args %q missing %q", joined, want)
+		}
+	}
+	if strings.Contains(joined, "SECRET") {
+		t.Fatalf("non-allow-listed env leaked: %q", joined)
+	}
+
+	// Network enabled omits --network none.
+	d.policy.Network = true
+	if strings.Contains(strings.Join(d.runArgs("/workspace", ExecRequest{Command: "true"}), " "), "--network") {
+		t.Fatal("network flag present while network allowed")
+	}
+}
+
+func TestDockerExecSkipsWhenUnavailable(t *testing.T) {
+	t.Parallel()
+	d, err := NewDocker(Policy{Workspace: t.TempDir()})
+	if err != nil {
+		t.Skip("docker unavailable:", err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	res, err := d.Exec(ctx, ExecRequest{Command: "echo hello"})
+	if err != nil {
+		// A daemon may be missing even when the CLI exists; that is not a test
+		// failure for an offline environment.
+		t.Skip("docker daemon unavailable:", err)
+	}
+	if !strings.Contains(res.Stdout, "hello") {
+		t.Fatalf("stdout = %q", res.Stdout)
+	}
+}

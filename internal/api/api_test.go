@@ -1,0 +1,406 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/jymchng/evra/internal/config"
+	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/evra/internal/store"
+)
+
+func newTestAPI(t *testing.T) (*Server, *store.Memory) {
+	t.Helper()
+	mem := store.NewMemory()
+	srv := New(Deps{
+		Config: &config.Config{
+			MachineID: "machine-test",
+			Transport: "memory",
+			LeaseTTL:  30 * time.Second,
+			DataDir:   t.TempDir(),
+		},
+		Store:   mem,
+		Version: "test",
+	})
+	return srv, mem
+}
+
+func doReq(t *testing.T, h http.Handler, method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	var rdr io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rdr = bytes.NewReader(b)
+	}
+	req := httptest.NewRequest(method, path, rdr)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func decodeBody(t *testing.T, rec *httptest.ResponseRecorder, v any) {
+	t.Helper()
+	if err := json.NewDecoder(rec.Body).Decode(v); err != nil {
+		t.Fatalf("decode %q: %v", rec.Body.String(), err)
+	}
+}
+
+func createTestAgent(t *testing.T, h http.Handler, name string) *core.Agent {
+	t.Helper()
+	rec := doReq(t, h, "POST", "/v1/agents", map[string]any{
+		"name": name, "model": "fake-1",
+		"execution": map[string]any{"mode": "autonomous"},
+	}, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create agent: %d %s", rec.Code, rec.Body.String())
+	}
+	var a core.Agent
+	decodeBody(t, rec, &a)
+	return &a
+}
+
+func TestAgentCRUD(t *testing.T) {
+	t.Parallel()
+	srv, _ := newTestAPI(t)
+	h := srv.Handler()
+
+	agent := createTestAgent(t, h, "alpha")
+	if agent.ID == "" || agent.Version != 1 {
+		t.Fatalf("unexpected agent %+v", agent)
+	}
+
+	rec := doReq(t, h, "GET", "/v1/agents", nil, nil)
+	if rec.Code != 200 {
+		t.Fatalf("list: %d", rec.Code)
+	}
+	var listed struct {
+		Agents []*core.Agent `json:"agents"`
+	}
+	decodeBody(t, rec, &listed)
+	if len(listed.Agents) != 1 {
+		t.Fatalf("want 1 agent, got %d", len(listed.Agents))
+	}
+
+	rec = doReq(t, h, "GET", "/v1/agents/"+agent.ID, nil, nil)
+	if rec.Code != 200 {
+		t.Fatalf("get: %d", rec.Code)
+	}
+
+	rec = doReq(t, h, "PATCH", "/v1/agents/"+agent.ID, map[string]any{
+		"description": "updated", "version": agent.Version,
+	}, nil)
+	if rec.Code != 200 {
+		t.Fatalf("patch: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Stale version conflicts.
+	rec = doReq(t, h, "PATCH", "/v1/agents/"+agent.ID, map[string]any{
+		"description": "stale", "version": 99,
+	}, nil)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("stale patch: want 409 got %d", rec.Code)
+	}
+
+	rec = doReq(t, h, "DELETE", "/v1/agents/"+agent.ID, nil, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", rec.Code)
+	}
+	if rec := doReq(t, h, "GET", "/v1/agents/"+agent.ID, nil, nil); rec.Code != 404 {
+		t.Fatalf("get deleted: %d", rec.Code)
+	}
+}
+
+func TestAgentValidation(t *testing.T) {
+	t.Parallel()
+	srv, _ := newTestAPI(t)
+	h := srv.Handler()
+
+	cases := []struct {
+		name string
+		body map[string]any
+		want int
+	}{
+		{"missing name", map[string]any{"model": "m"}, http.StatusBadRequest},
+		{"missing model", map[string]any{"name": "n"}, http.StatusBadRequest},
+		{"bad mode", map[string]any{"name": "n", "model": "m", "execution": map[string]any{"mode": "turbo"}}, http.StatusUnprocessableEntity},
+		{"unknown field", map[string]any{"name": "n", "model": "m", "bogus": 1}, http.StatusBadRequest},
+	}
+	for _, c := range cases {
+		c := c
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			rec := doReq(t, h, "POST", "/v1/agents", c.body, nil)
+			if rec.Code != c.want {
+				t.Fatalf("%s: want %d got %d (%s)", c.name, c.want, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestTaskSubmissionAndIdempotency(t *testing.T) {
+	t.Parallel()
+	srv, mem := newTestAPI(t)
+	h := srv.Handler()
+	agent := createTestAgent(t, h, "tasker")
+
+	body := map[string]any{"input": "hello"}
+	rec := doReq(t, h, "POST", "/v1/agents/"+agent.ID+"/tasks", body, map[string]string{"Idempotency-Key": "k1"})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("submit: %d %s", rec.Code, rec.Body.String())
+	}
+	var first taskRef
+	decodeBody(t, rec, &first)
+	if first.State != core.TaskAccepted {
+		t.Fatalf("state %s", first.State)
+	}
+
+	rec = doReq(t, h, "POST", "/v1/agents/"+agent.ID+"/tasks", body, map[string]string{"Idempotency-Key": "k1"})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("replay: %d", rec.Code)
+	}
+	var second taskRef
+	decodeBody(t, rec, &second)
+	if second.TaskID != first.TaskID {
+		t.Fatalf("idempotency broken: %s vs %s", first.TaskID, second.TaskID)
+	}
+
+	// The task exists and is accepted.
+	task, err := mem.GetTask(context.Background(), first.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.State != core.TaskAccepted {
+		t.Fatalf("stored state %s", task.State)
+	}
+}
+
+func TestTaskCancelIllegalTransition(t *testing.T) {
+	t.Parallel()
+	srv, mem := newTestAPI(t)
+	h := srv.Handler()
+	agent := createTestAgent(t, h, "cancel")
+
+	now := core.Now()
+	task := &core.Task{
+		ID: "tsk_done", AgentID: agent.ID, State: core.TaskCompleted,
+		Input: "x", CreatedAt: now, FinishedAt: &now, Version: 3,
+	}
+	if err := mem.CreateTask(context.Background(), task); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := doReq(t, h, "POST", "/v1/tasks/tsk_done/cancel", nil, nil)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("cancel completed: want 409 got %d (%s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestResultWhileRunning(t *testing.T) {
+	t.Parallel()
+	srv, mem := newTestAPI(t)
+	h := srv.Handler()
+	agent := createTestAgent(t, h, "runner")
+
+	now := core.Now()
+	if err := mem.CreateTask(context.Background(), &core.Task{
+		ID: "tsk_run", AgentID: agent.ID, State: core.TaskRunning,
+		Input: "x", CreatedAt: now, Version: 2,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doReq(t, h, "GET", "/v1/tasks/tsk_run/result", nil, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("want 409 got %d", rec.Code)
+	}
+}
+
+func TestSessionLifecycle(t *testing.T) {
+	t.Parallel()
+	srv, _ := newTestAPI(t)
+	h := srv.Handler()
+	agent := createTestAgent(t, h, "sessions")
+
+	rec := doReq(t, h, "POST", "/v1/agents/"+agent.ID+"/sessions", map[string]any{}, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create session: %d %s", rec.Code, rec.Body.String())
+	}
+	var sess core.Session
+	decodeBody(t, rec, &sess)
+	if sess.ID == "" {
+		t.Fatal("no session id")
+	}
+	if sess.Endpoint.Subject != core.SubjectFor(sess.ID) {
+		t.Fatalf("endpoint %+v", sess.Endpoint)
+	}
+
+	// Transcript absent until written.
+	if rec := doReq(t, h, "GET", "/v1/sessions/"+sess.ID+"/transcript", nil, nil); rec.Code != 404 {
+		t.Fatalf("transcript: want 404 got %d", rec.Code)
+	}
+	rec = doReq(t, h, "PUT", "/v1/sessions/"+sess.ID+"/transcript", map[string]any{
+		"entries": []map[string]any{{"role": "user", "content": "hi"}},
+	}, nil)
+	if rec.Code != 200 {
+		t.Fatalf("put transcript: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doReq(t, h, "GET", "/v1/sessions/"+sess.ID+"/transcript", nil, nil)
+	if rec.Code != 200 {
+		t.Fatalf("get transcript: %d", rec.Code)
+	}
+
+	if rec := doReq(t, h, "POST", "/v1/sessions/"+sess.ID+"/heartbeat", nil, nil); rec.Code != 204 {
+		t.Fatalf("heartbeat: %d", rec.Code)
+	}
+	if rec := doReq(t, h, "POST", "/v1/sessions/"+sess.ID+"/close", nil, nil); rec.Code != 200 {
+		t.Fatalf("close: %d", rec.Code)
+	}
+	if rec := doReq(t, h, "POST", "/v1/sessions/"+sess.ID+"/close", nil, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("close twice: want 409 got %d", rec.Code)
+	}
+	if rec := doReq(t, h, "POST", "/v1/sessions/"+sess.ID+"/pause", nil, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("pause closed: want 409 got %d", rec.Code)
+	}
+}
+
+func TestApprovals(t *testing.T) {
+	t.Parallel()
+	srv, mem := newTestAPI(t)
+	h := srv.Handler()
+
+	apr := &core.Approval{
+		ID: core.NewID(core.PrefixApproval), TaskID: "tsk_1",
+		Action: "bash", Detail: "rm -rf", State: core.ApprovalPending, RequestedAt: core.Now(),
+	}
+	if err := mem.CreateApproval(context.Background(), apr); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := doReq(t, h, "GET", "/v1/approvals?state=pending", nil, nil)
+	if rec.Code != 200 {
+		t.Fatalf("list: %d", rec.Code)
+	}
+	var listed struct {
+		Approvals []*core.Approval `json:"approvals"`
+	}
+	decodeBody(t, rec, &listed)
+	if len(listed.Approvals) != 1 {
+		t.Fatalf("want 1 approval got %d", len(listed.Approvals))
+	}
+
+	rec = doReq(t, h, "POST", "/v1/approvals/"+apr.ID+"/decision", map[string]any{"decision": "approved"}, nil)
+	if rec.Code != 200 {
+		t.Fatalf("decide: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doReq(t, h, "POST", "/v1/approvals/"+apr.ID+"/decision", map[string]any{"decision": "denied"}, nil)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("decide twice: want 409 got %d", rec.Code)
+	}
+	if rec := doReq(t, h, "POST", "/v1/approvals/"+apr.ID+"/decision", map[string]any{"decision": "maybe"}, nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid decision: want 400 got %d", rec.Code)
+	}
+}
+
+func TestArtifacts(t *testing.T) {
+	t.Parallel()
+	srv, _ := newTestAPI(t)
+	h := srv.Handler()
+
+	rec := doReq(t, h, "POST", "/v1/artifacts", map[string]any{
+		"uri": "s3://b/x", "content_type": "text/plain", "size_bytes": 5,
+	}, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	var art core.Artifact
+	decodeBody(t, rec, &art)
+	if rec := doReq(t, h, "GET", "/v1/artifacts/"+art.ID, nil, nil); rec.Code != 200 {
+		t.Fatalf("get: %d", rec.Code)
+	}
+}
+
+func TestAuth(t *testing.T) {
+	t.Parallel()
+	mem := store.NewMemory()
+	srv := New(Deps{
+		Config: &config.Config{APIToken: "sekret", MachineID: "m", LeaseTTL: time.Second},
+		Store:  mem,
+	})
+	h := srv.Handler()
+
+	if rec := doReq(t, h, "GET", "/v1/agents", nil, nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("want 401 got %d", rec.Code)
+	}
+	if rec := doReq(t, h, "GET", "/v1/agents", nil, map[string]string{"Authorization": "Bearer sekret"}); rec.Code != 200 {
+		t.Fatalf("authorized: want 200 got %d", rec.Code)
+	}
+	// Health is always open.
+	if rec := doReq(t, h, "GET", "/healthz", nil, nil); rec.Code != 200 {
+		t.Fatalf("healthz: %d", rec.Code)
+	}
+}
+
+func TestBodyLimit(t *testing.T) {
+	t.Parallel()
+	srv, _ := newTestAPI(t)
+	h := srv.Handler()
+
+	big := make([]byte, 5<<20)
+	for i := range big {
+		big[i] = 'a'
+	}
+	req := httptest.NewRequest("POST", "/v1/agents", bytes.NewReader(big))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest && rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("want 400/413 got %d", rec.Code)
+	}
+}
+
+func TestSSEStream(t *testing.T) {
+	t.Parallel()
+	srv, mem := newTestAPI(t)
+	h := srv.Handler()
+	agent := createTestAgent(t, h, "streamer")
+
+	now := core.Now()
+	if err := mem.CreateTask(context.Background(), &core.Task{
+		ID: "tsk_sse", AgentID: agent.ID, State: core.TaskCompleted,
+		Input: "x", CreatedAt: now, Version: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 2; i++ {
+		if err := mem.AppendEvent(context.Background(), &core.Event{
+			ID: core.NewID(core.PrefixEvent), TaskID: "tsk_sse",
+			Type: "task.progress", Seq: int64(i), At: core.Now(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rec := doReq(t, h, "GET", "/v1/tasks/tsk_sse/events/stream", nil, nil)
+	if rec.Code != 200 {
+		t.Fatalf("stream: %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/event-stream" {
+		t.Fatalf("content type %q", ct)
+	}
+	if n := bytes.Count(rec.Body.Bytes(), []byte("data: ")); n != 2 {
+		t.Fatalf("want 2 frames got %d: %q", n, rec.Body.String())
+	}
+}

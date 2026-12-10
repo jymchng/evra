@@ -1,0 +1,414 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/evra/internal/runtime"
+	"github.com/jymchng/evra/internal/sandbox"
+	"github.com/jymchng/evra/internal/store"
+)
+
+// Executor launches submitted tasks on the Freehand runtime. It owns session
+// creation, workspace materialisation, event persistence and the final state
+// transition, so the API layer stays free of runtime internals.
+type Executor struct {
+	srv *Server
+
+	mu       sync.Mutex
+	inflight map[string]context.CancelFunc
+	engine   runtime.Engine
+}
+
+// NewExecutor builds a task executor bound to the server.
+func (s *Server) NewExecutor() *Executor {
+	return &Executor{
+		srv:      s,
+		inflight: make(map[string]context.CancelFunc),
+		engine:   runtime.NewEngine(runtime.Options{}),
+	}
+}
+
+// Run launches a task. It returns as soon as the task is accepted; execution
+// continues in the background. It is wired to api.TaskExecutor.
+func (e *Executor) Run(ctx context.Context, taskID string) error {
+	e.srv.Logger.Info("launching task", "task_id", taskID)
+
+	task, err := e.srv.Store.GetTask(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("load task %s: %w", taskID, err)
+	}
+	agent, err := e.srv.Store.GetAgent(ctx, task.AgentID)
+	if err != nil {
+		e.fail(ctx, task, fmt.Errorf("load agent %s: %w", task.AgentID, err))
+		return nil
+	}
+	if e.srv.Provider == nil {
+		e.fail(ctx, task, errors.New("no model provider configured"))
+		return nil
+	}
+
+	// The run context outlives this call: it is cancelled by Cancel or when the
+	// run itself finishes. Do not defer cancel() here.
+	runCtx, cancel := context.WithCancel(context.Background())
+	e.mu.Lock()
+	e.inflight[taskID] = cancel
+	e.mu.Unlock()
+
+	go func() {
+		defer func() {
+			e.mu.Lock()
+			delete(e.inflight, taskID)
+			e.mu.Unlock()
+			cancel()
+		}()
+		e.execute(runCtx, task, agent)
+	}()
+	return nil
+}
+
+// Close cancels every in-flight task and waits briefly for the goroutines to
+// stop, so shutdown does not race with task output.
+func (e *Executor) Close() {
+	e.mu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(e.inflight))
+	for _, c := range e.inflight {
+		cancels = append(cancels, c)
+	}
+	e.mu.Unlock()
+	for _, c := range cancels {
+		c()
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		e.mu.Lock()
+		n := len(e.inflight)
+		e.mu.Unlock()
+		if n == 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// Cancel stops an in-flight task. Idempotent.
+func (e *Executor) Cancel(taskID string) {
+	e.mu.Lock()
+	cancel, ok := e.inflight[taskID]
+	e.mu.Unlock()
+	if ok {
+		cancel()
+	}
+}
+
+// Tracked reports whether a task is currently executing in this process.
+func (e *Executor) Tracked(taskID string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	_, ok := e.inflight[taskID]
+	return ok
+}
+
+func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Agent) {
+	s := e.srv
+	started := core.Now()
+
+	session, err := e.ensureSession(ctx, task, agent)
+	if err != nil {
+		e.fail(ctx, task, err)
+		return
+	}
+
+	if err := e.transition(ctx, task, core.TaskRunning); err != nil {
+		e.fail(ctx, task, err)
+		return
+	}
+
+	ws, err := e.workspace(session)
+	if err != nil {
+		e.fail(ctx, task, err)
+		return
+	}
+	executor, err := e.executorFor(agent, ws)
+	if err != nil {
+		e.fail(ctx, task, err)
+		return
+	}
+	defer func() { _ = executor.Close() }()
+
+	// The sandbox root is the session's workspace directory, matching the
+	// executor policy. Memory lives beside it (not inside it) so arbitrary shell
+	// commands cannot rewrite the transcript; only the transcript tool can.
+	cfg := runtime.Config{
+		Session:        session,
+		Agent:          agent,
+		Task:           task,
+		Provider:       s.Provider,
+		Executor:       executor,
+		Pricing:        model.DefaultPricing(agent.Model),
+		DefaultTimeout: 120 * time.Second,
+		Workspace:      filepath.Join(ws, "workspace"),
+		TranscriptPath: filepath.Join(ws, "memory", "transcript.json"),
+		Prompt:         task.Input,
+		Execution:      task.Execution,
+		Events:         func(ev core.Event) { e.recordEvent(ctx, task, session, ev) },
+		Checkpoints:    &checkpointAdapter{st: s.Store},
+		Approvals:      e.approvalGate(task),
+		Clock:          core.Now,
+	}
+
+	// The runtime owns strategy but not persistence: it annotates the task
+	// cursor, and the executor alone decides the terminal transition.
+	task.State = core.TaskRunning
+	result, err := e.engine.Run(ctx, cfg)
+	switch {
+	case err == nil:
+		e.finish(ctx, task, session, result, started)
+	case errors.Is(err, runtime.ErrCancelled) || errors.Is(err, context.Canceled):
+		task.Error = "cancelled"
+		task.State = core.TaskRunning
+		_ = e.transition(context.WithoutCancel(ctx), task, core.TaskCancelled)
+		e.recordEvent(ctx, task, session, core.Event{
+			Type: "task.cancelled", Data: map[string]any{"elapsed_ms": time.Since(started).Milliseconds()},
+		})
+	default:
+		e.fail(ctx, task, err)
+	}
+}
+
+func (e *Executor) finish(ctx context.Context, task *core.Task, session *core.Session, res *runtime.Result, started time.Time) {
+	now := core.Now()
+	task.State = core.TaskRunning
+	task.Result = res.Output
+	task.FinishedAt = &now
+	if err := e.transition(context.WithoutCancel(ctx), task, core.TaskCompleted); err != nil {
+		slog.Warn("complete task", "task_id", task.ID, "err", err)
+	}
+	e.recordEvent(ctx, task, session, core.Event{
+		Type: "task.completed",
+		Data: map[string]any{
+			"turns":      res.Turns,
+			"tokens":     res.Usage.Total(),
+			"cost_usd":   res.Cost,
+			"elapsed_ms": res.Elapsed.Milliseconds(),
+		},
+	})
+	e.releaseSession(ctx, session)
+}
+
+func (e *Executor) fail(ctx context.Context, task *core.Task, cause error) {
+	slog.Warn("task failed", "task_id", task.ID, "err", cause)
+	task.Error = cause.Error()
+	now := core.Now()
+	task.FinishedAt = &now
+	if err := e.transition(context.WithoutCancel(ctx), task, core.TaskFailed); err != nil {
+		slog.Warn("persist failed task", "task_id", task.ID, "err", err)
+	}
+	e.recordEvent(ctx, task, nil, core.Event{
+		Type: "task.failed", Data: map[string]any{"error": cause.Error()},
+	})
+}
+
+func (e *Executor) transition(ctx context.Context, task *core.Task, next core.TaskState) error {
+	if _, err := task.State.TransitionTo(next); err != nil {
+		return err
+	}
+	prevVersion := task.Version
+	prevState := task.State
+	task.State = next
+	if next == core.TaskRunning && task.StartedAt == nil {
+		now := core.Now()
+		task.StartedAt = &now
+	}
+	if err := e.srv.Store.CompareAndSwapTask(ctx, task, prevState, prevVersion); err != nil {
+		return fmt.Errorf("transition %s -> %s: %w", prevState, next, err)
+	}
+	// The store is authoritative on version; keep the local copy in step.
+	task.Version = prevVersion + 1
+	return nil
+}
+
+func (e *Executor) recordEvent(ctx context.Context, task *core.Task, session *core.Session, ev core.Event) {
+	ev.ID = core.NewID(core.PrefixEvent)
+	ev.TaskID = task.ID
+	if session != nil {
+		ev.SessionID = session.ID
+	}
+	if ev.At.IsZero() {
+		ev.At = core.Now()
+	}
+	// Best effort: events must never fail the run.
+	_ = e.srv.Store.AppendEvent(context.WithoutCancel(ctx), &ev)
+}
+
+func (e *Executor) approvalGate(task *core.Task) runtime.ApprovalGate {
+	policy := task.Execution.ApprovalPolicy
+	if policy == "" || policy == core.ApprovalNever {
+		return nil
+	}
+	return func(ctx context.Context, t *core.Task, action, detail string) error {
+		apr := &core.Approval{
+			ID:          core.NewID(core.PrefixApproval),
+			TaskID:      t.ID,
+			Action:      action,
+			Detail:      detail,
+			State:       core.ApprovalPending,
+			RequestedAt: core.Now(),
+		}
+		if err := e.srv.Store.CreateApproval(context.WithoutCancel(ctx), apr); err != nil {
+			return fmt.Errorf("record approval: %w", err)
+		}
+		// In autonomous/server mode the gate is async: the request is recorded and
+		// the operator decides through the API. For synchronous policies, block
+		// until decided or the context ends.
+		return waitForDecision(ctx, e.srv.Store, apr.ID)
+	}
+}
+
+func waitForDecision(ctx context.Context, st store.Store, id string) error {
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			a, err := st.GetApproval(ctx, id)
+			if err != nil {
+				return err
+			}
+			switch a.State {
+			case core.ApprovalApproved:
+				return nil
+			case core.ApprovalDenied, core.ApprovalExpired:
+				return runtime.ErrApprovalDenied
+			}
+		}
+	}
+}
+
+func (e *Executor) ensureSession(ctx context.Context, task *core.Task, agent *core.Agent) (*core.Session, error) {
+	if task.SessionID != "" {
+		if s, err := e.srv.Store.GetSession(ctx, task.SessionID); err == nil {
+			return s, nil
+		}
+	}
+	now := core.Now()
+	sess := &core.Session{
+		ID:        core.NewID(core.PrefixSession),
+		AgentID:   agent.ID,
+		MachineID: e.srv.Config.MachineID,
+		Runtime:   core.RuntimeFreehand,
+		Model:     agent.Model,
+		Provider:  agent.Provider,
+		Status:    core.SessionRunning,
+		Endpoint:  core.Endpoint{Transport: e.srv.Config.Transport, Subject: core.SubjectFor("")},
+		Resources: core.Resources{
+			MaxTokens:  task.Execution.MaxTokens,
+			MaxRuntime: task.Execution.MaxRuntimeSec,
+			MaxCost:    task.Execution.MaxBudgetUSD,
+			StartedAt:  now,
+		},
+		Capabilities: agent.Capabilities,
+		LeaseExpiry:  now.Add(e.srv.Config.LeaseTTL),
+		HeartbeatAt:  now,
+		Version:      1,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	sess.Endpoint.Subject = core.SubjectFor(sess.ID)
+	if err := e.srv.Store.CreateSession(ctx, sess); err != nil {
+		return nil, fmt.Errorf("create session: %w", err)
+	}
+	if e.srv.Fabric != nil {
+		if err := e.srv.Fabric.Registry().Register(ctx, sess, e.srv.Config.LeaseTTL); err != nil {
+			slog.Warn("register session", "session_id", sess.ID, "err", err)
+		}
+	}
+	task.SessionID = sess.ID
+	prevVersion := task.Version
+	task.Version = prevVersion + 1
+	if err := e.srv.Store.UpdateTask(ctx, task, prevVersion); err != nil {
+		return nil, fmt.Errorf("attach session: %w", err)
+	}
+	return sess, nil
+}
+
+func (e *Executor) releaseSession(ctx context.Context, sess *core.Session) {
+	if sess == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	if e.srv.Fabric != nil {
+		_ = e.srv.Fabric.Registry().Unregister(ctx, sess.ID)
+	}
+}
+
+func (e *Executor) workspace(sess *core.Session) (string, error) {
+	root, err := e.srv.DataDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(root, "sessions", sess.ID)
+	for _, sub := range []string{"workspace", "memory", "artifact"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			return "", err
+		}
+	}
+	return dir, nil
+}
+
+func (e *Executor) executorFor(agent *core.Agent, ws string) (sandbox.Executor, error) {
+	sb := agent.Sandbox
+	policy := sandbox.Policy{
+		Workspace:   filepath.Join(ws, "workspace"),
+		Network:     sb.Network || e.srv.Config.SandboxNet,
+		AllowHostFS: sb.AllowHostFS,
+		CPULimit:    firstNonEmpty(sb.CPULimit, e.srv.Config.SandboxCPUs),
+		MemoryLimit: firstNonEmpty(sb.MemoryLimit, e.srv.Config.SandboxMemory),
+		PidsLimit:   sb.PidsLimit,
+		AllowedEnv:  sb.AllowedEnv,
+		Config:      sb,
+	}
+	name := firstNonEmpty(sb.Executor, e.srv.Config.Executor)
+	switch name {
+	case "docker":
+		return sandbox.NewDocker(policy)
+	case "none":
+		return sandbox.NewNoop(), nil
+	default:
+		return sandbox.NewLocal(policy), nil
+	}
+}
+
+// checkpointAdapter saves runtime checkpoints into the store.
+type checkpointAdapter struct{ st store.Store }
+
+func (c *checkpointAdapter) Save(ctx context.Context, cp *core.Checkpoint) error {
+	return c.st.PutCheckpoint(ctx, cp)
+}
+
+func (c *checkpointAdapter) Latest(ctx context.Context, sessionID string) (*core.Checkpoint, error) {
+	return c.st.LatestCheckpoint(ctx, sessionID)
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// ensure json is referenced (events may carry arbitrary payloads).
+var _ = json.Marshal

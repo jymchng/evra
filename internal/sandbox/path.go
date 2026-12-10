@@ -1,0 +1,69 @@
+package sandbox
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// ResolvePath joins rel to root and rejects any result that escapes root,
+// including through "..", absolute rel values and symlinks. It returns the
+// cleaned absolute path. root itself must be non-empty.
+func ResolvePath(root, rel string) (string, error) {
+	if strings.TrimSpace(root) == "" {
+		return "", fmt.Errorf("resolve path: empty root")
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve path: root: %w", err)
+	}
+	absRoot = filepath.Clean(absRoot)
+
+	if filepath.IsAbs(rel) {
+		return "", fmt.Errorf("resolve path: absolute path %q escapes workspace: %w", rel, ErrDenied)
+	}
+	target := filepath.Clean(filepath.Join(absRoot, rel))
+	if target != absRoot && !strings.HasPrefix(target, absRoot+string(os.PathSeparator)) {
+		return "", fmt.Errorf("resolve path: %q escapes workspace: %w", rel, ErrDenied)
+	}
+
+	// Resolve symlinks on the longest existing ancestor so that a symlink inside
+	// the workspace pointing outside it cannot be used to escape.
+	resolved, err := resolveExistingAncestor(target)
+	if err != nil {
+		return "", err
+	}
+	if resolved != absRoot && !strings.HasPrefix(resolved, absRoot+string(os.PathSeparator)) {
+		return "", fmt.Errorf("resolve path: %q resolves outside workspace: %w", rel, ErrDenied)
+	}
+	return target, nil
+}
+
+// resolveExistingAncestor evaluates symlinks for the existing prefix of target
+// and re-appends the non-existent suffix.
+func resolveExistingAncestor(target string) (string, error) {
+	existing := target
+	var suffix []string
+	for {
+		if _, err := os.Lstat(existing); err == nil {
+			break
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			return "", fmt.Errorf("resolve path: %q: %w", target, ErrDenied)
+		}
+		suffix = append([]string{filepath.Base(existing)}, suffix...)
+		existing = parent
+	}
+	real, err := filepath.EvalSymlinks(existing)
+	if err != nil {
+		return "", fmt.Errorf("resolve path: %w", err)
+	}
+	return filepath.Join(append([]string{real}, suffix...)...), nil
+}
+
+// withinWorkspace reports whether p is root or beneath it lexically.
+func withinWorkspace(root, p string) bool {
+	return p == root || strings.HasPrefix(p, root+string(os.PathSeparator))
+}

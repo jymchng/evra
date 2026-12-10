@@ -1,7 +1,7 @@
 # Binaries
 /bin/
 /dist/
-evra
+/evra
 *.exe
 *.test
 *.out
@@ -27,3 +27,6 @@ transcript*.json
 # Docs build
 site/
 node_modules/
+
+# Agent worktrees
+.sxh-worktrees/

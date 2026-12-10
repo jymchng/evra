@@ -105,3 +105,41 @@ A task in `WAITING_FOR_APPROVAL` resumes on approval and fails on denial.
 `task.accepted`, `task.started`, `turn.start`, `model.delta`, `tool.start`,
 `tool.end`, `memory.updated`, `artifact.created`, `approval.required`,
 `task.checkpoint`, `task.completed`, `task.failed`, `task.cancelled`.
+
+## Example: full lifecycle over curl
+
+```sh
+# 1. Create an agent
+AGT=$(curl -s -X POST localhost:8080/v1/agents -H 'Content-Type: application/json' -d '{
+  "name":"research-agent","model":"claude-sonnet-5-5","runtime":"freehand",
+  "execution":{"mode":"autonomous","max_runtime":600,"max_budget":1.0}}' | jq -r .id)
+
+# 2. Submit a task (idempotent)
+TASK=$(curl -s -X POST localhost:8080/v1/agents/$AGT/tasks \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-1' \
+  -d '{"input":"Summarise the README in three bullets"}' | jq -r .task_id)
+
+# 3. Stream progress
+curl -N localhost:8080/v1/tasks/$TASK/events/stream
+
+# 4. Read the result
+curl -s localhost:8080/v1/tasks/$TASK/result | jq -r .output
+```
+
+## Streaming format
+
+`GET /v1/tasks/{task_id}/events/stream` responds with
+`Content-Type: text/event-stream`:
+
+```
+: ping
+
+data: {"event_id":"evt_...","type":"task.started","task_id":"tsk_...","at":"2026-12-10T18:00:00Z"}
+
+data: {"event_id":"evt_...","type":"tool.start","data":{"tool":"bash","command":"ls"},"at":"..."}
+
+data: {"event_id":"evt_...","type":"task.completed","data":{"turns":3,"cost_usd":0.02},"at":"..."}
+```
+
+The stream closes after a terminal event (`task.completed`, `task.failed`,
+`task.cancelled`) or when the client disconnects.

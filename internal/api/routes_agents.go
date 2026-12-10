@@ -1,0 +1,215 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/evra/internal/store"
+)
+
+// agentCreate is the request body for creating an agent.
+type agentCreate struct {
+	Name         string                `json:"name"`
+	Description  string                `json:"description"`
+	Model        string                `json:"model"`
+	Provider     string                `json:"provider"`
+	Runtime      string                `json:"runtime"`
+	Capabilities []string              `json:"capabilities"`
+	SystemPrompt string                `json:"system_prompt"`
+	Execution    *core.ExecutionConfig `json:"execution"`
+	Sandbox      *core.SandboxConfig   `json:"sandbox"`
+	Labels       map[string]string     `json:"labels"`
+}
+
+// agentUpdate is the request body for PATCH /v1/agents/{id}.
+type agentUpdate struct {
+	Name         *string               `json:"name"`
+	Description  *string               `json:"description"`
+	Model        *string               `json:"model"`
+	Provider     *string               `json:"provider"`
+	SystemPrompt *string               `json:"system_prompt"`
+	Capabilities *[]string             `json:"capabilities"`
+	Execution    *core.ExecutionConfig `json:"execution"`
+	Sandbox      *core.SandboxConfig   `json:"sandbox"`
+	Labels       *map[string]string    `json:"labels"`
+	Version      int64                 `json:"version"`
+}
+
+func (s *Server) mountAgentRoutes(r chi.Router) {
+	r.Post("/agents", s.createAgent)
+	r.Get("/agents", s.listAgents)
+	r.Get("/agents/{agent_id}", s.getAgent)
+	r.Patch("/agents/{agent_id}", s.updateAgent)
+	r.Delete("/agents/{agent_id}", s.deleteAgent)
+}
+
+func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {
+	var in agentCreate
+	if err := decodeJSON(w, r, &in); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if in.Name == "" {
+		respondError(w, r, errBadRequest("name is required"))
+		return
+	}
+	if in.Model == "" {
+		respondError(w, r, errBadRequest("model is required"))
+		return
+	}
+
+	execution := core.DefaultExecutionConfig()
+	if in.Execution != nil {
+		execution = *in.Execution
+	}
+	if execution.Mode == "" {
+		execution.Mode = core.ModeAutonomous
+	}
+	mode, err := core.ParseAutonomyMode(string(execution.Mode))
+	if err != nil {
+		respondError(w, r, errUnprocessable(err.Error()))
+		return
+	}
+	execution.Mode = mode
+	if execution.ApprovalPolicy == "" {
+		execution.ApprovalPolicy = core.ApprovalSensitive
+	}
+
+	sandboxCfg := core.SandboxConfig{Executor: "local"}
+	if in.Sandbox != nil {
+		sandboxCfg = *in.Sandbox
+	}
+	if sandboxCfg.Executor == "" {
+		sandboxCfg.Executor = "local"
+	}
+
+	now := core.Now()
+	agent := &core.Agent{
+		ID:           core.NewID(core.PrefixAgent),
+		Name:         in.Name,
+		Description:  in.Description,
+		Model:        in.Model,
+		Provider:     in.Provider,
+		Runtime:      firstNonEmpty(in.Runtime, core.RuntimeFreehand),
+		Capabilities: in.Capabilities,
+		SystemPrompt: in.SystemPrompt,
+		Execution:    execution,
+		Sandbox:      sandboxCfg,
+		Labels:       in.Labels,
+		Version:      1,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	if agent.Provider == "" && s.deps.Config != nil {
+		agent.Provider = s.deps.Config.Provider
+	}
+	if err := s.deps.Store.CreateAgent(r.Context(), agent); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, agent)
+}
+
+func (s *Server) listAgents(w http.ResponseWriter, r *http.Request) {
+	f := store.AgentFilter{
+		Name:  r.URL.Query().Get("name"),
+		Limit: intQuery(r, "limit", 0),
+	}
+	agents, err := s.deps.Store.ListAgents(r.Context(), f)
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if agents == nil {
+		agents = []*core.Agent{}
+	}
+	list(w, "agents", agents)
+}
+
+func (s *Server) getAgent(w http.ResponseWriter, r *http.Request) {
+	agent, err := s.deps.Store.GetAgent(r.Context(), pathID(r, "agent_id"))
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, agent)
+}
+
+func (s *Server) updateAgent(w http.ResponseWriter, r *http.Request) {
+	var in agentUpdate
+	if err := decodeJSON(w, r, &in); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	agent, err := s.deps.Store.GetAgent(r.Context(), pathID(r, "agent_id"))
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if in.Version != 0 && in.Version != agent.Version {
+		respondError(w, r, errConflict("version mismatch"))
+		return
+	}
+	if in.Name != nil {
+		if *in.Name == "" {
+			respondError(w, r, errBadRequest("name must not be empty"))
+			return
+		}
+		agent.Name = *in.Name
+	}
+	if in.Description != nil {
+		agent.Description = *in.Description
+	}
+	if in.Model != nil {
+		agent.Model = *in.Model
+	}
+	if in.Provider != nil {
+		agent.Provider = *in.Provider
+	}
+	if in.SystemPrompt != nil {
+		agent.SystemPrompt = *in.SystemPrompt
+	}
+	if in.Capabilities != nil {
+		agent.Capabilities = *in.Capabilities
+	}
+	if in.Execution != nil {
+		mode, err := core.ParseAutonomyMode(string(in.Execution.Mode))
+		if err != nil {
+			respondError(w, r, errUnprocessable(err.Error()))
+			return
+		}
+		in.Execution.Mode = mode
+		agent.Execution = *in.Execution
+	}
+	if in.Sandbox != nil {
+		agent.Sandbox = *in.Sandbox
+	}
+	if in.Labels != nil {
+		agent.Labels = *in.Labels
+	}
+	agent.UpdatedAt = core.Now()
+	if err := s.deps.Store.UpdateAgent(r.Context(), agent, agent.Version); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, agent)
+}
+
+func (s *Server) deleteAgent(w http.ResponseWriter, r *http.Request) {
+	if err := s.deps.Store.DeleteAgent(r.Context(), pathID(r, "agent_id")); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}

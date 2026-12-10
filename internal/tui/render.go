@@ -1,0 +1,413 @@
+// Package tui implements the EVRA terminal client, styled after Claude Code's
+// terminal interface. See docs/tui.md for the visual language.
+package tui
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/jymchng/evra/internal/client"
+	"github.com/jymchng/evra/internal/core"
+)
+
+// Plain is true when output must be free of ANSI styling.
+type Plain bool
+
+// Options configure a chat session.
+type Options struct {
+	Client  *client.Client
+	AgentID string
+	Model   string
+	Mode    core.AutonomyMode
+	Version string
+	// Workspace is shown in the header block.
+	Workspace string
+	// Plain disables styling; it is forced when stdout is not a TTY or NO_COLOR
+	// is set.
+	Plain bool
+	// Out is where rendered output goes.
+	Out io.Writer
+}
+
+// isTTY reports whether f is a terminal.
+func isTTY(f *os.File) bool {
+	fi, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return fi.Mode()&os.ModeCharDevice != 0
+}
+
+// plainForced decides the plain-text mode from the environment.
+func plainForced(out io.Writer) bool {
+	if os.Getenv("NO_COLOR") != "" {
+		return true
+	}
+	if f, ok := out.(*os.File); ok {
+		return !isTTY(f)
+	}
+	return false
+}
+
+// styles holds the colour palette from docs/tui.md.
+type styles struct {
+	plain  bool
+	accent lipgloss.Style
+	dim    lipgloss.Style
+	body   lipgloss.Style
+	cyan   lipgloss.Style
+	green  lipgloss.Style
+	yellow lipgloss.Style
+	red    lipgloss.Style
+	bold   lipgloss.Style
+}
+
+func newStyles(plain bool) styles {
+	if plain {
+		noop := lipgloss.NewStyle()
+		return styles{plain: true, accent: noop, dim: noop, body: noop, cyan: noop,
+			green: noop, yellow: noop, red: noop, bold: noop}
+	}
+	return styles{
+		accent: lipgloss.NewStyle().Foreground(lipgloss.Color("205")),
+		dim:    lipgloss.NewStyle().Foreground(lipgloss.Color("241")),
+		body:   lipgloss.NewStyle(),
+		cyan:   lipgloss.NewStyle().Foreground(lipgloss.Color("37")),
+		green:  lipgloss.NewStyle().Foreground(lipgloss.Color("42")),
+		yellow: lipgloss.NewStyle().Foreground(lipgloss.Color("214")),
+		red:    lipgloss.NewStyle().Foreground(lipgloss.Color("203")),
+		bold:   lipgloss.NewStyle().Bold(true),
+	}
+}
+
+// logo is the ASCII mark from docs/tui.md.
+var logoLines = []string{
+	" ▐▛███▛█",
+	"▝▜██████▀",
+	" ▝▝   ▝▝",
+}
+
+// logoColumn is the display column at which header facts begin, matching the
+// captured reference in docs/tui.md.
+const logoColumn = 11
+
+// padLogo pads a logo rune to logoColumn display cells.
+func padLogo(line string) string {
+	w := lipgloss.Width(line)
+	if w >= logoColumn {
+		return line
+	}
+	return line + strings.Repeat(" ", logoColumn-w)
+}
+
+// RenderHeader renders the start-of-session block: logo, product + version,
+// a dim session-facts line, the workspace path and a trailing blank line.
+func RenderHeader(o Options, width int) string {
+	st := newStyles(o.Plain)
+	var b strings.Builder
+
+	product := "EVRA"
+	if o.Version != "" {
+		product = "EVRA " + versionLabel(o.Version)
+	}
+	facts := []string{}
+	if o.Model != "" {
+		facts = append(facts, o.Model)
+	}
+	if o.Mode != "" {
+		facts = append(facts, string(o.Mode))
+	}
+	facts = append(facts, "freehand")
+	meta := strings.Join(facts, " · ")
+
+	ws := o.Workspace
+	if ws == "" {
+		ws, _ = os.Getwd()
+	}
+
+	rows := []string{product, meta, ws}
+	for i, line := range logoLines {
+		right := ""
+		if i < len(rows) {
+			right = rows[i]
+		}
+		pad := padLogo(line)
+		switch {
+		case o.Plain:
+			b.WriteString(pad)
+			b.WriteString(right)
+		case i == 0:
+			b.WriteString(st.accent.Render(pad) + st.bold.Render(right))
+		default:
+			b.WriteString(st.accent.Render(pad) + st.dim.Render(right))
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("\n")
+	return b.String()
+}
+
+func versionLabel(v string) string {
+	if v == "" || v == "dev" {
+		return "v0.1.0-dev"
+	}
+	if strings.HasPrefix(v, "v") {
+		return v
+	}
+	return "v" + v
+}
+
+// RenderUserTurn renders a submitted prompt.
+func RenderUserTurn(o Options, text string) string {
+	st := newStyles(o.Plain)
+	if o.Plain {
+		return "❯ " + text + "\n\n"
+	}
+	return st.accent.Render("❯ ") + text + "\n\n"
+}
+
+// SpinnerFrames are the frames used while a turn is running.
+var SpinnerFrames = []string{"·", "✢", "✳", "✶", "✻", "✽"}
+
+// CostVerbs cycles deterministically per turn, mirroring the playful Claude
+// Code vocabulary. The order is fixed; callers index by turn number.
+var CostVerbs = []string{"Brewed", "Pondered", "Noodled", "Brewed", "Marinating", "Simmering", "Cogitating"}
+
+// CostVerb returns the deterministic verb for a zero-based turn index.
+func CostVerb(turn int) string {
+	if len(CostVerbs) == 0 {
+		return "Brewed"
+	}
+	if turn < 0 {
+		turn = 0
+	}
+	return CostVerbs[turn%len(CostVerbs)]
+}
+
+// ToolSummary describes what a turn did, e.g. "read 1 file" or "ran 2
+// commands". It is derived from the tool events seen on the stream.
+func ToolSummary(toolCalls int, tools []string) string {
+	if toolCalls == 0 {
+		return "0 tool calls"
+	}
+	files, commands, other := 0, 0, 0
+	for _, t := range tools {
+		switch strings.ToLower(t) {
+		case "read", "read_file", "view", "cat":
+			files++
+		case "bash", "shell", "exec", "command", "run":
+			commands++
+		default:
+			other++
+		}
+	}
+	switch {
+	case files == toolCalls:
+		return plural(files, "file", "files")
+	case commands == toolCalls:
+		return plural(commands, "command", "commands")
+	case other == toolCalls:
+		return plural(other, "tool call", "tool calls")
+	default:
+		return plural(toolCalls, "tool call", "tool calls")
+	}
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// RenderStatus renders the dim "what happened" line above an answer.
+func RenderStatus(o Options, verb string, elapsed time.Duration, toolCalls int) string {
+	st := newStyles(o.Plain)
+	line := fmt.Sprintf("  %s for %s, %s", verb, shortDuration(elapsed), plural(toolCalls, "tool call", "tool calls"))
+	if o.Plain {
+		return line + "\n\n"
+	}
+	return st.dim.Render(line) + "\n\n"
+}
+
+// RenderStatusSummary renders the dim status line with a precomputed summary,
+// e.g. RenderStatusSummary(o, "Thought", 4*time.Second, "read 1 file").
+func RenderStatusSummary(o Options, verb string, elapsed time.Duration, summary string) string {
+	st := newStyles(o.Plain)
+	line := fmt.Sprintf("  %s for %s, %s", verb, shortDuration(elapsed), summary)
+	if o.Plain {
+		return line + "\n\n"
+	}
+	return st.dim.Render(line) + "\n\n"
+}
+
+// RenderAssistant renders the assistant message body with a hanging indent.
+func RenderAssistant(o Options, text string, width int) string {
+	st := newStyles(o.Plain)
+	indent := "  "
+	body := wrap(text, width-len(indent))
+	var b strings.Builder
+	lines := strings.Split(body, "\n")
+	if o.Plain {
+		b.WriteString("● " + lines[0] + "\n")
+	} else {
+		b.WriteString(st.accent.Render("● ") + lines[0] + "\n")
+	}
+	for _, l := range lines[1:] {
+		b.WriteString(indent + l + "\n")
+	}
+	return b.String()
+}
+
+// RenderTool renders a tool call line.
+func RenderTool(o Options, name, preview string) string {
+	st := newStyles(o.Plain)
+	line := "⏺ " + name
+	if preview != "" {
+		line += "  " + preview
+	}
+	if o.Plain {
+		return line + "\n"
+	}
+	return st.cyan.Render(line) + "\n"
+}
+
+// RenderCost renders the dim per-turn summary line.
+func RenderCost(o Options, verb string, elapsed time.Duration, tokens int64, cost float64) string {
+	st := newStyles(o.Plain)
+	line := fmt.Sprintf("✻ %s for %s · %s tokens · $%.2f", verb, shortDuration(elapsed), humanTokens(tokens), cost)
+	if o.Plain {
+		return "\n" + line + "\n\n"
+	}
+	return "\n" + st.dim.Render(line) + "\n\n"
+}
+
+// RenderInputFrame renders the two rules and the prompt line.
+func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode) string {
+	st := newStyles(o.Plain)
+	if width <= 0 {
+		width = 80
+	}
+	var b strings.Builder
+	if o.Plain {
+		rule := strings.Repeat("-", width)
+		b.WriteString(rule + "\n" + "❯ " + input + "\n" + rule + "\n")
+	} else {
+		rule := strings.Repeat("─", width)
+		b.WriteString(st.dim.Render(rule) + "\n" + st.accent.Render("❯ ") + input + "\n" + st.dim.Render(rule) + "\n")
+	}
+	b.WriteString(RenderFooter(o, mode, 0, 0, 0))
+	return b.String()
+}
+
+// RenderFooter renders the mode chip and status footer.
+func RenderFooter(o Options, mode core.AutonomyMode, ctxPercent int, cost float64, agents int) string {
+	st := newStyles(o.Plain)
+	if mode == "" {
+		mode = core.ModeAutonomous
+	}
+	chip := "[" + strings.ToUpper(string(mode)) + "]"
+	line := fmt.Sprintf("  ⏵⏵ auto mode on (shift+tab to cycle) · ctx %d%% · $%.2f · %d agents",
+		ctxPercent, cost, agents)
+	if o.Plain {
+		return "  " + chip + "\n" + line + "\n"
+	}
+	return st.dim.Render("  "+chip) + "\n" + st.dim.Render(line) + "\n"
+}
+
+// RenderEvent turns a streamed core.Event into a printable line.
+func RenderEvent(o Options, ev *core.Event) string {
+	st := newStyles(o.Plain)
+	switch ev.Type {
+	case "tool.start":
+		tool, _ := ev.Data["tool"].(string)
+		cmd, _ := ev.Data["command"].(string)
+		return RenderTool(o, tool, truncate(cmd, 80))
+	case "model.delta":
+		text, _ := ev.Data["text"].(string)
+		return text
+	case "tool.end":
+		return ""
+	case "task.completed":
+		return st.green.Render("✓ completed") + "\n"
+	case "task.failed":
+		return st.red.Render("✗ failed") + "\n"
+	case "task.cancelled":
+		return st.yellow.Render("■ cancelled") + "\n"
+	case "approval.required":
+		return st.yellow.Render("⚠ approval required") + "\n"
+	default:
+		return ""
+	}
+}
+
+// shortDuration formats a duration compactly ("4s", "2m10s", "1h02m").
+func shortDuration(d time.Duration) string {
+	if d < time.Minute {
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	}
+	if d < time.Hour {
+		m := int(d.Minutes())
+		s := int(d.Seconds()) % 60
+		return fmt.Sprintf("%dm%02ds", m, s)
+	}
+	h := int(d.Hours())
+	m := int(d.Minutes()) % 60
+	return fmt.Sprintf("%dh%02dm", h, m)
+}
+
+// humanTokens formats a token count ("950", "12.4k", "1.2M").
+func humanTokens(n int64) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1e6)
+	case n >= 1_000:
+		return fmt.Sprintf("%.1fk", float64(n)/1e3)
+	default:
+		return fmt.Sprintf("%d", n)
+	}
+}
+
+// truncate shortens s to at most n runes.
+func truncate(s string, n int) string {
+	if n <= 0 || len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}
+
+// wrap hard-wraps text to width columns at word boundaries.
+func wrap(text string, width int) string {
+	if width <= 0 {
+		return text
+	}
+	var out strings.Builder
+	for i, para := range strings.Split(text, "\n") {
+		if i > 0 {
+			out.WriteString("\n")
+		}
+		line := 0
+		first := true
+		for _, word := range strings.Fields(para) {
+			wl := len(word)
+			if line > 0 && line+1+wl > width {
+				out.WriteString("\n")
+				line = 0
+				first = true
+			}
+			if !first || line > 0 {
+				out.WriteString(" ")
+				line++
+			}
+			out.WriteString(word)
+			line += wl
+			first = false
+		}
+	}
+	return out.String()
+}

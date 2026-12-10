@@ -1,0 +1,268 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/jymchng/evra/internal/model"
+)
+
+// maxDelegationBytes caps the text handed back from a child agent so a large
+// answer cannot blow the parent's working memory.
+const maxDelegationBytes = 64 * 1024
+
+// transcriptArgs is the argument object for the transcript tool. Which fields
+// are used depends on the action.
+type transcriptArgs struct {
+	Action   string            `json:"action"`
+	Content  string            `json:"content,omitempty"`
+	Role     string            `json:"role,omitempty"`
+	Entries  []TranscriptEntry `json:"entries,omitempty"`
+	MaxBytes int               `json:"max_bytes,omitempty"`
+}
+
+// taskArgs is the argument object for the task delegation tool.
+type taskArgs struct {
+	AgentID string `json:"agent_id"`
+	Input   string `json:"input"`
+	Wait    *bool  `json:"wait,omitempty"`
+}
+
+// finishArgs is the argument object for the guided-mode finish tool.
+type finishArgs struct {
+	Answer string `json:"answer"`
+}
+
+// transcriptTool lets the model read and rewrite its own working memory.
+func (e *EngineImpl) transcriptTool(cfg *Config, tr *Transcript) tool {
+	return tool{
+		schema: model.ToolSchema{
+			Name:        "transcript",
+			Description: "Read or edit your working memory (the transcript). Use append to add a note, replace to rewrite it, prune to shrink it to a byte budget, and view to read it back.",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"action": map[string]any{
+						"type":        "string",
+						"description": "Operation to perform.",
+						"enum":        []string{"append", "replace", "prune", "view"},
+					},
+					"content":   stringSchema("For append: the note text to add."),
+					"role":      stringSchema("For append: role to record (system, user, assistant or tool). Defaults to assistant."),
+					"entries":   map[string]any{"type": "array", "description": "For replace: the full new list of entries."},
+					"max_bytes": map[string]any{"type": "integer", "description": "For prune: keep the encoded transcript at or below this many bytes."},
+				},
+				"required": []string{"action"},
+			},
+		},
+		exec: func(ctx context.Context, raw json.RawMessage) toolResult {
+			var args transcriptArgs
+			if err := decodeArgs(raw, &args); err != nil {
+				return errorResult("%v", err)
+			}
+			switch args.Action {
+			case "append":
+				if args.Content == "" {
+					return errorResult("content is required for append")
+				}
+				role := args.Role
+				if role == "" {
+					role = model.RoleAssistant
+				}
+				tr.Append(TranscriptEntry{
+					Role:      role,
+					Content:   args.Content,
+					Timestamp: e.now(cfg),
+				})
+				if err := tr.Save(); err != nil {
+					return errorResult("cannot save transcript: %v", err)
+				}
+				e.emit(cfg, "memory.updated", map[string]any{"action": "append", "entries": tr.Len()})
+				return toolResult{Data: map[string]any{"action": "append", "entries": tr.Len(), "bytes": tr.Size()}}
+			case "replace":
+				if args.Entries == nil {
+					return errorResult("entries is required for replace; send an empty array to clear the transcript")
+				}
+				if err := tr.Replace(args.Entries); err != nil {
+					return errorResult("cannot save transcript: %v", err)
+				}
+				e.emit(cfg, "memory.updated", map[string]any{"action": "replace", "entries": tr.Len()})
+				return toolResult{Data: map[string]any{"action": "replace", "entries": tr.Len(), "bytes": tr.Size()}}
+			case "prune":
+				maxBytes := args.MaxBytes
+				if maxBytes <= 0 {
+					maxBytes = 32 * 1024
+				}
+				before := tr.Len()
+				if err := tr.Prune(maxBytes); err != nil {
+					return errorResult("cannot prune transcript: %v", err)
+				}
+				if err := tr.Save(); err != nil {
+					return errorResult("cannot save transcript: %v", err)
+				}
+				e.emit(cfg, "memory.updated", map[string]any{"action": "prune", "entries": tr.Len(), "max_bytes": maxBytes})
+				return toolResult{Data: map[string]any{
+					"action":  "prune",
+					"removed": before - tr.Len(),
+					"entries": tr.Len(),
+					"bytes":   tr.Size(),
+				}}
+			case "view":
+				content, omitted := truncateOutput(renderTranscript(tr), e.toolOutputBudget(cfg), "transcript")
+				return toolResult{Data: map[string]any{
+					"action":        "view",
+					"entries":       tr.Len(),
+					"content":       content,
+					"bytes_omitted": omitted,
+				}}
+			default:
+				return errorResult("unknown transcript action %q (want append, replace, prune or view)", args.Action)
+			}
+		},
+	}
+}
+
+// renderTranscript renders entries as a compact, readable text log.
+func renderTranscript(tr *Transcript) string {
+	var b []byte
+	for _, entry := range tr.Entries() {
+		b = append(b, '[')
+		b = append(b, entry.Role...)
+		b = append(b, "] "...)
+		b = append(b, entry.Content...)
+		for _, call := range entry.ToolCalls {
+			b = append(b, fmt.Sprintf("\n  -> %s(%s)", call.Name, call.Arguments)...)
+		}
+		if entry.ToolCallID != "" {
+			b = append(b, fmt.Sprintf(" (result for %s)", entry.ToolCallID)...)
+		}
+		b = append(b, '\n')
+	}
+	return string(b)
+}
+
+// taskTool delegates a subtask to another agent through the Delegator.
+func (e *EngineImpl) taskTool(cfg *Config) tool {
+	return tool{
+		schema: model.ToolSchema{
+			Name:        "task",
+			Description: "Delegate a self-contained subtask to another agent and return its answer.",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"agent_id": stringSchema("ID of the agent that should do the work."),
+					"input":    stringSchema("Complete instruction for the child agent; it has no access to your transcript."),
+					"wait":     map[string]any{"type": "boolean", "description": "Wait for the child to finish and return its answer (default true)."},
+				},
+				"required": []string{"agent_id", "input"},
+			},
+		},
+		exec: func(ctx context.Context, raw json.RawMessage) toolResult {
+			var args taskArgs
+			if err := decodeArgs(raw, &args); err != nil {
+				return errorResult("%v", err)
+			}
+			if args.AgentID == "" {
+				return errorResult("agent_id is required")
+			}
+			if args.Input == "" {
+				return errorResult("input is required")
+			}
+			wait := true
+			if args.Wait != nil {
+				wait = *args.Wait
+			}
+			if !wait {
+				go func() {
+					bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Hour)
+					defer cancel()
+					_, _ = e.delegator.Delegate(bg, args.AgentID, args.Input)
+				}()
+				return toolResult{Data: map[string]any{
+					"agent_id": args.AgentID,
+					"status":   "dispatched",
+					"waited":   false,
+				}}
+			}
+			answer, err := e.delegator.Delegate(ctx, args.AgentID, args.Input)
+			if err != nil {
+				return errorResult("delegation to %s failed: %v", args.AgentID, err)
+			}
+			capped, omitted := truncateOutput(answer, maxDelegationBytes, "answer")
+			data := map[string]any{
+				"agent_id": args.AgentID,
+				"status":   "completed",
+				"answer":   capped,
+			}
+			if omitted > 0 {
+				data["answer_bytes_omitted"] = omitted
+			}
+			return toolResult{Data: data}
+		},
+	}
+}
+
+// finishTool is only registered in guided mode: it ends the run with an answer.
+func (e *EngineImpl) finishTool() tool {
+	return tool{
+		schema: model.ToolSchema{
+			Name:        "finish",
+			Description: "End the run and report the final answer for the task.",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"answer": stringSchema("Final answer presented to the requester."),
+				},
+				"required": []string{"answer"},
+			},
+		},
+		exec: func(ctx context.Context, raw json.RawMessage) toolResult {
+			var args finishArgs
+			if err := decodeArgs(raw, &args); err != nil {
+				return errorResult("%v", err)
+			}
+			return toolResult{Data: map[string]any{"finished": true, "answer": args.Answer}}
+		},
+	}
+}
+
+// now returns the run clock, defaulting to UTC wall time.
+func (e *EngineImpl) now(cfg *Config) time.Time {
+	if cfg != nil && cfg.Clock != nil {
+		return cfg.Clock().UTC()
+	}
+	return time.Now().UTC()
+}
+
+// transcriptRef returns a file:// URI for the transcript.
+func transcriptRef(path string) string {
+	if path == "" {
+		return ""
+	}
+	return "file://" + path
+}
+
+// loadOrCreateTranscript loads the transcript at path, tolerating corruption.
+func loadOrCreateTranscript(path string) (*Transcript, error) {
+	tr := NewTranscript(path)
+	if err := tr.Load(); err != nil {
+		return nil, err
+	}
+	return tr, nil
+}
+
+// ensureTranscriptFile persists an empty transcript so external readers always
+// find the file.
+func ensureTranscriptFile(tr *Transcript) error {
+	if tr.Path() == "" {
+		return nil
+	}
+	if _, err := os.Stat(tr.Path()); errors.Is(err, os.ErrNotExist) {
+		return tr.Save()
+	}
+	return nil
+}
