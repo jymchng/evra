@@ -87,12 +87,26 @@ func newStyles(plain bool) styles {
 
 // logo is the ASCII mark from docs/tui.md.
 var logoLines = []string{
-	" ▐▛███▛█  ",
-	"▝▜██████▀ ",
-	" ▝▝   ▝▝  ",
+	" ▐▛███▛█",
+	"▝▜██████▀",
+	" ▝▝   ▝▝",
 }
 
-// RenderHeader renders the start-of-session block.
+// logoColumn is the display column at which header facts begin, matching the
+// captured reference in docs/tui.md.
+const logoColumn = 11
+
+// padLogo pads a logo rune to logoColumn display cells.
+func padLogo(line string) string {
+	w := lipgloss.Width(line)
+	if w >= logoColumn {
+		return line
+	}
+	return line + strings.Repeat(" ", logoColumn-w)
+}
+
+// RenderHeader renders the start-of-session block: logo, product + version,
+// a dim session-facts line, the workspace path and a trailing blank line.
 func RenderHeader(o Options, width int) string {
 	st := newStyles(o.Plain)
 	var b strings.Builder
@@ -122,16 +136,15 @@ func RenderHeader(o Options, width int) string {
 		if i < len(rows) {
 			right = rows[i]
 		}
-		if o.Plain {
-			if right != "" {
-				b.WriteString(strings.TrimSpace(line) + "  " + right)
-			}
-		} else {
-			if i == 0 {
-				b.WriteString(st.accent.Render(line) + st.bold.Render("  "+right))
-			} else {
-				b.WriteString(st.accent.Render(line) + st.dim.Render("  "+right))
-			}
+		pad := padLogo(line)
+		switch {
+		case o.Plain:
+			b.WriteString(pad)
+			b.WriteString(right)
+		case i == 0:
+			b.WriteString(st.accent.Render(pad) + st.bold.Render(right))
+		default:
+			b.WriteString(st.accent.Render(pad) + st.dim.Render(right))
 		}
 		b.WriteString("\n")
 	}
@@ -161,17 +174,72 @@ func RenderUserTurn(o Options, text string) string {
 // SpinnerFrames are the frames used while a turn is running.
 var SpinnerFrames = []string{"·", "✢", "✳", "✶", "✻", "✽"}
 
-// CostVerbs cycles per turn, mirroring the playful Claude Code vocabulary.
-var CostVerbs = []string{"Brewed", "Pondered", "Noodled", "Marinated", "Simmered", "Cogitated"}
+// CostVerbs cycles deterministically per turn, mirroring the playful Claude
+// Code vocabulary. The order is fixed; callers index by turn number.
+var CostVerbs = []string{"Brewed", "Pondered", "Noodled", "Brewed", "Marinating", "Simmering", "Cogitating"}
+
+// CostVerb returns the deterministic verb for a zero-based turn index.
+func CostVerb(turn int) string {
+	if len(CostVerbs) == 0 {
+		return "Brewed"
+	}
+	if turn < 0 {
+		turn = 0
+	}
+	return CostVerbs[turn%len(CostVerbs)]
+}
+
+// ToolSummary describes what a turn did, e.g. "read 1 file" or "ran 2
+// commands". It is derived from the tool events seen on the stream.
+func ToolSummary(toolCalls int, tools []string) string {
+	if toolCalls == 0 {
+		return "0 tool calls"
+	}
+	files, commands, other := 0, 0, 0
+	for _, t := range tools {
+		switch strings.ToLower(t) {
+		case "read", "read_file", "view", "cat":
+			files++
+		case "bash", "shell", "exec", "command", "run":
+			commands++
+		default:
+			other++
+		}
+	}
+	switch {
+	case files == toolCalls:
+		return plural(files, "file", "files")
+	case commands == toolCalls:
+		return plural(commands, "command", "commands")
+	case other == toolCalls:
+		return plural(other, "tool call", "tool calls")
+	default:
+		return plural(toolCalls, "tool call", "tool calls")
+	}
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
 
 // RenderStatus renders the dim "what happened" line above an answer.
 func RenderStatus(o Options, verb string, elapsed time.Duration, toolCalls int) string {
 	st := newStyles(o.Plain)
-	noun := "tool call"
-	if toolCalls != 1 {
-		noun = "tool calls"
+	line := fmt.Sprintf("  %s for %s, %s", verb, shortDuration(elapsed), plural(toolCalls, "tool call", "tool calls"))
+	if o.Plain {
+		return line + "\n\n"
 	}
-	line := fmt.Sprintf("  %s for %s, %d %s", verb, shortDuration(elapsed), toolCalls, noun)
+	return st.dim.Render(line) + "\n\n"
+}
+
+// RenderStatusSummary renders the dim status line with a precomputed summary,
+// e.g. RenderStatusSummary(o, "Thought", 4*time.Second, "read 1 file").
+func RenderStatusSummary(o Options, verb string, elapsed time.Duration, summary string) string {
+	st := newStyles(o.Plain)
+	line := fmt.Sprintf("  %s for %s, %s", verb, shortDuration(elapsed), summary)
 	if o.Plain {
 		return line + "\n\n"
 	}
@@ -222,15 +290,15 @@ func RenderCost(o Options, verb string, elapsed time.Duration, tokens int64, cos
 // RenderInputFrame renders the two rules and the prompt line.
 func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode) string {
 	st := newStyles(o.Plain)
-	rule := strings.Repeat("─", width)
-	prompt := "❯ " + input
-	if width > 0 && lipgloss.Width(prompt) < width {
-		prompt += strings.Repeat(" ", width-lipgloss.Width(prompt))
+	if width <= 0 {
+		width = 80
 	}
 	var b strings.Builder
 	if o.Plain {
-		b.WriteString("----\n" + prompt + "\n----\n")
+		rule := strings.Repeat("-", width)
+		b.WriteString(rule + "\n" + "❯ " + input + "\n" + rule + "\n")
 	} else {
+		rule := strings.Repeat("─", width)
 		b.WriteString(st.dim.Render(rule) + "\n" + st.accent.Render("❯ ") + input + "\n" + st.dim.Render(rule) + "\n")
 	}
 	b.WriteString(RenderFooter(o, mode, 0, 0, 0))
@@ -240,14 +308,14 @@ func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode
 // RenderFooter renders the mode chip and status footer.
 func RenderFooter(o Options, mode core.AutonomyMode, ctxPercent int, cost float64, agents int) string {
 	st := newStyles(o.Plain)
-	chip := "[" + strings.ToUpper(string(mode)) + "]"
 	if mode == "" {
-		chip = "[AUTONOMOUS]"
+		mode = core.ModeAutonomous
 	}
+	chip := "[" + strings.ToUpper(string(mode)) + "]"
 	line := fmt.Sprintf("  ⏵⏵ auto mode on (shift+tab to cycle) · ctx %d%% · $%.2f · %d agents",
 		ctxPercent, cost, agents)
 	if o.Plain {
-		return "  " + strings.Trim(chip, "[]") + "\n  " + line + "\n"
+		return "  " + chip + "\n" + line + "\n"
 	}
 	return st.dim.Render("  "+chip) + "\n" + st.dim.Render(line) + "\n"
 }
@@ -260,6 +328,9 @@ func RenderEvent(o Options, ev *core.Event) string {
 		tool, _ := ev.Data["tool"].(string)
 		cmd, _ := ev.Data["command"].(string)
 		return RenderTool(o, tool, truncate(cmd, 80))
+	case "model.delta":
+		text, _ := ev.Data["text"].(string)
+		return text
 	case "tool.end":
 		return ""
 	case "task.completed":
