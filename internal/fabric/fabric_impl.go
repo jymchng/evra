@@ -291,7 +291,8 @@ type trackedSubscription struct {
 func (s *trackedSubscription) Unsubscribe() error {
 	var err error
 	s.once.Do(func() {
-		s.f.forget(s)
+		// f.recv holds the inner subscriptions, not the wrappers.
+		s.f.forget(s.inner)
 		err = s.inner.Unsubscribe()
 	})
 	return err
