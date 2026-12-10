@@ -27,3 +27,6 @@ transcript*.json
 # Docs build
 site/
 node_modules/
+
+# Agent worktrees
+.sxh-worktrees/
