@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (go ${{ matrix.go }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.26.x']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then echo "gofmt needed on:"; echo "$out"; exit 1; fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: build
+        run: go build ./...
+
+      - name: unit + integration tests
+        run: go test -race -count=1 ./...
+
+      - name: e2e tests
+        run: go test -race -count=1 -tags e2e ./test/e2e/...
+
+      - name: build binary
+        run: go build -trimpath -o bin/evra ./cmd/evra && ./bin/evra version
+
+  # On main only: after verification succeeds, derive and push the next
+  # semantic version tag. The tag then triggers release.yml.
+  tag:
+    name: Tag release
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next version
+        id: nextver
+        run: |
+          set -euo pipefail
+          last=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
+          echo "last=$last"
+          major=$(echo "$last" | sed -E 's/^v([0-9]+)\..*/\1/')
+          minor=$(echo "$last" | sed -E 's/^v[0-9]+\.([0-9]+)\..*/\1/')
+          patch=$(echo "$last" | sed -E 's/^v[0-9]+\.[0-9]+\.([0-9]+).*/\1/')
+          range="$last..HEAD"
+          [ "$last" = "v0.0.0" ] && range="HEAD"
+          commits=$(git log --format='%s%n%b' "$range" 2>/dev/null || git log --format='%s%n%b' HEAD)
+          if echo "$commits" | grep -qE '^(feat|fix|perf|refactor|docs|test|chore|build|ci)(\(.+\))?!:|BREAKING CHANGE:'; then
+            major=$((major+1)); minor=0; patch=0
+          elif echo "$commits" | grep -qE '^feat(\(.+\))?:'; then
+            if [ "$major" -eq 0 ]; then minor=$((minor+1)); patch=0; else minor=$((minor+1)); patch=0; fi
+          else
+            patch=$((patch+1))
+          fi
+          next="v${major}.${minor}.${patch}"
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "Next version: $next"
+
+      - name: Push tag
+        env:
+          NEXT: ${{ steps.nextver.outputs.next }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$NEXT" -m "Release $NEXT"
+          git push origin "$NEXT"
