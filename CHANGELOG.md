@@ -16,6 +16,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The sandbox no longer rejects commands containing URLs: `curl
+  http://localhost:8000/shorten` was misread as a filesystem path escape, which
+  prevented agents from testing their own servers. Filesystem confinement is
+  unchanged and covered by new regression tests.
+- Model providers now use a bounded default HTTP timeout (5 minutes). Without
+  it, a stalled provider consumed the entire run budget and tasks failed with
+  `budget exceeded` after one or two turns.
+- `evra task watch` prints token usage and spend in its cost line, matching the
+  interactive client.
 - `Config.Redacted` now redacts database credentials properly (it previously
   left the password in place when truncating at `@`).
 - A task cancelled during session setup ends `CANCELLED`, not `FAILED`.

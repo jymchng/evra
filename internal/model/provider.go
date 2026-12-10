@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // ProviderConfig selects and configures a model provider. BaseURL overrides the
@@ -35,12 +36,22 @@ func NewFromConfig(cfg ProviderConfig) (Provider, error) {
 	}
 }
 
-// clientOr returns cfg.Client or a default HTTP client.
+// DefaultRequestTimeout bounds a single completion request. Without it a stalled
+// provider would silently consume the whole run budget; a model turn should
+// either finish or fail in minutes, not hang.
+const DefaultRequestTimeout = 5 * time.Minute
+
+// defaultHTTPClient is used when the caller supplies none. It has a bounded
+// timeout so a hung provider fails the turn instead of blocking until the run
+// deadline.
+var defaultHTTPClient = &http.Client{Timeout: DefaultRequestTimeout}
+
+// clientOr returns cfg.Client or a bounded default HTTP client.
 func clientOr(c *http.Client) *http.Client {
 	if c != nil {
 		return c
 	}
-	return http.DefaultClient
+	return defaultHTTPClient
 }
 
 // baseURLOr returns cfg.BaseURL without a trailing slash, or def.
