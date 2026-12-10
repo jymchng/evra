@@ -30,3 +30,6 @@ node_modules/
 
 # Agent worktrees
 .sxh-worktrees/
+
+# Stray local build artifacts
+/evra
