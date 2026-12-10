@@ -1,0 +1,48 @@
+// Package api implements the EVRA Agent API: the external management and
+// communication layer. It defines the contract between the outside world and an
+// agent, never the agent's internal workflow.
+package api
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/jymchng/evra/internal/config"
+	"github.com/jymchng/evra/internal/fabric"
+	"github.com/jymchng/evra/internal/runtime"
+	"github.com/jymchng/evra/internal/store"
+)
+
+// Deps are the collaborators the API needs. Everything is injected.
+type Deps struct {
+	Config  *config.Config
+	Store   store.Store
+	Fabric  fabric.Fabric
+	Runtime runtime.Engine
+	// Version is reported by /v1/runtime/info and /healthz.
+	Version string
+	// Provider describes the configured model provider for diagnostics.
+	Provider string
+}
+
+// Server is an http.Handler exposing the Agent API.
+type Server struct {
+	deps Deps
+	mux  http.Handler
+	// Exec runs a submitted task; injected by cmd wiring so the API does not
+	// depend on runtime internals.
+	Exec TaskExecutor
+}
+
+// TaskExecutor launches a task in a session. It must return promptly after
+// recording the task as ACCEPTED; execution proceeds asynchronously.
+type TaskExecutor func(ctx context.Context, taskID string) error
+
+// New constructs the API server with the full route table.
+func New(deps Deps) *Server { return newServer(deps) }
+
+// Handler returns the HTTP handler.
+func (s *Server) Handler() http.Handler { return s.mux }
+
+// SetTaskExecutor installs the task launcher.
+func (s *Server) SetTaskExecutor(fn TaskExecutor) { s.Exec = fn }

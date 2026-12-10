@@ -1,0 +1,109 @@
+// Package runtime implements the Freehand execution loop: a deliberately
+// minimal harness that gives the model a general-purpose Bash tool, an
+// editable transcript, a resource meter and a checkpointed workspace, and
+// leaves strategy to the model.
+package runtime
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/evra/internal/sandbox"
+)
+
+// Errors surfaced by the runtime.
+var (
+	ErrBudgetExceeded = errors.New("budget exceeded")
+	ErrCancelled      = errors.New("task cancelled")
+	ErrMaxTurns       = errors.New("max turns reached")
+	ErrPaused         = errors.New("run paused")
+	ErrApprovalDenied = errors.New("approval denied")
+	ErrNoModel        = errors.New("no model provider configured")
+)
+
+// EventSink receives execution events. Implementations must be fast; the loop
+// calls it inline.
+type EventSink func(e core.Event)
+
+// CheckpointStore persists operational state independent of the transcript.
+type CheckpointStore interface {
+	Save(ctx context.Context, c *core.Checkpoint) error
+	Latest(ctx context.Context, sessionID string) (*core.Checkpoint, error)
+}
+
+// ApprovalGate asks for human authorisation for a sensitive action.
+// Returning nil allows the action; returning an error denies it.
+type ApprovalGate func(ctx context.Context, task *core.Task, action, detail string) error
+
+// Config defines one Freehand run. It states environment and constraints; it
+// never contains a workflow.
+type Config struct {
+	Session *core.Session
+	Agent   *core.Agent
+	Task    *core.Task
+
+	// Provider is the model backend for this run.
+	Provider model.Provider
+	// Executor is the isolation backend for shell commands.
+	Executor sandbox.Executor
+	// Pricing is used by the meter to compute spend.
+	Pricing model.Pricing
+	// DefaultTimeout applies when the model does not request one.
+	DefaultTimeout time.Duration
+
+	Workspace      string // absolute workspace root
+	TranscriptPath string // editable working-memory file (transcript.json)
+	Prompt         string // the task input
+	Execution      core.ExecutionConfig
+
+	Events      EventSink
+	Checkpoints CheckpointStore
+	Approvals   ApprovalGate
+	Clock       func() time.Time
+}
+
+// Result is the outcome of a run.
+type Result struct {
+	Output    string
+	Usage     model.Usage
+	Cost      float64
+	Turns     int
+	Elapsed   time.Duration
+	Cancelled bool
+}
+
+// Options configure an Engine. All per-run collaborators arrive in Config.
+type Options struct {
+	// MaxToolOutputBytes caps a single tool result (default 64 KiB).
+	MaxToolOutputBytes int
+	// Temperature is passed to the model (default 0.7).
+	Temperature float64
+	// MaxTokensPerTurn is the completion cap (default 8192).
+	MaxTokensPerTurn int
+}
+
+// Engine runs Freehand sessions.
+type Engine interface {
+	Run(ctx context.Context, cfg Config) (*Result, error)
+	// Pause requests a pause after the current turn completes.
+	Pause()
+	// Resume clears a pause.
+	Resume()
+	// Cancel stops the run at the next safe point.
+	Cancel()
+}
+
+// Meter tracks tokens, cost, turns and wall time against budgets.
+type Meter interface {
+	// Add records usage and returns an error if a budget is exceeded.
+	Add(u model.Usage, pricing model.Pricing, now time.Time) error
+	// ReserveTurn increments the turn counter and checks MaxTurns.
+	ReserveTurn() error
+	// Snapshot returns the current resource usage.
+	Snapshot(now time.Time) core.Resources
+	// Remaining reports remaining budget.
+	Remaining(now time.Time) (tokens int64, cost float64, runtime time.Duration)
+}

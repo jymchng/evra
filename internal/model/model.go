@@ -1,0 +1,129 @@
+// Package model defines the model-provider abstraction used by the Freehand
+// runtime. Providers are interchangeable; the runtime prescribes no workflow.
+package model
+
+import (
+	"context"
+	"errors"
+)
+
+// Role values for chat messages.
+const (
+	RoleSystem    = "system"
+	RoleUser      = "user"
+	RoleAssistant = "assistant"
+	RoleTool      = "tool"
+)
+
+// Message is one entry in the model conversation.
+type Message struct {
+	Role string `json:"role"`
+	// Content is the assistant text (may be empty when tool calls exist).
+	Content string `json:"content,omitempty"`
+	// ToolCalls requested by the assistant.
+	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+	// ToolCallID links a tool result back to the call.
+	ToolCallID string `json:"tool_call_id,omitempty"`
+	Name       string `json:"name,omitempty"`
+}
+
+// ToolCall is a model-requested tool invocation.
+type ToolCall struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"` // raw JSON
+}
+
+// ToolSchema describes a tool available to the model.
+type ToolSchema struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Parameters  map[string]any `json:"parameters"`
+}
+
+// Usage reports token accounting for one completion.
+type Usage struct {
+	InputTokens  int64 `json:"input_tokens"`
+	OutputTokens int64 `json:"output_tokens"`
+	CacheRead    int64 `json:"cache_read_tokens,omitempty"`
+}
+
+// Total returns the billable token count.
+func (u Usage) Total() int64 { return u.InputTokens + u.OutputTokens }
+
+// Request is a completion request.
+type Request struct {
+	Model       string
+	System      string
+	Messages    []Message
+	Tools       []ToolSchema
+	MaxTokens   int
+	Temperature float64
+	// Stop is an optional list of stop sequences.
+	Stop []string
+}
+
+// Response is a completion response.
+type Response struct {
+	Message    Message `json:"message"`
+	Usage      Usage   `json:"usage"`
+	StopReason string  `json:"stop_reason"`
+	Model      string  `json:"model"`
+}
+
+// Provider is implemented by model backends (Anthropic, OpenAI-compatible,
+// scripted fake).
+type Provider interface {
+	// Name identifies the provider.
+	Name() string
+	// Complete performs one model turn.
+	Complete(ctx context.Context, req Request) (*Response, error)
+}
+
+// Common model errors.
+var (
+	ErrContextOverflow = errors.New("context window exceeded")
+	ErrRateLimited     = errors.New("rate limited")
+	ErrInvalidRequest  = errors.New("invalid request")
+)
+
+// Pricing lets the runtime account spend per provider/model. Values are USD
+// per 1M tokens.
+type Pricing struct {
+	InputPerMTok  float64
+	OutputPerMTok float64
+}
+
+// DefaultPricing returns conservative list prices for a model name.
+func DefaultPricing(modelName string) Pricing {
+	switch {
+	case contains(modelName, "opus"):
+		return Pricing{InputPerMTok: 15, OutputPerMTok: 75}
+	case contains(modelName, "sonnet"):
+		return Pricing{InputPerMTok: 3, OutputPerMTok: 15}
+	case contains(modelName, "haiku"):
+		return Pricing{InputPerMTok: 0.8, OutputPerMTok: 4}
+	case contains(modelName, "gpt-5"), contains(modelName, "gpt5"):
+		return Pricing{InputPerMTok: 2, OutputPerMTok: 10}
+	default:
+		return Pricing{InputPerMTok: 3, OutputPerMTok: 15}
+	}
+}
+
+func contains(s, sub string) bool {
+	if len(sub) == 0 || len(s) < len(sub) {
+		return false
+	}
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}
+
+// UsageCost converts token usage to USD using pricing.
+func UsageCost(u Usage, p Pricing) float64 {
+	return float64(u.InputTokens)/1e6*p.InputPerMTok +
+		float64(u.OutputTokens)/1e6*p.OutputPerMTok
+}

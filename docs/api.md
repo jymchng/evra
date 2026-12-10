@@ -1,0 +1,107 @@
+# EVRA Agent API
+
+Base path: `/v1`. All bodies are JSON. Errors use:
+
+```json
+{ "error": { "code": "not_found", "message": "agent not found", "request_id": "..." } }
+```
+
+When `EVRA_API_TOKEN` is set, every `/v1` request must send
+`Authorization: Bearer <token>`. `GET /healthz` is always unauthenticated.
+
+## Agent management
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/v1/agents` | Create an agent. |
+| `GET` | `/v1/agents` | List agents (`?name=`, `?label=k=v`, `?limit=`). |
+| `GET` | `/v1/agents/{agent_id}` | Fetch an agent. |
+| `PATCH` | `/v1/agents/{agent_id}` | Update fields (optimistic: send `version`). |
+| `DELETE` | `/v1/agents/{agent_id}` | Delete an agent. |
+
+```json
+POST /v1/agents
+{
+  "name": "research-agent",
+  "description": "Autonomous research agent",
+  "model": "claude-sonnet-5-5",
+  "provider": "anthropic",
+  "runtime": "freehand",
+  "capabilities": ["bash", "web_search", "document_analysis"],
+  "execution": { "mode": "autonomous", "max_runtime": 3600, "max_budget": 5.0 }
+}
+```
+
+An agent definition states identity and boundaries only — never a workflow.
+
+## Sessions
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/v1/agents/{agent_id}/sessions` | Start a session (registers an endpoint). |
+| `GET` | `/v1/sessions` | List sessions (`?agent_id=&machine_id=&status=&alive=`). |
+| `GET` | `/v1/sessions/{session_id}` | Session detail incl. resource meter. |
+| `GET` | `/v1/sessions/{session_id}/transcript` | Model-editable working memory. |
+| `PUT` | `/v1/sessions/{session_id}/transcript` | Replace transcript (model/prune). |
+| `POST` | `/v1/sessions/{session_id}/heartbeat` | Extend the session lease. |
+| `POST` | `/v1/sessions/{session_id}/pause` | Pause between turns. |
+| `POST` | `/v1/sessions/{session_id}/close` | Terminate and unregister. |
+| `GET` | `/v1/sessions/{session_id}/checkpoints` | Infrastructure checkpoints. |
+
+## Tasks
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/v1/agents/{agent_id}/tasks` | Submit a task; returns `202` with `task_id`. |
+| `GET` | `/v1/tasks` | List tasks (`?agent_id=&session_id=&state=&limit=`). |
+| `GET` | `/v1/tasks/{task_id}` | Task state and metadata. |
+| `GET` | `/v1/tasks/{task_id}/events` | Event log (`?after_seq=&limit=`). |
+| `GET` | `/v1/tasks/{task_id}/events/stream` | SSE live progress stream. |
+| `GET` | `/v1/tasks/{task_id}/result` | Final result, or `409` while running. |
+| `POST` | `/v1/tasks/{task_id}/cancel` | Request cancellation. |
+| `POST` | `/v1/tasks/{task_id}/resume` | Resume from latest checkpoint. |
+| `GET` | `/v1/tasks/{task_id}/artifacts` | Artifacts produced by the task. |
+
+Submission accepts `Idempotency-Key`; replaying it returns the original task.
+
+```json
+POST /v1/agents/research-agent/tasks
+{ "input": "Compare vision-language models released in 2026", "execution": { "mode": "adaptive" } }
+→ 202 { "task_id": "tsk_...", "state": "CREATED" }
+```
+
+## Approvals
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/v1/approvals` | List approvals (`?task_id=&state=`). |
+| `POST` | `/v1/approvals/{approval_id}/decision` | `{"decision":"approved","by":"user"}`. |
+
+A task in `WAITING_FOR_APPROVAL` resumes on approval and fails on denial.
+
+## Artifacts
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/v1/artifacts` | Register an artifact reference. |
+| `GET` | `/v1/artifacts/{artifact_id}` | Artifact metadata. |
+
+## Fabric / discovery
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/v1/fabric/sessions` | Live registry view (local + cluster). |
+| `POST` | `/v1/fabric/messages` | Send an AMP message (location-transparent). |
+
+## System
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/healthz` | Liveness + component status. |
+| `GET` | `/v1/runtime/info` | Runtime config, model, transport, executor. |
+
+## Event types
+
+`task.accepted`, `task.started`, `turn.start`, `model.delta`, `tool.start`,
+`tool.end`, `memory.updated`, `artifact.created`, `approval.required`,
+`task.checkpoint`, `task.completed`, `task.failed`, `task.cancelled`.

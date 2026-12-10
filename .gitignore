@@ -1,0 +1,29 @@
+# Binaries
+/bin/
+/dist/
+evra
+*.exe
+*.test
+*.out
+
+# Go workspace / tooling
+.idea/
+.vscode/
+*.swp
+
+# Local runtime state
+.evra/
+data/
+workspaces/
+transcript*.json
+*.db
+*.sqlite
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Docs build
+site/
+node_modules/

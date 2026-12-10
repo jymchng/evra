@@ -1,0 +1,128 @@
+// Package store defines the persistence contracts for EVRA and provides
+// in-memory and PostgreSQL implementations.
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jymchng/evra/internal/core"
+)
+
+// Common errors.
+var (
+	ErrNotFound         = errors.New("not found")
+	ErrConflict         = errors.New("conflict: version mismatch or duplicate")
+	ErrLeaseExpired     = errors.New("lease expired")
+	ErrDuplicateIDemKey = errors.New("duplicate idempotency key")
+)
+
+// AgentFilter narrows agent listing.
+type AgentFilter struct {
+	Name  string
+	Label map[string]string
+	Limit int
+}
+
+// TaskFilter narrows task listing.
+type TaskFilter struct {
+	AgentID   string
+	SessionID string
+	State     core.TaskState
+	Limit     int
+}
+
+// SessionFilter narrows session listing.
+type SessionFilter struct {
+	AgentID   string
+	MachineID string
+	Status    core.SessionStatus
+	AliveOnly bool
+	Limit     int
+}
+
+// Store is the full persistence interface. Implementations must be safe for
+// concurrent use.
+type Store interface {
+	AgentStore
+	SessionStore
+	TaskStore
+	EventStore
+	ArtifactStore
+	CheckpointStore
+	ApprovalStore
+	IdempotencyStore
+	Ping(ctx context.Context) error
+	Close() error
+}
+
+// AgentStore manages agent definitions.
+type AgentStore interface {
+	CreateAgent(ctx context.Context, a *core.Agent) error
+	GetAgent(ctx context.Context, id string) (*core.Agent, error)
+	UpdateAgent(ctx context.Context, a *core.Agent, expectedVersion int64) error
+	DeleteAgent(ctx context.Context, id string) error
+	ListAgents(ctx context.Context, f AgentFilter) ([]*core.Agent, error)
+}
+
+// SessionStore manages session registrations and leases.
+type SessionStore interface {
+	CreateSession(ctx context.Context, s *core.Session) error
+	GetSession(ctx context.Context, id string) (*core.Session, error)
+	UpdateSession(ctx context.Context, s *core.Session, expectedVersion int64) error
+	HeartbeatSession(ctx context.Context, id string, at time.Time, leaseTTL time.Duration) error
+	DeleteSession(ctx context.Context, id string) error
+	ListSessions(ctx context.Context, f SessionFilter) ([]*core.Session, error)
+	// ExpireSessions marks sessions whose lease elapsed as offline, returning
+	// the IDs that were expired.
+	ExpireSessions(ctx context.Context, now time.Time) ([]string, error)
+}
+
+// TaskStore manages tasks and their state machine.
+type TaskStore interface {
+	CreateTask(ctx context.Context, t *core.Task) error
+	GetTask(ctx context.Context, id string) (*core.Task, error)
+	// CompareAndSwapTask applies the state transition only if the stored
+	// task is at expectedState with expectedVersion.
+	CompareAndSwapTask(ctx context.Context, t *core.Task, expectedState core.TaskState, expectedVersion int64) error
+	UpdateTask(ctx context.Context, t *core.Task, expectedVersion int64) error
+	ListTasks(ctx context.Context, f TaskFilter) ([]*core.Task, error)
+}
+
+// EventStore persists ordered task/session events.
+type EventStore interface {
+	AppendEvent(ctx context.Context, e *core.Event) error
+	// ListEvents returns events with Seq > afterSeq, up to limit (0 = all).
+	ListEvents(ctx context.Context, taskID string, afterSeq int64, limit int) ([]*core.Event, error)
+}
+
+// ArtifactStore records artifact references.
+type ArtifactStore interface {
+	PutArtifact(ctx context.Context, a *core.Artifact) error
+	GetArtifact(ctx context.Context, id string) (*core.Artifact, error)
+	ListArtifacts(ctx context.Context, taskID string) ([]*core.Artifact, error)
+}
+
+// CheckpointStore persists infrastructure-owned operational state.
+type CheckpointStore interface {
+	PutCheckpoint(ctx context.Context, c *core.Checkpoint) error
+	LatestCheckpoint(ctx context.Context, sessionID string) (*core.Checkpoint, error)
+	ListCheckpoints(ctx context.Context, sessionID string, limit int) ([]*core.Checkpoint, error)
+}
+
+// ApprovalStore persists human approval requests.
+type ApprovalStore interface {
+	CreateApproval(ctx context.Context, a *core.Approval) error
+	GetApproval(ctx context.Context, id string) (*core.Approval, error)
+	DecideApproval(ctx context.Context, id, decision, by string, at time.Time) error
+	ListApprovals(ctx context.Context, taskID, state string) ([]*core.Approval, error)
+}
+
+// IdempotencyStore records processed message/task keys so at-least-once
+// delivery does not duplicate side effects.
+type IdempotencyStore interface {
+	// ClaimIdempotency returns true if this key was newly claimed, false if it
+	// was already present. Records expire after ttl.
+	ClaimIdempotency(ctx context.Context, key string, ttl time.Duration) (bool, error)
+}

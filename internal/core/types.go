@@ -1,0 +1,355 @@
+// Package core defines the shared domain model of EVRA: agents, sessions,
+// tasks, artifacts, checkpoints and the message envelope used by the
+// Distributed Agent Session Fabric (DASF).
+//
+// The types here are deliberately transport- and storage-agnostic. The API
+// layer, the session fabric and the Freehand runtime all agree on these
+// structures so that a session can move between machines without changing
+// its logical identity.
+package core
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// ProtocolVersion is the version of the EVRA Agent Message Protocol (AMP)
+// envelope. It is stamped on every message.
+const ProtocolVersion = "1.0"
+
+// AutonomyMode selects how much scaffolding the runtime applies.
+type AutonomyMode string
+
+const (
+	// ModeGuided prescribes tools and workflows (weak models, predictable tasks).
+	ModeGuided AutonomyMode = "guided"
+	// ModeAdaptive lets the model choose tools and workflow inside constraints.
+	ModeAdaptive AutonomyMode = "adaptive"
+	// ModeAutonomous lets the model control execution, memory and delegation.
+	ModeAutonomous AutonomyMode = "autonomous"
+)
+
+// Valid reports whether the mode is recognised.
+func (m AutonomyMode) Valid() bool {
+	switch m {
+	case ModeGuided, ModeAdaptive, ModeAutonomous:
+		return true
+	}
+	return false
+}
+
+// ParseAutonomyMode validates and normalises a mode string.
+func ParseAutonomyMode(s string) (AutonomyMode, error) {
+	m := AutonomyMode(strings.ToLower(strings.TrimSpace(s)))
+	if !m.Valid() {
+		return "", fmt.Errorf("unknown autonomy mode %q (want guided, adaptive or autonomous)", s)
+	}
+	return m, nil
+}
+
+// SessionStatus is the lifecycle status of a running session.
+type SessionStatus string
+
+const (
+	SessionStarting SessionStatus = "starting"
+	SessionRunning  SessionStatus = "running"
+	SessionIdle     SessionStatus = "idle"
+	SessionBusy     SessionStatus = "busy"
+	SessionPaused   SessionStatus = "paused"
+	SessionStopping SessionStatus = "stopping"
+	SessionStopped  SessionStatus = "stopped"
+	SessionOffline  SessionStatus = "offline"
+	SessionFailed   SessionStatus = "failed"
+)
+
+// TaskState is the lifecycle state of a task. It mirrors the state machine
+// documented in the PRD:
+//
+//	CREATED -> ACCEPTED -> RUNNING -> {WAITING_FOR_APPROVAL, WAITING_FOR_AGENT, RECOVERING}
+//	                                 -> COMPLETED | FAILED | CANCELLED
+type TaskState string
+
+const (
+	TaskCreated         TaskState = "CREATED"
+	TaskAccepted        TaskState = "ACCEPTED"
+	TaskRunning         TaskState = "RUNNING"
+	TaskWaitingApproval TaskState = "WAITING_FOR_APPROVAL"
+	TaskWaitingAgent    TaskState = "WAITING_FOR_AGENT"
+	TaskRecovering      TaskState = "RECOVERING"
+	TaskCompleted       TaskState = "COMPLETED"
+	TaskFailed          TaskState = "FAILED"
+	TaskCancelled       TaskState = "CANCELLED"
+)
+
+// Terminal reports whether no further state transition is expected.
+func (s TaskState) Terminal() bool {
+	switch s {
+	case TaskCompleted, TaskFailed, TaskCancelled:
+		return true
+	}
+	return false
+}
+
+// Valid reports whether the state is recognised.
+func (s TaskState) Valid() bool {
+	switch s {
+	case TaskCreated, TaskAccepted, TaskRunning, TaskWaitingApproval,
+		TaskWaitingAgent, TaskRecovering, TaskCompleted, TaskFailed, TaskCancelled:
+		return true
+	}
+	return false
+}
+
+// CanTransitionTo encodes the permitted task state machine.
+func (s TaskState) CanTransitionTo(next TaskState) bool {
+	if s == next {
+		return false
+	}
+	if s.Terminal() {
+		return false
+	}
+	switch s {
+	case TaskCreated:
+		return next == TaskAccepted || next == TaskCancelled || next == TaskFailed
+	case TaskAccepted:
+		return next == TaskRunning || next == TaskCancelled || next == TaskFailed
+	case TaskRunning:
+		return next == TaskWaitingApproval || next == TaskWaitingAgent ||
+			next == TaskRecovering || next == TaskCompleted ||
+			next == TaskFailed || next == TaskCancelled
+	case TaskWaitingApproval:
+		return next == TaskRunning || next == TaskFailed || next == TaskCancelled
+	case TaskWaitingAgent:
+		return next == TaskRunning || next == TaskFailed || next == TaskCancelled
+	case TaskRecovering:
+		return next == TaskRunning || next == TaskFailed || next == TaskCancelled
+	}
+	return false
+}
+
+// ErrInvalidTransition is returned when a task state transition is rejected.
+var ErrInvalidTransition = errors.New("invalid task state transition")
+
+// TransitionTo validates and returns the next state, or an error.
+func (s TaskState) TransitionTo(next TaskState) (TaskState, error) {
+	if !next.Valid() {
+		return s, fmt.Errorf("%w: unknown state %q", ErrInvalidTransition, next)
+	}
+	if !s.CanTransitionTo(next) {
+		return s, fmt.Errorf("%w: %s -> %s", ErrInvalidTransition, s, next)
+	}
+	return next, nil
+}
+
+// ExecutionConfig describes the resource and autonomy boundaries of an agent.
+// It defines desired outcomes and permitted bounds, never a workflow.
+type ExecutionConfig struct {
+	Mode           AutonomyMode `json:"mode" yaml:"mode"`
+	MaxRuntimeSec  int          `json:"max_runtime" yaml:"max_runtime"`
+	MaxBudgetUSD   float64      `json:"max_budget" yaml:"max_budget"`
+	MaxTokens      int64        `json:"max_tokens" yaml:"max_tokens"`
+	MaxTurns       int          `json:"max_turns" yaml:"max_turns"`
+	MaxToolOutput  int          `json:"max_tool_output" yaml:"max_tool_output"`
+	ApprovalPolicy string       `json:"approval_policy" yaml:"approval_policy"` // never | sensitive | always
+}
+
+// DefaultExecutionConfig returns safe defaults for an agent.
+func DefaultExecutionConfig() ExecutionConfig {
+	return ExecutionConfig{
+		Mode:           ModeAutonomous,
+		MaxRuntimeSec:  3600,
+		MaxBudgetUSD:   5,
+		MaxTokens:      2_000_000,
+		MaxTurns:       200,
+		MaxToolOutput:  64 * 1024,
+		ApprovalPolicy: ApprovalSensitive,
+	}
+}
+
+// Approval policies.
+const (
+	ApprovalNever     = "never"
+	ApprovalSensitive = "sensitive"
+	ApprovalAlways    = "always"
+)
+
+// SandboxConfig controls infrastructure-level execution boundaries.
+type SandboxConfig struct {
+	// Executor selects the execution backend: "local", "docker" or "none".
+	Executor string `json:"executor" yaml:"executor"`
+	// Image is the container image used by the docker executor.
+	Image string `json:"image" yaml:"image"`
+	// Network permits outbound network access from the sandbox.
+	Network bool `json:"network" yaml:"network"`
+	// AllowHostFS permits access outside the workspace (denied by default).
+	AllowHostFS bool `json:"allow_host_fs" yaml:"allow_host_fs"`
+	// CPULimit is the Docker CPU quota (e.g. "2").
+	CPULimit string `json:"cpu_limit" yaml:"cpu_limit"`
+	// MemoryLimit is the Docker memory limit (e.g. "2g").
+	MemoryLimit string `json:"memory_limit" yaml:"memory_limit"`
+	// PidsLimit caps process count inside the sandbox.
+	PidsLimit int `json:"pids_limit" yaml:"pids_limit"`
+	// AllowedEnv lists environment variables forwarded into the sandbox.
+	AllowedEnv []string `json:"allowed_env" yaml:"allowed_env"`
+}
+
+// Agent is the logical identity, configuration and capability definition.
+type Agent struct {
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	Description  string            `json:"description"`
+	Model        string            `json:"model"`
+	Provider     string            `json:"provider"`
+	Runtime      string            `json:"runtime"`
+	Capabilities []string          `json:"capabilities"`
+	SystemPrompt string            `json:"system_prompt,omitempty"`
+	Execution    ExecutionConfig   `json:"execution"`
+	Sandbox      SandboxConfig     `json:"sandbox"`
+	Labels       map[string]string `json:"labels,omitempty"`
+	Version      int64             `json:"version"`
+	CreatedAt    time.Time         `json:"created_at"`
+	UpdatedAt    time.Time         `json:"updated_at"`
+}
+
+// RuntimeName identifies the execution runtime implementation.
+const RuntimeFreehand = "freehand"
+
+// Endpoint is a transport-agnostic communication address for a session.
+type Endpoint struct {
+	Transport string `json:"transport"` // uds | nats | grpc | a2a
+	Address   string `json:"address,omitempty"`
+	Subject   string `json:"subject,omitempty"`
+}
+
+// Resources is the resource meter / budget attached to a session.
+type Resources struct {
+	MaxTokens  int64     `json:"max_tokens"`
+	MaxRuntime int       `json:"max_runtime"`
+	MaxCost    float64   `json:"max_cost"`
+	UsedTokens int64     `json:"used_tokens"`
+	UsedCost   float64   `json:"used_cost"`
+	StartedAt  time.Time `json:"started_at"`
+	ElapsedSec int64     `json:"elapsed_sec"`
+}
+
+// Remaining reports the remaining budget values.
+func (r Resources) Remaining(now time.Time) (tokens int64, cost float64, runtime time.Duration) {
+	tokens = r.MaxTokens - r.UsedTokens
+	cost = r.MaxCost - r.UsedCost
+	if r.StartedAt.IsZero() {
+		runtime = time.Duration(r.MaxRuntime) * time.Second
+	} else {
+		runtime = r.StartedAt.Add(time.Duration(r.MaxRuntime) * time.Second).Sub(now)
+	}
+	return tokens, cost, runtime
+}
+
+// Session is one running or resumable execution instance of an agent.
+type Session struct {
+	ID           string        `json:"session_id"`
+	AgentID      string        `json:"agent_id"`
+	MachineID    string        `json:"machine_id"`
+	RuntimeID    string        `json:"runtime_id,omitempty"`
+	Runtime      string        `json:"runtime"`
+	Model        string        `json:"model"`
+	Provider     string        `json:"provider"`
+	Status       SessionStatus `json:"status"`
+	Endpoint     Endpoint      `json:"endpoint"`
+	Resources    Resources     `json:"resources"`
+	Workspace    string        `json:"workspace,omitempty"`
+	MemoryRef    string        `json:"memory_ref,omitempty"`
+	Capabilities []string      `json:"capabilities,omitempty"`
+	LeaseExpiry  time.Time     `json:"lease_expiry"`
+	HeartbeatAt  time.Time     `json:"last_heartbeat"`
+	Version      int64         `json:"version"`
+	CreatedAt    time.Time     `json:"created_at"`
+	UpdatedAt    time.Time     `json:"updated_at"`
+}
+
+// IsAlive reports whether the session registration is still within its lease.
+func (s *Session) IsAlive(now time.Time) bool {
+	return s.LeaseExpiry.IsZero() || now.Before(s.LeaseExpiry)
+}
+
+// Task is a unit of work submitted to an agent and executed in a session.
+type Task struct {
+	ID             string            `json:"task_id"`
+	AgentID        string            `json:"agent_id"`
+	SessionID      string            `json:"session_id,omitempty"`
+	ParentTaskID   string            `json:"parent_task_id,omitempty"`
+	IdempotencyKey string            `json:"idempotency_key,omitempty"`
+	State          TaskState         `json:"state"`
+	Input          string            `json:"input"`
+	Result         string            `json:"result,omitempty"`
+	Error          string            `json:"error,omitempty"`
+	Execution      ExecutionConfig   `json:"execution"`
+	Artifacts      []string          `json:"artifact_refs,omitempty"`
+	Metadata       map[string]string `json:"metadata,omitempty"`
+	CreatedAt      time.Time         `json:"created_at"`
+	AcceptedAt     *time.Time        `json:"accepted_at,omitempty"`
+	StartedAt      *time.Time        `json:"started_at,omitempty"`
+	FinishedAt     *time.Time        `json:"finished_at,omitempty"`
+	Version        int64             `json:"version"`
+}
+
+// Event is a recorded task/session event (progress stream and audit trail).
+type Event struct {
+	ID        string         `json:"event_id"`
+	TaskID    string         `json:"task_id,omitempty"`
+	SessionID string         `json:"session_id,omitempty"`
+	Seq       int64          `json:"seq"`
+	Type      string         `json:"type"`
+	Data      map[string]any `json:"data,omitempty"`
+	At        time.Time      `json:"at"`
+}
+
+// Artifact is a reference to a stored file produced or consumed by a task.
+type Artifact struct {
+	ID          string    `json:"artifact_id"`
+	URI         string    `json:"uri"`
+	ContentType string    `json:"content_type"`
+	SizeBytes   int64     `json:"size_bytes"`
+	Checksum    string    `json:"checksum,omitempty"`
+	TaskID      string    `json:"task_id,omitempty"`
+	SessionID   string    `json:"session_id,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+// Checkpoint is infrastructure-owned operational state. It is maintained
+// independently of the model-editable transcript so that editing a transcript
+// cannot destroy essential state.
+type Checkpoint struct {
+	ID                string    `json:"checkpoint_id"`
+	SessionID         string    `json:"session_id"`
+	TaskID            string    `json:"task_id"`
+	TranscriptRef     string    `json:"transcript_ref"`
+	WorkspaceRef      string    `json:"workspace_ref"`
+	ExecutionState    string    `json:"execution_state"`
+	LastCompletedStep string    `json:"last_completed_step"`
+	Turn              int       `json:"turn"`
+	Resources         Resources `json:"resources"`
+	CreatedAt         time.Time `json:"created_at"`
+}
+
+// Approval is a human authorization request for a sensitive action.
+type Approval struct {
+	ID          string     `json:"approval_id"`
+	TaskID      string     `json:"task_id"`
+	SessionID   string     `json:"session_id,omitempty"`
+	Action      string     `json:"action"`
+	Detail      string     `json:"detail"`
+	State       string     `json:"state"` // pending | approved | denied | expired
+	RequestedAt time.Time  `json:"requested_at"`
+	DecidedAt   *time.Time `json:"decided_at,omitempty"`
+	DecidedBy   string     `json:"decided_by,omitempty"`
+}
+
+// Approval states.
+const (
+	ApprovalPending  = "pending"
+	ApprovalApproved = "approved"
+	ApprovalDenied   = "denied"
+	ApprovalExpired  = "expired"
+)

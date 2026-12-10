@@ -1,0 +1,63 @@
+// Package sandbox provides execution isolation for agent commands. The model
+// may run arbitrary commands; infrastructure decides where the blast radius
+// ends.
+package sandbox
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jymchng/evra/internal/core"
+)
+
+// ErrDenied is returned when a command violates the sandbox policy.
+var ErrDenied = errors.New("command denied by sandbox policy")
+
+// ExecRequest describes one command to execute.
+type ExecRequest struct {
+	Command    string // shell command line (passed to /bin/sh -c)
+	Dir        string // working directory inside the workspace
+	Env        map[string]string
+	Stdin      string
+	Timeout    time.Duration // 0 means executor default
+	MaxOutput  int64         // bytes; 0 means executor default
+	Background bool          // detach and return immediately with a pid
+}
+
+// ExecResult is the outcome of a command.
+type ExecResult struct {
+	Stdout    string
+	Stderr    string
+	ExitCode  int
+	Duration  time.Duration
+	TimedOut  bool
+	Truncated bool
+	PID       int // set for background commands
+}
+
+// Executor runs commands under isolation.
+type Executor interface {
+	// Name identifies the backend: "local", "docker", "none".
+	Name() string
+	// Exec runs a command and returns its result.
+	Exec(ctx context.Context, req ExecRequest) (*ExecResult, error)
+	// WriteFile writes a file inside the workspace.
+	WriteFile(ctx context.Context, relPath string, data []byte) error
+	// ReadFile reads a file inside the workspace.
+	ReadFile(ctx context.Context, relPath string) ([]byte, error)
+	// Close releases executor resources.
+	Close() error
+}
+
+// Policy constrains what the executor permits.
+type Policy struct {
+	Workspace   string // absolute path of the session workspace
+	Network     bool   // allow outbound network
+	AllowHostFS bool   // allow paths outside Workspace
+	CPULimit    string
+	MemoryLimit string
+	PidsLimit   int
+	AllowedEnv  []string
+	Config      core.SandboxConfig
+}

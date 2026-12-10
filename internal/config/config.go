@@ -1,0 +1,157 @@
+// Package config loads EVRA configuration from the environment.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jymchng/evra/internal/core"
+)
+
+// Config is the complete server configuration.
+type Config struct {
+	APIAddr   string
+	MachineID string
+	DataDir   string
+	APIToken  string
+
+	Provider string
+	Model    string
+	APIKey   string
+	BaseURL  string
+
+	Transport string
+	NATSURL   string
+	LeaseTTL  time.Duration
+
+	DBURL string
+
+	Executor      string
+	SandboxImage  string
+	SandboxNet    bool
+	SandboxCPUs   string
+	SandboxMemory string
+
+	LogLevel  string
+	LogFormat string
+
+	DefaultExecution core.ExecutionConfig
+}
+
+// Load reads configuration from the environment, applying defaults.
+func Load() (*Config, error) {
+	c := &Config{
+		APIAddr:          env("EVRA_API_ADDR", ":8080"),
+		MachineID:        env("EVRA_MACHINE_ID", defaultMachineID()),
+		DataDir:          env("EVRA_DATA_DIR", ".evra"),
+		APIToken:         os.Getenv("EVRA_API_TOKEN"),
+		Provider:         strings.ToLower(env("EVRA_PROVIDER", "anthropic")),
+		Model:            env("EVRA_MODEL", "claude-sonnet-5-5"),
+		BaseURL:          os.Getenv("EVRA_BASE_URL"),
+		Transport:        strings.ToLower(env("EVRA_TRANSPORT", "memory")),
+		NATSURL:          env("EVRA_NATS_URL", "nats://127.0.0.1:4222"),
+		DBURL:            os.Getenv("EVRA_DB_URL"),
+		Executor:         strings.ToLower(env("EVRA_EXECUTOR", "local")),
+		SandboxImage:     env("EVRA_SANDBOX_IMAGE", "python:3.12-slim"),
+		SandboxCPUs:      env("EVRA_SANDBOX_CPUS", "2"),
+		SandboxMemory:    env("EVRA_SANDBOX_MEMORY", "2g"),
+		LogLevel:         strings.ToLower(env("EVRA_LOG_LEVEL", "info")),
+		LogFormat:        strings.ToLower(env("EVRA_LOG_FORMAT", "json")),
+		DefaultExecution: core.DefaultExecutionConfig(),
+	}
+
+	ttl, err := time.ParseDuration(env("EVRA_LEASE_TTL", "30s"))
+	if err != nil {
+		return nil, fmt.Errorf("EVRA_LEASE_TTL: %w", err)
+	}
+	c.LeaseTTL = ttl
+
+	if c.SandboxNet, err = parseBool(env("EVRA_SANDBOX_NETWORK", "false")); err != nil {
+		return nil, fmt.Errorf("EVRA_SANDBOX_NETWORK: %w", err)
+	}
+
+	// API key fallbacks by provider.
+	if c.APIKey = os.Getenv("EVRA_API_KEY"); c.APIKey == "" {
+		switch c.Provider {
+		case "anthropic":
+			c.APIKey = os.Getenv("ANTHROPIC_API_KEY")
+		case "openai":
+			c.APIKey = os.Getenv("OPENAI_API_KEY")
+		}
+	}
+
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// Validate checks enumerations and required combinations.
+func (c *Config) Validate() error {
+	switch c.Provider {
+	case "anthropic", "openai", "fake":
+	default:
+		return fmt.Errorf("EVRA_PROVIDER %q: want anthropic, openai or fake", c.Provider)
+	}
+	switch c.Transport {
+	case "memory", "nats":
+	default:
+		return fmt.Errorf("EVRA_TRANSPORT %q: want memory or nats", c.Transport)
+	}
+	switch c.Executor {
+	case "local", "docker", "none":
+	default:
+		return fmt.Errorf("EVRA_EXECUTOR %q: want local, docker or none", c.Executor)
+	}
+	if c.APIAddr == "" {
+		return errors.New("EVRA_API_ADDR must not be empty")
+	}
+	if c.LeaseTTL <= 0 {
+		return errors.New("EVRA_LEASE_TTL must be positive")
+	}
+	return nil
+}
+
+// Redacted returns a copy safe for logging (no secrets).
+func (c Config) Redacted() Config {
+	if c.APIKey != "" {
+		c.APIKey = "***"
+	}
+	if c.APIToken != "" {
+		c.APIToken = "***"
+	}
+	if c.DBURL != "" && strings.Contains(c.DBURL, "@") {
+		i := strings.Index(c.DBURL, "@")
+		c.DBURL = c.DBURL[:i] + "@***"
+	}
+	return c
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func parseBool(s string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "1", "true", "yes", "on":
+		return true, nil
+	case "0", "false", "no", "off", "":
+		return false, nil
+	}
+	return strconv.ParseBool(s)
+}
+
+func defaultMachineID() string {
+	h, err := os.Hostname()
+	if err != nil || h == "" {
+		return "machine-local"
+	}
+	return h
+}

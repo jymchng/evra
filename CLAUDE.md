@@ -1,0 +1,15 @@
+# CLAUDE.md
+
+See [AGENTS.md](AGENTS.md) — it is the canonical instruction file for this
+repository and applies to Claude Code, Codex and any other agent.
+
+Quick reminders:
+
+* Read `docs/ARCHITECTURE.md`, `docs/protocol.md`, `docs/api.md` and
+  `docs/tui.md` before non-trivial changes.
+* The Freehand philosophy is the product: do not prescribe workflow in the
+  runtime; enforce limits in budgets, sandboxes and approvals.
+* `internal/core` owns the task state machine; validate through
+  `TaskState.TransitionTo`.
+* `go build ./... && go vet ./... && go test -race ./...` must be clean.
+* Update `docs/api.md`, `docs/protocol.md` and `CHANGELOG.md` with your change.

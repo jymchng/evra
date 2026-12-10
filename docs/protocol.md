@@ -1,0 +1,105 @@
+# Agent Message Protocol (AMP) v1.0
+
+AMP is the single envelope used by the Distributed Agent Session Fabric. It is
+transport-independent: the same bytes travel over in-process channels, NATS
+JetStream, Unix Domain Sockets, gRPC or an A2A adapter.
+
+```json
+{
+  "protocol_version": "1.0",
+  "message_id": "msg_01J...",
+  "correlation_id": "tsk_01J...",
+  "idempotency_key": "task.submit:tsk_01J",
+  "source": { "agent_id": "research-agent", "session_id": "ses_01J", "machine_id": "machine-a" },
+  "destination": { "agent_id": "coding-agent", "session_id": "ses_02K", "machine_id": "machine-b" },
+  "message_type": "task.delegation.request",
+  "payload": { "task": "Analyze the collected research data" },
+  "delivery": { "mode": "durable", "priority": "normal", "expires_at": "2026-12-10T16:00:00Z" },
+  "timestamp": "2026-12-10T15:00:00Z",
+  "hops": 0
+}
+```
+
+## Fields
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `protocol_version` | yes | `1.0`. |
+| `message_id` | yes | Unique id; the dedup key for at-least-once delivery. |
+| `correlation_id` | no | Task or conversation this message belongs to. |
+| `source` / `destination` | yes | `agent_id` and/or `session_id`; `machine_id` for diagnostics. |
+| `message_type` | yes | One of the categories below. |
+| `payload` | no | Type-specific body. Large data is referenced, not embedded. |
+| `delivery.mode` | no | `durable` (JetStream persistence) or `best_effort`. |
+| `delivery.expires_at` | no | Reject after this instant. |
+| `hops` | no | Incremented per delegation; capped at 16 to stop loops. |
+
+## Message types
+
+| Category | Types |
+| --- | --- |
+| lifecycle | `session.created`, `session.status`, `session.heartbeat`, `session.pause`, `session.resume`, `session.close` |
+| task | `task.submit`, `task.accepted`, `task.progress`, `task.result`, `task.completed`, `task.failed`, `task.cancel` |
+| delegation | `task.delegation.request`, `task.delegation.response`, `task.delegation.cancel` |
+| memory | `memory.updated` |
+| artifacts | `artifact.created`, `artifact.available` |
+| approval | `action.approval_required`, `action.approval_decision` |
+| health | `health.ping`, `health.pong` |
+
+## Addressing and routing
+
+* A **session inbox** is `agent.session.<session_id>.inbox`.
+* Broadcasts use the message type as subject, e.g. `agent.task.completed`.
+* Redis/registry entries carry an endpoint `{transport, address, subject}`.
+* Sending to an `agent_id` resolves to the best live session of that agent
+  (least loaded, then most recently heartbeated).
+* Routing is **location transparent**: the SDK caller does not know whether the
+  destination is a goroutine, a container, or another cluster.
+
+## Delivery semantics
+
+* **At least once.** Consumers claim `idempotency_key` (or `message_id`) for a
+  bounded TTL before acting; duplicates are acknowledged and dropped.
+* **Durable when requested.** JetStream uses a `work`-style consumer with acks.
+* **Expiry.** Messages past `expires_at` are rejected with `ErrExpired`.
+* **Ordering** is guaranteed per `(session_id, correlation_id)` only.
+
+## Registry leases
+
+Every registration carries a lease:
+
+```json
+{
+  "session_id": "ses_01J",
+  "agent_id": "research-agent",
+  "machine_id": "machine-a",
+  "endpoint": { "transport": "nats", "subject": "agent.session.ses_01J.inbox" },
+  "status": "running",
+  "lease_expiry": "2026-12-10T15:00:30Z",
+  "last_heartbeat": "2026-12-10T15:00:00Z"
+}
+```
+
+A sweeper expires leases; an expired session becomes `offline` and drops out of
+agent resolution. Sessions heartbeat well inside the TTL (default 30s lease,
+10s heartbeat).
+
+## Checkpoints
+
+```json
+{
+  "checkpoint_id": "ckpt_015",
+  "session_id": "ses_01J",
+  "task_id": "tsk_01J",
+  "transcript_ref": "file:///.../transcript.json",
+  "workspace_ref": "file:///.../workspace",
+  "execution_state": "running",
+  "last_completed_step": "turn-12",
+  "turn": 12,
+  "resources": { "used_tokens": 42000, "used_cost": 0.31 },
+  "created_at": "2026-12-10T15:30:00Z"
+}
+```
+
+Restoring a process is not restoring an agent: resume replays the transcript and
+task state, and the model reconstructs its position.

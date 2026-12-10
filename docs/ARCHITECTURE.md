@@ -1,0 +1,127 @@
+# EVRA — architecture
+
+EVRA is a Go implementation of **Autonomous Agent Infrastructure (AAI)**: an
+Agent API that standardises how agents are created, discovered, invoked and
+coordinated, wrapping a **Freehand** runtime that leaves strategy, tool use,
+timeouts and working-memory management to the model, while the infrastructure
+enforces sandboxing, budgets and audit.
+
+> Standardise how agents communicate, but do not standardise how they think or
+> execute.
+
+The design follows three PRD documents that live in the project history:
+
+1. *The Bitter Lesson Comes to Agent Harnesses* — the Freehand harness.
+2. *Autonomous Agent API* — the API + runtime + infrastructure layering.
+3. *Distributed Agent Session Fabric (DASF)* — session communication.
+
+## Layers
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  Agent API (chi)   /v1/agents /v1/tasks /v1/sessions ...      │
+├──────────────────────────────────────────────────────────────┤
+│  Freehand runtime  model loop · Bash tool · transcript file   │
+│                    resource meter · checkpoints               │
+├──────────────────────────────────────────────────────────────┤
+│  Session Fabric    AMP envelope · registry · transports       │
+│                    (memory, NATS JetStream) · leases          │
+├──────────────────────────────────────────────────────────────┤
+│  Infrastructure    sandboxed exec · store (memory/PG)         │
+│                    artifacts · approvals · audit events       │
+└──────────────────────────────────────────────────────────────┘
+```
+
+The **API** is the external management and communication layer. The **runtime**
+is the autonomous execution layer. **Infrastructure** owns security and
+durability. The model owns strategy. No layer prescribes a workflow.
+
+## Packages
+
+| Package | Responsibility |
+| --- | --- |
+| `internal/core` | Domain model: agent, session, task, states, AMP envelope. |
+| `internal/model` | Model provider abstraction (Anthropic, OpenAI-compatible, fake). |
+| `internal/runtime` | Freehand loop, Bash tool, workspace, transcript, meter, checkpoints. |
+| `internal/sandbox` | Execution isolation: local process or Docker. |
+| `internal/fabric` | DASF: registry, transports, at-least-once routing, heartbeats. |
+| `internal/store` | Persistence interface + memory and PostgreSQL implementations. |
+| `internal/api` | HTTP/JSON Agent API, SSE event stream, auth, error model. |
+| `internal/config` | Environment/flag configuration. |
+| `internal/tui` | Interactive terminal client styled after Claude Code. |
+| `cmd/evra` | Single binary: `server`, `run`, `chat`, `agent`, `task`, `session`. |
+
+## Key invariants
+
+**Agent ≠ session.** An agent is logical identity and configuration. A session
+is one execution instance on one machine. One agent may have many sessions. An
+agent's identity never depends on a machine address, so sessions can restart or
+migrate.
+
+**Autonomy is bounded by infrastructure, not by prompting.** The model may pick
+tools, write scripts, choose timeouts and prune its transcript. It cannot exceed
+CPU/memory limits, escape the workspace, reach the network when disabled, or
+spend past its budget. Those are enforced by the executor and the meter.
+
+**Memory is not operational state.** `transcript.json` is model-editable working
+memory. Task state, permissions, checkpoints and artifact references live in the
+store and are never derived from the transcript. A model may summarise away its
+history without breaking recovery.
+
+**At-least-once, not exactly-once.** Messages carry an idempotency key; handlers
+claim it before applying side effects. Task state changes are compare-and-swap
+on `(state, version)`. Recovery is checkpoint + replay, not magic.
+
+**Artifacts by reference.** Large payloads go to storage; the fabric carries URI
+references and checksums.
+
+## Task state machine
+
+```
+CREATED ─▶ ACCEPTED ─▶ RUNNING ─┬─▶ WAITING_FOR_APPROVAL ─┐
+                                ├─▶ WAITING_FOR_AGENT ────┤
+                                ├─▶ RECOVERING ───────────┤
+                                └─▶ COMPLETED | FAILED | CANCELLED
+```
+
+`internal/core.TaskState.TransitionTo` is the single source of truth for legal
+edges; both the API and runtime validate through it.
+
+## Freehand loop
+
+```
+build system prompt (environment, tools, context, resources)
+  └─▶ transcript.json (editable)  ──▶ model turn
+                                   ──▶ tool calls: bash / read / write / edit / task
+                                   ──▶ results appended to transcript
+                                   ──▶ meter updated, budget checked
+                                   ──▶ checkpoint persisted
+                                   ──▶ repeat until final answer, budget, or cancel
+```
+
+There is no fixed plan-search-write-validate pipeline. The system prompt states
+the environment and constraints; the model decides everything else.
+
+## Autonomy modes
+
+| Mode | What changes |
+| --- | --- |
+| `guided` | More explicit system guidance, smaller default timeouts, approval on sensitive commands. |
+| `adaptive` | Model chooses tools and workflow within limits. |
+| `autonomous` | Full control of execution order, context pruning and delegation. |
+
+The same external API serves all three; only the runtime's scaffolding differs.
+
+## Security boundaries
+
+* Per-session workspace directory; no host filesystem by default.
+* Docker executor with CPU, memory and PID limits, network on/off.
+* Environment allow-list; no inherited credentials.
+* Token, cost, runtime and turn budgets enforced by the meter.
+* Delegation grants no inherited privileges — a child session gets its own
+  scoped agent configuration.
+* Approval gates for sensitive actions (default: sensitive).
+* Every state change is recorded as an event for audit.
+
+See [api.md](api.md) for the HTTP surface and [protocol.md](protocol.md) for the
+AMP wire format.

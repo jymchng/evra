@@ -1,0 +1,100 @@
+# AGENTS.md
+
+Instructions for any autonomous agent (Claude Code, Codex, EVRA itself, or a
+human in a hurry) working in this repository.
+
+## What this project is
+
+EVRA is an Agent API + Freehand runtime + distributed session fabric, written in
+Go. It is a working system, not a demo: handlers are strict, state transitions
+are validated, resources are bounded, and tests cover the failure modes.
+
+Before changing anything, read:
+
+1. `docs/ARCHITECTURE.md` — the layer model and invariants.
+2. `docs/protocol.md` — the AMP envelope and delivery semantics.
+3. `docs/api.md` — the HTTP surface.
+4. `docs/tui.md` — the visual language of the terminal client.
+
+## Ground rules
+
+* **Never prescribe workflow in the runtime.** The Freehand philosophy is the
+  product. If a change encodes "always do X then Y" in a system prompt or the
+  loop, it is probably wrong. Constraints belong in budgets, sandboxes and
+  approvals.
+* **Keep working memory separate from operational state.** `transcript.json` is
+  model-editable. Task state, checkpoints, budgets and artifacts live in the
+  store. Never rebuild task state from a transcript.
+* **At-least-once, idempotent handlers.** Any handler that mutates state must
+  claim an idempotency key first or use compare-and-swap.
+* **Validate transitions in `core`.** `TaskState.TransitionTo` is the single
+  source of truth. Do not hand-roll transitions elsewhere.
+* **No hidden global state.** Dependencies (store, fabric, provider, executor)
+  are injected through constructors. Tests must be able to run two independent
+  servers in one process.
+* **Respect budgets.** Every model call and tool call must update the resource
+  meter and honour cancellation, deadline, token and cost limits.
+
+## Conventions
+
+* Go 1.26, standard project layout, `internal/` for everything not public.
+* Errors: wrap with `%w`, sentinel errors live beside the interface they belong
+  to (`store.ErrNotFound`, `fabric.ErrNoRoute`, …).
+* Contexts: accept `context.Context` first; never store it in a struct.
+* JSON field names: `snake_case`; IDs are prefixed (`agt_`, `ses_`, `tsk_`,
+  `ckpt_`, `msg_`, `art_`, `apr_`).
+* Tests: table-driven where natural, `t.Parallel()` where safe, fake provider
+  and in-memory store for runtime tests. No test may require network access.
+* Timestamps: RFC 3339 UTC. Never store local time.
+* One public package per concern; avoid `util`/`common` grab-bags.
+
+## Commands
+
+```sh
+make build      # ./bin/evra
+make test       # go test ./... (with race)
+make lint       # go vet + gofmt + go build checks
+make e2e        # end-to-end scenario suite
+make run        # server on :8080 with in-memory backends
+make tidy       # go mod tidy
+```
+
+## Definition of done
+
+A change is done when:
+
+1. `go build ./...` and `go vet ./...` are clean.
+2. `go test -race ./...` passes, and new behaviour has tests.
+3. Public HTTP changes are reflected in `docs/api.md`.
+4. Wire-format changes are reflected in `docs/protocol.md`.
+5. No new dependency without a strong reason; prefer the standard library.
+6. `CHANGELOG.md` has an entry under *Unreleased*.
+
+## Where things live
+
+| Concern | File(s) |
+| --- | --- |
+| Agent/task/session model | `internal/core/types.go` |
+| AMP envelope | `internal/core/message.go` |
+| State machine | `internal/core/types.go` (`TaskState`) |
+| Freehand loop | `internal/runtime/loop.go` |
+| System prompt | `internal/runtime/prompt.go` |
+| Tools | `internal/runtime/tools*.go` |
+| Workspace + transcript | `internal/runtime/workspace.go` |
+| Resource meter | `internal/runtime/meter.go` |
+| Registry/routing | `internal/fabric/registry.go`, `internal/fabric/fabric.go` |
+| Transports | `internal/fabric/transport_*.go` |
+| Persistence | `internal/store/` |
+| HTTP API | `internal/api/` |
+| CLI/TUI | `cmd/evra/`, `internal/tui/` |
+
+## Anti-patterns seen in this space
+
+* Turning every capability into a bespoke tool. Prefer one general Bash tool and
+  let the model compose.
+* Auto-summarising the transcript on a fixed schedule. Offer memory tools; do
+  not force compaction.
+* Treating NATS subjects as authorisation. Authenticate and authorise every
+  message.
+* Delegating work while passing the parent's credentials. Children get their own
+  scoped configuration.
