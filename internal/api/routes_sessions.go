@@ -1,0 +1,306 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/evra/internal/store"
+)
+
+// sessionCreate is the request body for POST /v1/agents/{id}/sessions.
+type sessionCreate struct {
+	Model        string   `json:"model"`
+	Capabilities []string `json:"capabilities"`
+	Workspace    string   `json:"workspace"`
+}
+
+// transcriptBody is the body for PUT /v1/sessions/{id}/transcript.
+type transcriptBody struct {
+	Entries []map[string]any `json:"entries"`
+	Content string           `json:"content"`
+}
+
+func (s *Server) mountSessionRoutes(r chi.Router) {
+	r.Post("/agents/{agent_id}/sessions", s.createSession)
+	r.Get("/sessions", s.listSessions)
+	r.Get("/sessions/{session_id}", s.getSession)
+	r.Get("/sessions/{session_id}/transcript", s.getTranscript)
+	r.Put("/sessions/{session_id}/transcript", s.putTranscript)
+	r.Post("/sessions/{session_id}/heartbeat", s.heartbeatSession)
+	r.Post("/sessions/{session_id}/pause", s.pauseSession)
+	r.Post("/sessions/{session_id}/close", s.closeSession)
+	r.Get("/sessions/{session_id}/checkpoints", s.listCheckpoints)
+}
+
+func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
+	agent, err := s.deps.Store.GetAgent(r.Context(), pathID(r, "agent_id"))
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	var in sessionCreate
+	if r.ContentLength > 0 {
+		if err := decodeJSON(w, r, &in); err != nil {
+			respondError(w, r, err)
+			return
+		}
+	}
+	now := core.Now()
+	ttl := 30 * time.Second
+	if s.deps.Config != nil && s.deps.Config.LeaseTTL > 0 {
+		ttl = s.deps.Config.LeaseTTL
+	}
+	machine := "machine-local"
+	transport := "memory"
+	if s.deps.Config != nil {
+		machine = s.deps.Config.MachineID
+		transport = s.deps.Config.Transport
+	}
+	sess := &core.Session{
+		ID:        core.NewID(core.PrefixSession),
+		AgentID:   agent.ID,
+		MachineID: machine,
+		Runtime:   core.RuntimeFreehand,
+		Model:     firstNonEmpty(in.Model, agent.Model),
+		Provider:  agent.Provider,
+		Status:    core.SessionRunning,
+		Resources: core.Resources{
+			MaxTokens:  agent.Execution.MaxTokens,
+			MaxRuntime: agent.Execution.MaxRuntimeSec,
+			MaxCost:    agent.Execution.MaxBudgetUSD,
+			StartedAt:  now,
+		},
+		Workspace:    in.Workspace,
+		Capabilities: append([]string{}, in.Capabilities...),
+		LeaseExpiry:  now.Add(ttl),
+		HeartbeatAt:  now,
+		Version:      1,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	if len(sess.Capabilities) == 0 {
+		sess.Capabilities = agent.Capabilities
+	}
+	sess.Endpoint = core.Endpoint{Transport: transport, Subject: core.SubjectFor(sess.ID)}
+	if err := s.deps.Store.CreateSession(r.Context(), sess); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if s.deps.Fabric != nil {
+		_ = s.deps.Fabric.Registry().Register(r.Context(), sess, ttl)
+	}
+	writeJSON(w, http.StatusCreated, sess)
+}
+
+func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
+	f := store.SessionFilter{
+		AgentID:   r.URL.Query().Get("agent_id"),
+		MachineID: r.URL.Query().Get("machine_id"),
+		Status:    core.SessionStatus(r.URL.Query().Get("status")),
+		AliveOnly: boolQuery(r, "alive", false),
+		Limit:     intQuery(r, "limit", 0),
+	}
+	// "alive=true" must actually filter by lease.
+	sessions, err := s.deps.Store.ListSessions(r.Context(), f)
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	out := make([]*core.Session, 0, len(sessions))
+	now := core.Now()
+	for _, sess := range sessions {
+		if f.AliveOnly && !sess.IsAlive(now) {
+			continue
+		}
+		out = append(out, sess)
+	}
+	list(w, "sessions", out)
+}
+
+func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
+	sess, err := s.deps.Store.GetSession(r.Context(), pathID(r, "session_id"))
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	// Refresh the meter's wall-clock component for the response.
+	sess.Resources.ElapsedSec = int64(core.Now().Sub(sess.Resources.StartedAt).Seconds())
+	writeJSON(w, http.StatusOK, sess)
+}
+
+func (s *Server) heartbeatSession(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r, "session_id")
+	ttl := 30 * time.Second
+	if s.deps.Config != nil && s.deps.Config.LeaseTTL > 0 {
+		ttl = s.deps.Config.LeaseTTL
+	}
+	if err := s.deps.Store.HeartbeatSession(r.Context(), id, core.Now(), ttl); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) pauseSession(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r, "session_id")
+	sess, err := s.deps.Store.GetSession(r.Context(), id)
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if sess.Status == core.SessionStopped {
+		respondError(w, r, errConflict("session is closed"))
+		return
+	}
+	sess.Status = core.SessionPaused
+	sess.UpdatedAt = core.Now()
+	if err := s.deps.Store.UpdateSession(r.Context(), sess, sess.Version); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, sess)
+}
+
+func (s *Server) closeSession(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r, "session_id")
+	sess, err := s.deps.Store.GetSession(r.Context(), id)
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if sess.Status == core.SessionStopped {
+		respondError(w, r, errConflict("session is already closed"))
+		return
+	}
+	sess.Status = core.SessionStopped
+	sess.UpdatedAt = core.Now()
+	if err := s.deps.Store.UpdateSession(r.Context(), sess, sess.Version); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if s.deps.Fabric != nil {
+		_ = s.deps.Fabric.Registry().Unregister(r.Context(), id)
+	}
+	writeJSON(w, http.StatusOK, sess)
+}
+
+func (s *Server) listCheckpoints(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r, "session_id")
+	if _, err := s.deps.Store.GetSession(r.Context(), id); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	cps, err := s.deps.Store.ListCheckpoints(r.Context(), id, intQuery(r, "limit", 0))
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if cps == nil {
+		cps = []*core.Checkpoint{}
+	}
+	list(w, "checkpoints", cps)
+}
+
+// transcriptDir returns the directory that holds a session's transcript.
+func (s *Server) transcriptDir(sessionID string) (string, error) {
+	root := ".evra"
+	if s.deps.Config != nil && s.deps.Config.DataDir != "" {
+		root = s.deps.Config.DataDir
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(abs, "sessions", sessionID, "memory"), nil
+}
+
+func (s *Server) getTranscript(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r, "session_id")
+	if _, err := s.deps.Store.GetSession(r.Context(), id); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	dir, err := s.transcriptDir(id)
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	path := filepath.Join(dir, "transcript.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			respondError(w, r, errNotFound("transcript"))
+			return
+		}
+		respondError(w, r, err)
+		return
+	}
+	var out map[string]any
+	if err := json.Unmarshal(data, &out); err != nil {
+		respondError(w, r, errBadRequest("transcript is not valid JSON"))
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) putTranscript(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r, "session_id")
+	sess, err := s.deps.Store.GetSession(r.Context(), id)
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	var in transcriptBody
+	if err := decodeJSON(w, r, &in); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if len(in.Entries) == 0 && in.Content == "" {
+		respondError(w, r, errBadRequest("entries or content is required"))
+		return
+	}
+	dir, err := s.transcriptDir(id)
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	payload := map[string]any{
+		"session_id": id,
+		"updated_at": core.Now(),
+	}
+	if len(in.Entries) > 0 {
+		payload["entries"] = in.Entries
+	}
+	if in.Content != "" {
+		payload["content"] = in.Content
+	}
+	data, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	path := filepath.Join(dir, "transcript.json")
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	sess.MemoryRef = "file://" + path
+	sess.UpdatedAt = core.Now()
+	_ = s.deps.Store.UpdateSession(r.Context(), sess, sess.Version)
+	writeJSON(w, http.StatusOK, payload)
+}

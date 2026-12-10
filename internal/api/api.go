@@ -29,9 +29,11 @@ type Deps struct {
 type Server struct {
 	deps Deps
 	mux  http.Handler
-	// Exec runs a submitted task; injected by cmd wiring so the API does not
+	// Exec runs a submitted task; injected by wiring so the API does not
 	// depend on runtime internals.
 	Exec TaskExecutor
+	// CancelTask stops an in-flight task. Optional.
+	CancelTask func(taskID string)
 }
 
 // TaskExecutor launches a task in a session. It must return promptly after

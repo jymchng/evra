@@ -30,8 +30,15 @@ func newServer(deps Deps) *Server {
 	return s
 }
 
-// mountRoutes is implemented across the API route files.
-func (s *Server) mountRoutes(r chi.Router) {}
+// mountRoutes installs every API group. Each group lives in its own file.
+func (s *Server) mountRoutes(r chi.Router) {
+	s.mountAgentRoutes(r)
+	s.mountSessionRoutes(r)
+	s.mountTaskRoutes(r)
+	s.mountApprovalRoutes(r)
+	s.mountArtifactRoutes(r)
+	s.mountFabricRoutes(r)
+}
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	status := "ok"
