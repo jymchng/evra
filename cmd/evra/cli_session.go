@@ -1,0 +1,216 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"io"
+
+	"github.com/jymchng/evra/internal/client"
+	"github.com/jymchng/evra/internal/core"
+)
+
+func init() { subcommands["session"] = runSession }
+
+// runSession dispatches `evra session <subcommand>`.
+func runSession(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, sessionUsage)
+		return exitUsage
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "create":
+		return sessionCreate(rest, stdout, stderr)
+	case "list", "ls":
+		return sessionList(rest, stdout, stderr)
+	case "get", "show":
+		return sessionGet(rest, stdout, stderr)
+	case "close":
+		return sessionClose(rest, stdout, stderr)
+	case "transcript":
+		return sessionTranscript(rest, stdout, stderr)
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, sessionUsage)
+		return exitOK
+	default:
+		fmt.Fprintf(stderr, "evra session: unknown subcommand %q\n\n%s", sub, sessionUsage)
+		return exitUsage
+	}
+}
+
+const sessionUsage = `usage: evra session <command> [flags] [args]
+
+Commands:
+  create --agent ID      Start a session for an agent
+  list                   List sessions
+  get <session_id>       Show one session
+  close <session_id>     Terminate and unregister a session
+  transcript <session_id>  Print the working-memory transcript
+`
+
+// sessionCreate implements `evra session create`.
+func sessionCreate(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra session create", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	agent := fs.String("agent", "", "agent id (required)")
+
+	code, ok, _ := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if *agent == "" {
+		return usageError(stderr, "session create: --agent is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	s, err := newAPIClient(cf).CreateSession(ctx, *agent)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		if err := emitJSON(stdout, s); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "session %s  agent=%s  status=%s\n", s.ID, s.AgentID, s.Status)
+	return exitOK
+}
+
+// sessionList implements `evra session list`.
+func sessionList(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra session list", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	agent := fs.String("agent", "", "filter by agent id")
+	status := fs.String("status", "", "filter by status")
+	alive := fs.String("alive", "", "filter by liveness (true|false)")
+
+	code, ok, _ := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	filter := map[string]string{"agent_id": *agent, "status": *status, "alive": *alive}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	sessions, err := newAPIClient(cf).ListSessions(ctx, filter)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		if err := emitJSON(stdout, map[string]any{"sessions": sessions}); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	}
+	if len(sessions) == 0 {
+		fmt.Fprintln(stdout, "no sessions")
+		return exitOK
+	}
+	rows := make([][]string, 0, len(sessions))
+	for _, s := range sessions {
+		rows = append(rows, []string{s.ID, s.AgentID, string(s.Status), s.MachineID, formatTime(s.CreatedAt)})
+	}
+	printTable(stdout, []string{"ID", "AGENT", "STATUS", "MACHINE", "CREATED"}, rows)
+	return exitOK
+}
+
+// sessionGet implements `evra session get`.
+func sessionGet(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra session get", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) != 1 {
+		return usageError(stderr, "session get: exactly one session id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	s, err := newAPIClient(cf).GetSession(ctx, rest[0])
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		if err := emitJSON(stdout, s); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	}
+	st := newStyle(stdout)
+	fmt.Fprintf(stdout, "%s  %s\n", st.bold(s.ID), s.Status)
+	fmt.Fprintf(stdout, "  agent      %s\n", s.AgentID)
+	fmt.Fprintf(stdout, "  machine    %s\n", s.MachineID)
+	fmt.Fprintf(stdout, "  runtime    %s\n", s.Runtime)
+	fmt.Fprintf(stdout, "  model      %s\n", s.Model)
+	fmt.Fprintf(stdout, "  lease      %s\n", formatTime(s.LeaseExpiry))
+	fmt.Fprintf(stdout, "  tokens     %d / %d\n", s.Resources.UsedTokens, s.Resources.MaxTokens)
+	fmt.Fprintf(stdout, "  spend      $%.4f / $%.2f\n", s.Resources.UsedCost, s.Resources.MaxCost)
+	return exitOK
+}
+
+// sessionClose implements `evra session close`.
+func sessionClose(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra session close", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) != 1 {
+		return usageError(stderr, "session close: exactly one session id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	if err := newAPIClient(cf).CloseSession(ctx, rest[0]); err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		_ = emitJSON(stdout, map[string]string{"closed": rest[0]})
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "closed session %s\n", rest[0])
+	return exitOK
+}
+
+// sessionTranscript implements `evra session transcript`.
+func sessionTranscript(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra session transcript", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) != 1 {
+		return usageError(stderr, "session transcript: exactly one session id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	tr, err := newAPIClient(cf).Transcript(ctx, rest[0])
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if err := emitJSON(stdout, tr); err != nil {
+		return fail(stderr, err)
+	}
+	return exitOK
+}
+
+// compile-time assertions that the types used here stay in sync.
+var (
+	_ = client.TaskSubmit{}
+	_ = core.ModeAdaptive
+)

@@ -1,0 +1,232 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/jymchng/evra/internal/client"
+	"github.com/jymchng/evra/internal/core"
+)
+
+func init() { subcommands["agent"] = runAgent }
+
+// runAgent dispatches `evra agent <subcommand>`.
+func runAgent(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, agentUsage)
+		return exitUsage
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "create":
+		return agentCreate(rest, stdout, stderr)
+	case "list", "ls":
+		return agentList(rest, stdout, stderr)
+	case "get", "show":
+		return agentGet(rest, stdout, stderr)
+	case "delete", "rm":
+		return agentDelete(rest, stdout, stderr)
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, agentUsage)
+		return exitOK
+	default:
+		fmt.Fprintf(stderr, "evra agent: unknown subcommand %q\n\n%s", sub, agentUsage)
+		return exitUsage
+	}
+}
+
+const agentUsage = `usage: evra agent <command> [flags]
+
+Commands:
+  create   Create an agent
+  list     List agents
+  get      Show one agent
+  delete   Delete an agent
+`
+
+// agentCreate implements `evra agent create`.
+func agentCreate(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra agent create", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	name := fs.String("name", "", "agent name (required)")
+	model := fs.String("model", defaultModel(), "model identifier")
+	provider := fs.String("provider", defaultProvider(), "model provider")
+	description := fs.String("description", "", "human-readable description")
+	mode := fs.String("mode", string(core.ModeAutonomous), "autonomy mode: guided|adaptive|autonomous")
+	maxBudget := fs.Float64("max-budget", 5, "maximum spend in USD")
+	maxRuntime := fs.Int("max-runtime", 3600, "maximum wall-clock seconds")
+	capabilities := fs.String("capabilities", "", "comma-separated capability list")
+	systemPrompt := fs.String("system-prompt", "", "system prompt")
+
+	code, ok, _ := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if *name == "" {
+		return usageError(stderr, "agent create: --name is required")
+	}
+	autonomy, err := core.ParseAutonomyMode(*mode)
+	if err != nil {
+		return usageError(stderr, "agent create: %v", err)
+	}
+
+	exec := core.DefaultExecutionConfig()
+	exec.Mode = autonomy
+	exec.MaxBudgetUSD = *maxBudget
+	exec.MaxRuntimeSec = *maxRuntime
+
+	in := client.AgentCreate{
+		Name:         *name,
+		Description:  *description,
+		Model:        *model,
+		Provider:     *provider,
+		Runtime:      core.RuntimeFreehand,
+		SystemPrompt: *systemPrompt,
+		Execution:    exec,
+		Capabilities: splitCSV(*capabilities),
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	c := newAPIClient(cf)
+	ag, err := c.CreateAgent(ctx, in)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		if err := emitJSON(stdout, ag); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "created agent %s  %s  mode=%s  max_budget=$%.2f\n",
+		ag.ID, ag.Name, ag.Execution.Mode, ag.Execution.MaxBudgetUSD)
+	return exitOK
+}
+
+// agentList implements `evra agent list`.
+func agentList(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra agent list", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	name := fs.String("name", "", "filter by name")
+	limit := fs.String("limit", "", "maximum results")
+
+	code, ok, _ := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	filter := map[string]string{"name": *name, "limit": *limit}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	agents, err := newAPIClient(cf).ListAgents(ctx, filter)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		if err := emitJSON(stdout, map[string]any{"agents": agents}); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	}
+	if len(agents) == 0 {
+		fmt.Fprintln(stdout, "no agents")
+		return exitOK
+	}
+	rows := make([][]string, 0, len(agents))
+	for _, a := range agents {
+		rows = append(rows, []string{a.ID, a.Name, a.Model, string(a.Execution.Mode), formatTime(a.CreatedAt)})
+	}
+	printTable(stdout, []string{"ID", "NAME", "MODEL", "MODE", "CREATED"}, rows)
+	return exitOK
+}
+
+// agentGet implements `evra agent get`.
+func agentGet(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra agent get", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) != 1 {
+		return usageError(stderr, "agent get: exactly one agent id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	ag, err := newAPIClient(cf).GetAgent(ctx, rest[0])
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		if err := emitJSON(stdout, ag); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	}
+	st := newStyle(stdout)
+	fmt.Fprintf(stdout, "%s  %s\n", st.bold(ag.ID), ag.Name)
+	fmt.Fprintf(stdout, "  model      %s (%s)\n", ag.Model, ag.Provider)
+	fmt.Fprintf(stdout, "  runtime    %s\n", ag.Runtime)
+	fmt.Fprintf(stdout, "  mode       %s\n", ag.Execution.Mode)
+	fmt.Fprintf(stdout, "  budget     $%.2f / %ds\n", ag.Execution.MaxBudgetUSD, ag.Execution.MaxRuntimeSec)
+	fmt.Fprintf(stdout, "  version    %d\n", ag.Version)
+	if ag.Description != "" {
+		fmt.Fprintf(stdout, "  about      %s\n", ag.Description)
+	}
+	if len(ag.Capabilities) > 0 {
+		fmt.Fprintf(stdout, "  abilities  %v\n", ag.Capabilities)
+	}
+	return exitOK
+}
+
+// agentDelete implements `evra agent delete`.
+func agentDelete(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra agent delete", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) != 1 {
+		return usageError(stderr, "agent delete: exactly one agent id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	if err := newAPIClient(cf).DeleteAgent(ctx, rest[0]); err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		_ = emitJSON(stdout, map[string]string{"deleted": rest[0]})
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "deleted agent %s\n", rest[0])
+	return exitOK
+}
+
+// splitCSV splits a comma-separated list, trimming blanks.
+func splitCSV(s string) []string {
+	if s == "" {
+		return nil
+	}
+	out := []string{}
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// compile-time assertion that the client types used here stay in sync.
+var _ = client.AgentCreate{}

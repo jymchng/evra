@@ -1,0 +1,356 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/jymchng/evra/internal/client"
+	"github.com/jymchng/evra/internal/core"
+)
+
+func init() { subcommands["task"] = runTask }
+
+// runTask dispatches `evra task <subcommand>`.
+func runTask(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, taskUsage)
+		return exitUsage
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "submit":
+		return taskSubmit(rest, stdout, stderr)
+	case "get", "show":
+		return taskGet(rest, stdout, stderr)
+	case "list", "ls":
+		return taskList(rest, stdout, stderr)
+	case "watch":
+		return taskWatch(rest, stdout, stderr)
+	case "cancel":
+		return taskCancel(rest, stdout, stderr)
+	case "result":
+		return taskResult(rest, stdout, stderr)
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, taskUsage)
+		return exitOK
+	default:
+		fmt.Fprintf(stderr, "evra task: unknown subcommand %q\n\n%s", sub, taskUsage)
+		return exitUsage
+	}
+}
+
+const taskUsage = `usage: evra task <command> [flags] [args]
+
+Commands:
+  submit [--agent ID] [--mode M] [--idempotency-key K] <prompt>
+  get <task_id>
+  list [--agent ID] [--state S] [--limit N]
+  watch <task_id>      Stream events until the task finishes
+  cancel <task_id>
+  result <task_id>
+`
+
+// taskSubmit implements `evra task submit`.
+func taskSubmit(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra task submit", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	agent := fs.String("agent", "", "agent id (an ephemeral agent is created when empty)")
+	model := fs.String("model", "", "model for the ephemeral agent")
+	provider := fs.String("provider", "", "provider for the ephemeral agent")
+	mode := fs.String("mode", "", "autonomy mode override")
+	idem := fs.String("idempotency-key", "", "idempotency key for safe replay")
+	wait := fs.Bool("wait", false, "watch the task after submitting")
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	prompt := joinPrompt(rest)
+	if prompt == "" {
+		return usageError(stderr, "task submit: a prompt is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	c := newAPIClient(cf)
+
+	agentID, err := ensureAgent(ctx, c, *agent, *model, *provider, *mode)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	in := client.TaskSubmit{Input: prompt}
+	if *mode != "" {
+		m, merr := core.ParseAutonomyMode(*mode)
+		if merr != nil {
+			return usageError(stderr, "task submit: %v", merr)
+		}
+		in.Execution = &core.ExecutionConfig{Mode: m}
+	}
+	ref, err := c.SubmitTask(ctx, agentID, in, *idem)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		_ = emitJSON(stdout, ref)
+	} else {
+		fmt.Fprintf(stdout, "task %s  state=%s\n", ref.TaskID, ref.State)
+	}
+	if *wait {
+		return watchTask(ctx, c, ref.TaskID, stdout, stderr, cf.json)
+	}
+	return exitOK
+}
+
+// taskGet implements `evra task get`.
+func taskGet(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra task get", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) != 1 {
+		return usageError(stderr, "task get: exactly one task id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	task, err := newAPIClient(cf).GetTask(ctx, rest[0])
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		if err := emitJSON(stdout, task); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	}
+	st := newStyle(stdout)
+	fmt.Fprintf(stdout, "%s  %s\n", st.bold(task.ID), task.State)
+	fmt.Fprintf(stdout, "  agent      %s\n", task.AgentID)
+	if task.SessionID != "" {
+		fmt.Fprintf(stdout, "  session    %s\n", task.SessionID)
+	}
+	fmt.Fprintf(stdout, "  created    %s\n", formatTime(task.CreatedAt))
+	if task.FinishedAt != nil {
+		fmt.Fprintf(stdout, "  finished   %s\n", formatTime(*task.FinishedAt))
+	}
+	fmt.Fprintf(stdout, "  input      %s\n", truncateRunes(task.Input, 160))
+	if task.Result != "" {
+		fmt.Fprintf(stdout, "  result     %s\n", truncateRunes(task.Result, 160))
+	}
+	if task.Error != "" {
+		fmt.Fprintf(stdout, "  error      %s\n", task.Error)
+	}
+	return exitOK
+}
+
+// taskList implements `evra task list`.
+func taskList(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra task list", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	agent := fs.String("agent", "", "filter by agent id")
+	state := fs.String("state", "", "filter by state")
+	limit := fs.String("limit", "", "maximum results")
+
+	code, ok, _ := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	filter := map[string]string{"agent_id": *agent, "state": *state, "limit": *limit}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	tasks, err := newAPIClient(cf).ListTasks(ctx, filter)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		if err := emitJSON(stdout, map[string]any{"tasks": tasks}); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	}
+	if len(tasks) == 0 {
+		fmt.Fprintln(stdout, "no tasks")
+		return exitOK
+	}
+	rows := make([][]string, 0, len(tasks))
+	for _, t := range tasks {
+		rows = append(rows, []string{t.ID, string(t.State), t.AgentID, truncateRunes(t.Input, 40), formatTime(t.CreatedAt)})
+	}
+	printTable(stdout, []string{"ID", "STATE", "AGENT", "INPUT", "CREATED"}, rows)
+	return exitOK
+}
+
+// taskWatch implements `evra task watch`: it streams events until terminal.
+func taskWatch(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra task watch", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) != 1 {
+		return usageError(stderr, "task watch: exactly one task id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	return watchTask(ctx, newAPIClient(cf), rest[0], stdout, stderr, cf.json)
+}
+
+// watchTask streams task events to out until a terminal event. In JSON mode it
+// writes one JSON object per line; otherwise it prints human-readable progress.
+func watchTask(ctx context.Context, c *client.Client, taskID string, stdout, stderr io.Writer, asJSON bool) int {
+	stream, err := c.StreamEvents(ctx, taskID)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	defer stream.Close()
+
+	st := newStyle(stdout)
+	start := time.Now()
+	var tools int
+	for {
+		ev, serr, done := streamNext(stream)
+		if done {
+			if serr != nil {
+				return fail(stderr, serr)
+			}
+			return watchFinish(ctx, c, taskID, stdout, stderr, asJSON, start, tools)
+		}
+		if asJSON {
+			_ = emitJSON(stdout, ev)
+			continue
+		}
+		switch ev.Type {
+		case "task.accepted", "task.started", "turn.start":
+			fmt.Fprintln(stdout, st.dim(strings.ToUpper(ev.Type)))
+		case "tool.start":
+			tools++
+			tool, _ := ev.Data["tool"].(string)
+			cmd, _ := ev.Data["command"].(string)
+			fmt.Fprintf(stdout, "⏺ %-8s %s\n", tool, truncateRunes(cmd, 100))
+		case "model.delta":
+			if text, ok := ev.Data["text"].(string); ok && text != "" {
+				fmt.Fprint(stdout, text)
+			}
+		case "approval.required":
+			fmt.Fprintln(stdout, st.accent("⚠ approval required"))
+		case "task.failed":
+			msg, _ := ev.Data["error"].(string)
+			fmt.Fprintf(stderr, "evra: task failed: %s\n", msg)
+			return exitError
+		case "task.cancelled":
+			fmt.Fprintln(stdout, "■ CANCELLED")
+			return exitOK
+		}
+	}
+}
+
+// watchFinish prints a final summary once the stream closes.
+func watchFinish(ctx context.Context, c *client.Client, taskID string, stdout, stderr io.Writer, asJSON bool, start time.Time, tools int) int {
+	task, err := c.GetTask(ctx, taskID)
+	if err != nil {
+		if asJSON {
+			_ = emitJSON(stdout, map[string]string{"task_id": taskID, "state": "UNKNOWN"})
+			return exitOK
+		}
+		return fail(stderr, err)
+	}
+	if asJSON {
+		_ = emitJSON(stdout, task)
+		return exitOK
+	}
+	elapsed := time.Since(start).Round(time.Second)
+	state := string(task.State)
+	switch task.State {
+	case core.TaskCompleted:
+		fmt.Fprintf(stdout, "✓ %s  %s\n", state, elapsed)
+	case core.TaskFailed:
+		fmt.Fprintf(stderr, "✗ %s  %s\n", state, elapsed)
+		return exitError
+	case core.TaskCancelled:
+		fmt.Fprintf(stdout, "■ %s  %s\n", state, elapsed)
+	default:
+		fmt.Fprintf(stdout, "· %s  %s\n", state, elapsed)
+	}
+	return exitOK
+}
+
+// taskCancel implements `evra task cancel`.
+func taskCancel(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra task cancel", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) != 1 {
+		return usageError(stderr, "task cancel: exactly one task id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	if err := newAPIClient(cf).CancelTask(ctx, rest[0]); err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		_ = emitJSON(stdout, map[string]string{"cancelled": rest[0]})
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "cancelled task %s\n", rest[0])
+	return exitOK
+}
+
+// taskResult implements `evra task result`.
+func taskResult(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("evra task result", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) != 1 {
+		return usageError(stderr, "task result: exactly one task id is required")
+	}
+
+	ctx, cancel := signalContext()
+	defer cancel()
+	res, err := newAPIClient(cf).Result(ctx, rest[0])
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if cf.json {
+		if err := emitJSON(stdout, res); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	}
+	fmt.Fprintln(stdout, res.Output)
+	return exitOK
+}
+
+// truncateRunes shortens s to n runes, appending an ellipsis when cut.
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if n <= 0 || len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}
