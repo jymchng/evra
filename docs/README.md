@@ -3,9 +3,14 @@
 | Document | Read it when |
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | You need the layer model, invariants or the task state machine. |
+| [AGENT_LIFECYCLE.md](AGENT_LIFECYCLE.md) | You want one task traced end to end through the code. |
 | [api.md](api.md) | You are calling or changing the HTTP Agent API. |
 | [protocol.md](protocol.md) | You are touching the AMP envelope, routing or delivery semantics. |
 | [tui.md](tui.md) | You are changing the terminal client's look or key handling. |
+| [OPERATIONS.md](OPERATIONS.md) | You are running EVRA and something is wrong. |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | You are packaging or scaling EVRA. |
+| [EXTENDING.md](EXTENDING.md) | You are adding a tool, provider, transport or executor. |
+| [DECISIONS.md](DECISIONS.md) | You are asking "why was it built this way?". |
 | [BRANCHING.md](BRANCHING.md) | You are integrating work or cutting a release. |
 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | You are implementing a package and need the contract. |
 
