@@ -22,3 +22,10 @@ All notable changes to this project are documented here. The format follows
 - CLI: `server`, `run`, `chat`, `agent`, `task`, `session` commands.
 - Claude-Code-styled terminal client (`evra chat`, `evra run`).
 - Documentation: architecture, API, protocol and TUI specifications.
+
+### Documentation
+
+- Architecture, protocol, API, TUI, implementation contract, branching/release,
+  deployment, operations, lifecycle and extension guides.
+- CI on `dev`/`main` plus tag-driven release workflow publishing cross-compiled
+  binaries.
