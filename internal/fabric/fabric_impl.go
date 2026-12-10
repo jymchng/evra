@@ -20,12 +20,11 @@ const maxHandlerRetries = 3
 
 // fabric is the default Fabric implementation over a Transport and Registry.
 type fabric struct {
-	st      store.Store
-	reg     Registry
-	tr      Transport
-	machine string
-	dedup   time.Duration
-	lease   time.Duration
+	st    store.Store
+	reg   Registry
+	tr    Transport
+	dedup time.Duration
+	lease time.Duration
 
 	mu     sync.Mutex
 	closed bool
@@ -71,12 +70,11 @@ func New(cfg Config, st store.Store) (Fabric, error) {
 	}
 
 	f := &fabric{
-		st:      st,
-		reg:     NewRegistry(st, cfg.MachineID, lease),
-		tr:      tr,
-		machine: cfg.MachineID,
-		dedup:   dedup,
-		lease:   lease,
+		st:    st,
+		reg:   NewRegistry(st, cfg.MachineID, lease),
+		tr:    tr,
+		dedup: dedup,
+		lease: lease,
 	}
 	return f, nil
 }
@@ -227,8 +225,8 @@ type statusUpdater interface {
 
 // UpdateSessionStatus changes a registered session's status through r. It is
 // a helper for runtime lifecycle code; routing only needs Registry. It
-// returns ErrNoRoute when the session is unknown or unexpired leases cannot be
-// updated by the implementation.
+// returns ErrNoRoute when the session is unknown, and an error when the
+// registry implementation cannot mutate status.
 func UpdateSessionStatus(ctx context.Context, r Registry, sessionID string, status core.SessionStatus) error {
 	u, ok := r.(statusUpdater)
 	if !ok {
@@ -293,7 +291,8 @@ type trackedSubscription struct {
 func (s *trackedSubscription) Unsubscribe() error {
 	var err error
 	s.once.Do(func() {
-		s.f.forget(s)
+		// f.recv holds the inner subscriptions, not the wrappers.
+		s.f.forget(s.inner)
 		err = s.inner.Unsubscribe()
 	})
 	return err
@@ -306,7 +305,7 @@ func retryHandler(h Handler) Handler {
 	return func(ctx context.Context, m *core.Message) error {
 		var err error
 		for attempt := 0; attempt < maxHandlerRetries; attempt++ {
-			if cerr := ctx.Err(); cerr != nil {
+			if cerr := ctxErr(ctx); cerr != nil {
 				return cerr
 			}
 			err = h(ctx, m)

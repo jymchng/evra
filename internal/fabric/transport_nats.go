@@ -24,6 +24,10 @@ const (
 	natsStreamName = "EVRA_FABRIC"
 	// natsInboxPrefix matches every session inbox subject.
 	natsInboxPrefix = "agent.session."
+	// natsDurableSuffix marks the subject that durable messages are published
+	// to. Durable traffic therefore never reaches core-NATS inbox
+	// subscribers, and best-effort traffic never enters the work queue.
+	natsDurableSuffix = ".durable"
 	// natsConsumerAckWait is how long the server waits for an ack before
 	// redelivery; the fabric handler itself retries in-process first.
 	natsConsumerAckWait = 30 * time.Second
@@ -31,22 +35,24 @@ const (
 
 // natsTransport is a Transport backed by a NATS connection.
 //
-// Durable messages (delivery.mode "durable") go through JetStream: they are
-// published into a work-queue stream and consumed with an explicit-ack pull
-// consumer. Everything else uses core NATS pub/sub, which is at-most-once.
+// Durable messages (delivery.mode "durable") addressed to a session inbox are
+// published to agent.session.<id>.inbox.durable, stored in a work-queue
+// stream and consumed by an explicit-ack pull consumer. Everything else uses
+// core NATS pub/sub, which is at-most-once.
 type natsTransport struct {
-	conn      *nats.Conn
-	js        jetstream.JetStream
-	machineID string
+	conn *nats.Conn
+	js   jetstream.JetStream
 
-	mu     sync.Mutex
-	subs   map[*natsSubscription]struct{}
-	closed bool
+	mu       sync.Mutex
+	subs     map[*natsSubscription]struct{}
+	closed   bool
+	streamOK bool // the work-queue stream has been created at least once
 }
 
 // NewNATSTransport dials url and returns a NATS-backed Transport. It fails
 // fast (bounded dial timeout, then a flush) with a clear error if the server
-// is unreachable or refuses the connection.
+// is unreachable or refuses the connection. machineID names the client in
+// server diagnostics.
 func NewNATSTransport(url, machineID string) (Transport, error) {
 	if strings.TrimSpace(url) == "" {
 		url = nats.DefaultURL
@@ -66,34 +72,46 @@ func NewNATSTransport(url, machineID string) (Transport, error) {
 	}
 
 	t := &natsTransport{
-		conn:      conn,
-		machineID: machineID,
-		subs:      make(map[*natsSubscription]struct{}),
+		conn: conn,
+		subs: make(map[*natsSubscription]struct{}),
 	}
 
-	// JetStream is optional for best-effort-only users, but a server that
-	// advertises it should also let us create the stream.
-	js, err := jetstream.New(conn)
-	if err == nil {
-		t.js = js
-		if err := t.ensureStream(context.Background()); err != nil {
-			// Keep the transport usable for core NATS; durable publishes
-			// surface the underlying error.
-			t.js = nil
+	// JetStream is optional: servers without it still serve best-effort
+	// traffic. Probe the account so a missing JetStream is known up front
+	// rather than surfacing as a confusing error on the first durable send.
+	if js, err := jetstream.New(conn); err == nil {
+		probeCtx, cancel := context.WithTimeout(context.Background(), natsDialTimeout)
+		if _, err := js.AccountInfo(probeCtx); err != nil {
+			if !errors.Is(err, jetstream.ErrJetStreamNotEnabled) &&
+				!errors.Is(err, jetstream.ErrJetStreamNotEnabledForAccount) {
+				// A transient failure: keep JetStream and retry lazily.
+				t.js = js
+			}
+		} else {
+			t.js = js
 		}
+		cancel()
 	}
 	return t, nil
 }
 
-// ensureStream creates the durable work-queue stream if it is missing.
+// ensureStream creates the durable work-queue stream if it is missing. The
+// first successful creation is cached; the stream is idempotently maintained
+// by the server afterwards.
 func (t *natsTransport) ensureStream(ctx context.Context) error {
 	if t.js == nil {
-		return errors.New("fabric: jetstream unavailable")
+		return errJetStreamUnavailable
+	}
+	t.mu.Lock()
+	ok := t.streamOK
+	t.mu.Unlock()
+	if ok {
+		return nil
 	}
 	_, err := t.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:        natsStreamName,
 		Description: "EVRA distributed agent session fabric",
-		Subjects:    []string{natsInboxPrefix + ">"},
+		Subjects:    []string{natsInboxPrefix + "*.inbox" + natsDurableSuffix},
 		Retention:   jetstream.WorkQueuePolicy,
 		Discard:     jetstream.DiscardOld,
 		MaxAge:      24 * time.Hour,
@@ -102,8 +120,15 @@ func (t *natsTransport) ensureStream(ctx context.Context) error {
 		Storage:     jetstream.FileStorage,
 	})
 	if err != nil {
+		if errors.Is(err, jetstream.ErrJetStreamNotEnabled) ||
+			errors.Is(err, jetstream.ErrJetStreamNotEnabledForAccount) {
+			return fmt.Errorf("%w: %v", errJetStreamUnavailable, err)
+		}
 		return fmt.Errorf("fabric: ensure nats stream: %w", err)
 	}
+	t.mu.Lock()
+	t.streamOK = true
+	t.mu.Unlock()
 	return nil
 }
 
@@ -116,7 +141,10 @@ func (t *natsTransport) Publish(ctx context.Context, e core.Endpoint, m *core.Me
 	if m == nil {
 		return errors.New("fabric: nats transport: nil message")
 	}
-	if err := ctxErr(ctx); err != nil {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	subject := endpointSubject(e)
@@ -128,14 +156,17 @@ func (t *natsTransport) Publish(ctx context.Context, e core.Endpoint, m *core.Me
 		return fmt.Errorf("fabric: nats transport: marshal message: %w", err)
 	}
 
-	if m.Delivery.Mode == core.DeliveryDurable {
+	// Only session inboxes have a work-queue stream; broadcasts always use
+	// core NATS regardless of the requested mode.
+	inbox := strings.HasPrefix(subject, natsInboxPrefix) && strings.HasSuffix(subject, ".inbox")
+	if m.Delivery.Mode == core.DeliveryDurable && inbox {
 		if t.js == nil {
 			return errors.New("fabric: nats transport: durable delivery requires jetstream")
 		}
 		if err := t.ensureStream(ctx); err != nil {
 			return err
 		}
-		if _, err := t.js.Publish(ctx, subject, data, jetstream.WithMsgID(m.MessageID)); err != nil {
+		if _, err := t.js.Publish(ctx, durableSubject(subject), data, jetstream.WithMsgID(m.MessageID)); err != nil {
 			return fmt.Errorf("fabric: nats publish durable %q: %w", subject, err)
 		}
 		return nil
@@ -154,7 +185,10 @@ func (t *natsTransport) Subscribe(ctx context.Context, e core.Endpoint, h Handle
 	if h == nil {
 		return nil, errors.New("fabric: nats transport: nil handler")
 	}
-	if err := ctxErr(ctx); err != nil {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	subject := endpointSubject(e)
@@ -171,17 +205,18 @@ func (t *natsTransport) Subscribe(ctx context.Context, e core.Endpoint, h Handle
 
 	sub := &natsSubscription{t: t, subject: subject, stop: make(chan struct{})}
 
-	// Decide durable vs best-effort from the subject shape. Broadcast
-	// subjects use core NATS; session inboxes support durable delivery.
-	if strings.HasPrefix(subject, natsInboxPrefix) {
-		cons, err := t.consumeDurable(ctx, subject, h)
-		if err == nil {
+	// A session inbox subscription draws from two paths: core NATS for
+	// best-effort messages and a JetStream work-queue consumer for durable
+	// ones. Broadcast subjects have no stream, so core NATS is the only path.
+	if strings.HasPrefix(subject, natsInboxPrefix) && strings.HasSuffix(subject, ".inbox") && t.js != nil {
+		cons, err := t.consumeDurable(ctx, durableSubject(subject), h)
+		switch {
+		case err == nil:
 			sub.consume = cons
-			t.track(sub)
-			go sub.stopOnCancel(ctx)
-			return sub, nil
-		}
-		if !errors.Is(err, errJetStreamUnavailable) {
+		case errors.Is(err, errJetStreamUnavailable):
+			// No JetStream: the core subscription below still handles
+			// best-effort traffic.
+		default:
 			return nil, err
 		}
 	}
@@ -194,6 +229,9 @@ func (t *natsTransport) Subscribe(ctx context.Context, e core.Endpoint, h Handle
 		_ = h(context.Background(), incoming)
 	})
 	if err != nil {
+		if sub.consume != nil {
+			sub.consume.Stop()
+		}
 		return nil, fmt.Errorf("fabric: nats subscribe %q: %w", subject, err)
 	}
 	sub.core = nsub
@@ -202,10 +240,15 @@ func (t *natsTransport) Subscribe(ctx context.Context, e core.Endpoint, h Handle
 	return sub, nil
 }
 
+// durableSubject is where durable inbox traffic is published and consumed.
+func durableSubject(inbox string) string { return inbox + natsDurableSuffix }
+
 var errJetStreamUnavailable = errors.New("fabric: jetstream unavailable")
 
 // consumeDurable creates a work-queue pull consumer keyed by subject and
-// starts a Consume loop with explicit ack.
+// starts a Consume loop with explicit ack. Consumers with the same filter
+// subject compete for messages, which is the intended work-queue behaviour
+// for a single session inbox.
 func (t *natsTransport) consumeDurable(ctx context.Context, subject string, h Handler) (jetstream.ConsumeContext, error) {
 	if t.js == nil {
 		return nil, errJetStreamUnavailable
@@ -213,8 +256,8 @@ func (t *natsTransport) consumeDurable(ctx context.Context, subject string, h Ha
 	cctx, cancel := context.WithTimeout(ctx, natsOpTimeout)
 	defer cancel()
 	if err := t.ensureStream(cctx); err != nil {
-		if errors.Is(err, jetstream.ErrStreamNotFound) {
-			return nil, errJetStreamUnavailable
+		if errors.Is(err, errJetStreamUnavailable) {
+			return nil, err
 		}
 		// A transient error should not silently downgrade durability.
 		return nil, err

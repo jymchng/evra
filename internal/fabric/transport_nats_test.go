@@ -185,6 +185,62 @@ func TestNATSDurableRequiresJetStream(t *testing.T) {
 	}
 }
 
+func TestDurableSubjectSeparated(t *testing.T) {
+	t.Parallel()
+	inbox := core.SubjectFor("ses_1")
+	if durableSubject(inbox) == inbox {
+		t.Fatal("durable subject must differ from the core inbox")
+	}
+	if want := inbox + ".durable"; durableSubject(inbox) != want {
+		t.Fatalf("durableSubject = %q, want %q", durableSubject(inbox), want)
+	}
+	if !strings.HasPrefix(durableSubject(inbox), natsInboxPrefix) {
+		t.Fatal("durable subject must stay inside the stream's subject space")
+	}
+}
+
+func TestNATSDurableAndBestEffortShareInbox(t *testing.T) {
+	url := requireNATS(t)
+	tr, err := NewNATSTransport(url, "machine-test")
+	if err != nil {
+		t.Fatalf("NewNATSTransport: %v", err)
+	}
+	defer tr.Close()
+	if tr.(*natsTransport).js == nil {
+		t.Skip("server is reachable but JetStream is unavailable")
+	}
+
+	inbox := core.SubjectFor(core.NewID("ses_"))
+	got := make(chan string, 2)
+	sub, err := tr.Subscribe(context.Background(), core.Endpoint{Subject: inbox}, func(_ context.Context, m *core.Message) error {
+		got <- m.MessageID
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+	defer sub.Unsubscribe()
+
+	for _, mode := range []string{core.DeliveryBestEffort, core.DeliveryDurable} {
+		m := testMessage("msg_" + mode)
+		m.Delivery.Mode = mode
+		if err := tr.Publish(context.Background(), core.Endpoint{Subject: inbox}, m); err != nil {
+			t.Fatalf("Publish %s: %v", mode, err)
+		}
+	}
+
+	seen := map[string]bool{}
+	deadline := time.After(5 * time.Second)
+	for len(seen) < 2 {
+		select {
+		case id := <-got:
+			seen[id] = true
+		case <-deadline:
+			t.Fatalf("timed out; seen %v, want both delivery modes", seen)
+		}
+	}
+}
+
 func TestConsumerName(t *testing.T) {
 	t.Parallel()
 	tests := map[string]string{

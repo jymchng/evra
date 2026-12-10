@@ -322,8 +322,29 @@ func TestDeliverFillsDestination(t *testing.T) {
 	if got.Load() != 1 {
 		t.Fatalf("delivered %d, want 1", got.Load())
 	}
+	// Send copies the envelope for routing, so it must not mutate the caller's
+	// message; Deliver resolves dest into Destination before publishing.
 	if m.Destination.SessionID != "ses_dst" {
-		t.Errorf("destination = %v, want ses_dst", m.Destination)
+		t.Errorf("destination = %v, want ses_dst filled by Deliver", m.Destination)
+	}
+}
+
+func TestDeliverKeepsExistingDestination(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newTestFabric(t, Config{})
+	registerSession(t, f, "ses_dst", "agent-dst")
+	sub, err := f.Receive(ctx, "ses_dst", func(context.Context, *core.Message) error { return nil })
+	if err != nil {
+		t.Fatalf("Receive: %v", err)
+	}
+	defer sub.Unsubscribe()
+
+	// Deliver must not override an explicitly addressed message.
+	m := newEnvelope("msg_1", core.Party{SessionID: "ses_other"})
+	err = f.Deliver(ctx, core.Party{SessionID: "ses_dst"}, m)
+	if !errors.Is(err, ErrNoRoute) {
+		t.Fatalf("Deliver: err = %v, want ErrNoRoute for the explicit destination", err)
 	}
 }
 
@@ -498,3 +519,108 @@ func TestFabricConcurrentSends(t *testing.T) {
 		t.Fatalf("delivered %d, want %d", got, n)
 	}
 }
+
+func TestFabricArgumentValidation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newTestFabric(t, Config{})
+
+	if err := f.Send(ctx, nil); err == nil {
+		t.Error("Send(nil): want error")
+	}
+	if err := f.Deliver(ctx, core.Party{SessionID: "ses_x"}, nil); err == nil {
+		t.Error("Deliver(nil): want error")
+	}
+	if err := f.Publish(ctx, "", newEnvelope("msg_1", core.Party{AgentID: "a"})); err == nil {
+		t.Error("Publish with empty subject: want error")
+	}
+	if err := f.Publish(ctx, "topic", nil); err == nil {
+		t.Error("Publish(nil): want error")
+	}
+	if _, err := f.Receive(ctx, "", func(context.Context, *core.Message) error { return nil }); err == nil {
+		t.Error("Receive with empty session: want error")
+	}
+	if _, err := f.Receive(ctx, "ses_x", nil); err == nil {
+		t.Error("Receive(nil handler): want error")
+	}
+	if _, err := f.SubscribeBroadcast(ctx, "", func(context.Context, *core.Message) error { return nil }); err == nil {
+		t.Error("SubscribeBroadcast with empty subject: want error")
+	}
+	if _, err := f.SubscribeBroadcast(ctx, "topic", nil); err == nil {
+		t.Error("SubscribeBroadcast(nil handler): want error")
+	}
+	if err := f.Heartbeat(ctx, ""); err == nil {
+		t.Error("Heartbeat with empty session: want error")
+	}
+}
+
+func TestFabricClosedRejectsOperations(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, err := New(Config{Transport: "memory"}, newFakeStore())
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, err := f.Receive(ctx, "ses_x", func(context.Context, *core.Message) error { return nil }); !errors.Is(err, ErrClosed) {
+		t.Errorf("Receive: err = %v, want ErrClosed", err)
+	}
+	if _, err := f.SubscribeBroadcast(ctx, "topic", func(context.Context, *core.Message) error { return nil }); !errors.Is(err, ErrClosed) {
+		t.Errorf("SubscribeBroadcast: err = %v, want ErrClosed", err)
+	}
+	if err := f.Heartbeat(ctx, "ses_x"); !errors.Is(err, ErrClosed) {
+		t.Errorf("Heartbeat: err = %v, want ErrClosed", err)
+	}
+	if err := f.Publish(ctx, "topic", newEnvelope("msg_1", core.Party{AgentID: "a"})); !errors.Is(err, ErrClosed) {
+		t.Errorf("Publish: err = %v, want ErrClosed", err)
+	}
+}
+
+func TestReceiveUnsubscribeRemovesTracking(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newTestFabric(t, Config{})
+	impl := f.(*fabric)
+	registerSession(t, f, "ses_dst", "agent-dst")
+	sub, err := f.Receive(ctx, "ses_dst", func(context.Context, *core.Message) error { return nil })
+	if err != nil {
+		t.Fatalf("Receive: %v", err)
+	}
+	impl.mu.Lock()
+	n := len(impl.recv)
+	impl.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("tracked receive subscriptions = %d, want 1", n)
+	}
+	if err := sub.Unsubscribe(); err != nil {
+		t.Fatalf("Unsubscribe: %v", err)
+	}
+	impl.mu.Lock()
+	n = len(impl.recv)
+	impl.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("tracked receive subscriptions = %d after Unsubscribe, want 0", n)
+	}
+}
+
+func TestUpdateSessionStatusUnsupportedRegistry(t *testing.T) {
+	t.Parallel()
+	if err := UpdateSessionStatus(context.Background(), stubRegistry{}, "ses_1", core.SessionIdle); err == nil {
+		t.Fatal("UpdateSessionStatus: want error for unsupported registry")
+	}
+}
+
+// stubRegistry is a Registry that only resolves; it is used to prove the
+// status helper degrades politely.
+type stubRegistry struct{}
+
+func (stubRegistry) Register(context.Context, *core.Session, time.Duration) error { return nil }
+func (stubRegistry) Heartbeat(context.Context, string, time.Duration) error       { return nil }
+func (stubRegistry) Unregister(context.Context, string) error                     { return nil }
+func (stubRegistry) Resolve(context.Context, core.Party) (core.Endpoint, *core.Session, error) {
+	return core.Endpoint{}, nil, ErrNoRoute
+}
+func (stubRegistry) Sweep(context.Context, time.Time) ([]string, error) { return nil, nil }
+func (stubRegistry) List(context.Context) ([]*core.Session, error)      { return nil, nil }

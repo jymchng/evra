@@ -18,12 +18,11 @@ import (
 type fakeStore struct {
 	store.Store
 
-	mu        sync.Mutex
-	sessions  map[string]*core.Session
-	versions  map[string]int64
-	idem      map[string]time.Time
-	now       func() time.Time
-	opCounter int
+	mu       sync.Mutex
+	sessions map[string]*core.Session
+	versions map[string]int64
+	idem     map[string]time.Time
+	now      func() time.Time
 }
 
 func newFakeStore() *fakeStore {
@@ -44,12 +43,6 @@ func (s *fakeStore) nowLocked() time.Time {
 	return time.Now()
 }
 
-func (s *fakeStore) countCalls() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.opCounter
-}
-
 func (s *fakeStore) CreateSession(_ context.Context, sess *core.Session) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -58,7 +51,6 @@ func (s *fakeStore) CreateSession(_ context.Context, sess *core.Session) error {
 	}
 	s.sessions[sess.ID] = copySession(sess)
 	s.versions[sess.ID] = sess.Version
-	s.opCounter++
 	return nil
 }
 
@@ -87,7 +79,6 @@ func (s *fakeStore) UpdateSession(_ context.Context, sess *core.Session, expecte
 	cp.Version = expectedVersion + 1
 	s.sessions[sess.ID] = cp
 	s.versions[sess.ID] = expectedVersion + 1
-	s.opCounter++
 	return nil
 }
 
@@ -102,7 +93,6 @@ func (s *fakeStore) HeartbeatSession(_ context.Context, id string, at time.Time,
 	sess.LeaseExpiry = at.Add(ttl)
 	sess.UpdatedAt = at
 	s.versions[id]++
-	s.opCounter++
 	return nil
 }
 
@@ -114,7 +104,6 @@ func (s *fakeStore) DeleteSession(_ context.Context, id string) error {
 	}
 	delete(s.sessions, id)
 	delete(s.versions, id)
-	s.opCounter++
 	return nil
 }
 
@@ -168,7 +157,6 @@ func (s *fakeStore) ClaimIdempotency(_ context.Context, key string, ttl time.Dur
 		return false, nil
 	}
 	s.idem[key] = now.Add(ttl)
-	s.opCounter++
 	return true, nil
 }
 

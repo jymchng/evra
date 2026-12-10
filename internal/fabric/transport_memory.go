@@ -90,10 +90,16 @@ func (t *memoryTransport) Publish(ctx context.Context, e core.Endpoint, m *core.
 		t.mu.RUnlock()
 		return ErrClosed
 	}
-	subs := make([]*memorySubscription, 0, len(t.subs))
+	// Capture the delivery mode under the lock: async is set by Subscribe
+	// while holding it, and the snapshot avoids a data race on the field.
+	type target struct {
+		sub   *memorySubscription
+		async bool
+	}
+	subs := make([]target, 0, len(t.subs))
 	for s := range t.subs {
 		if subjectMatches(s.subject, subject) {
-			subs = append(subs, s)
+			subs = append(subs, target{sub: s, async: s.async})
 		}
 	}
 	t.mu.RUnlock()
@@ -102,12 +108,9 @@ func (t *memoryTransport) Publish(ctx context.Context, e core.Endpoint, m *core.
 	for _, s := range subs {
 		var err error
 		if s.async {
-			err = s.enqueue(m)
+			err = s.sub.enqueue(m)
 		} else {
-			err = s.deliverSync(ctx, m)
-		}
-		if err != nil && !errors.Is(err, ErrQueueFull) {
-			return err
+			err = s.sub.deliverSync(ctx, m)
 		}
 		if err != nil && firstErr == nil {
 			firstErr = err
@@ -266,6 +269,8 @@ func endpointSubject(e core.Endpoint) string {
 	return e.Address
 }
 
+// ctxErr reports a cancelled or expired context. A nil context is valid and
+// means "no cancellation".
 func ctxErr(ctx context.Context) error {
 	if ctx == nil {
 		return nil
