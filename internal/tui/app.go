@@ -295,18 +295,43 @@ func (m model) readEvent() tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
+		ev, err, done := readStream(s)
+		if done {
+			return streamEndMsg{err: err}
+		}
+		return eventMsg{ev: ev}
+	}
+}
+
+// readStream reads the next event, preferring buffered events over the error
+// channel (both close together at end of stream).
+func readStream(s *client.EventStream) (*core.Event, error, bool) {
+	select {
+	case ev, ok := <-s.Events:
+		if !ok {
+			return nil, nil, true
+		}
+		return ev, nil, false
+	default:
+	}
+	select {
+	case ev, ok := <-s.Events:
+		if !ok {
+			return nil, nil, true
+		}
+		return ev, nil, false
+	case err, ok := <-s.Errs:
+		if ok && err != nil {
+			return nil, err, true
+		}
 		select {
 		case ev, ok := <-s.Events:
-			if !ok {
-				return streamEndMsg{}
+			if ok {
+				return ev, nil, false
 			}
-			return eventMsg{ev: ev}
-		case err, ok := <-s.Errs:
-			if ok && err != nil {
-				return streamEndMsg{err: err}
-			}
-			return streamEndMsg{}
+		default:
 		}
+		return nil, nil, true
 	}
 }
 
@@ -536,7 +561,14 @@ func runPlain(ctx context.Context, opts Options) error {
 	start := time.Now()
 	var tools int
 	var names []string
-	for ev := range stream.Events {
+	for {
+		ev, serr, done := readStream(stream)
+		if done {
+			if serr != nil {
+				return serr
+			}
+			return nil
+		}
 		switch ev.Type {
 		case "tool.start":
 			tools++
@@ -578,18 +610,6 @@ func runPlain(ctx context.Context, opts Options) error {
 			return nil
 		}
 	}
-	return streamErr(stream)
-}
-
-func streamErr(s *client.EventStream) error {
-	select {
-	case err, ok := <-s.Errs:
-		if ok {
-			return err
-		}
-	default:
-	}
-	return nil
 }
 
 // stdinReader is overridden in tests to supply piped input.

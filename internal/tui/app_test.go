@@ -1,0 +1,201 @@
+package tui
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/jymchng/evra/internal/client"
+	"github.com/jymchng/evra/internal/core"
+)
+
+// keyMsg builds a tea.KeyMsg for the given key string.
+func keyMsg(s string) tea.KeyMsg {
+	switch s {
+	case "shift+tab":
+		return tea.KeyMsg{Type: tea.KeyShiftTab}
+	case "esc":
+		return tea.KeyMsg{Type: tea.KeyEsc}
+	default:
+		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+	}
+}
+
+// tuiStub serves the endpoints the plain renderer touches.
+func tuiStub(t *testing.T) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/agents/agt_1/tasks", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"task_id":"tsk_1","state":"CREATED"}`))
+	})
+	mux.HandleFunc("/v1/tasks/tsk_1/events/stream", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fl, _ := w.(http.Flusher)
+		frames := []string{
+			`data: {"type":"task.started"}`,
+			`data: {"type":"tool.start","data":{"tool":"read_file","command":"README.md"}}`,
+			`data: {"type":"task.completed","data":{"tokens":12400,"cost_usd":0.04,"elapsed_ms":18000}}`,
+		}
+		for _, f := range frames {
+			_, _ = io.WriteString(w, f+"\n\n")
+			if fl != nil {
+				fl.Flush()
+			}
+		}
+	})
+	mux.HandleFunc("/v1/tasks/tsk_1/result", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"task_id": "tsk_1", "state": "COMPLETED", "output": "The repository is a Go agent runtime.",
+		})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestPlainRendererStreamsTurn(t *testing.T) {
+	srv := tuiStub(t)
+	stdinReader = strings.NewReader("explain this repository")
+	defer func() { stdinReader = nil }()
+
+	var out bytes.Buffer
+	o := plainOpts()
+	o.Client = client.New(srv.URL)
+	o.Out = &out
+
+	if err := Run(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{
+		"EVRA v0.1.0",
+		"❯ explain this repository",
+		"● The repository is a Go agent runtime.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("plain output missing %q:\n%s", want, got)
+		}
+	}
+	if !strings.Contains(got, "⏺ read_file") {
+		t.Fatalf("plain output missing tool line:\n%s", got)
+	}
+	if !strings.Contains(got, "Thought for") {
+		t.Fatalf("plain output missing status line:\n%s", got)
+	}
+	if !strings.Contains(got, "Brewed for 18s") || !strings.Contains(got, "12.4k tokens") || !strings.Contains(got, "$0.04") {
+		t.Fatalf("plain output missing cost line:\n%s", got)
+	}
+	if strings.Contains(got, "\x1b[") {
+		t.Fatalf("plain output contains ANSI:\n%q", got)
+	}
+}
+
+func TestPlainRendererNoInput(t *testing.T) {
+	stdinReader = strings.NewReader("")
+	defer func() { stdinReader = nil }()
+
+	var out bytes.Buffer
+	o := plainOpts()
+	o.Out = &out
+	o.Client = client.New("http://127.0.0.1:0")
+	if err := Run(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "pipe a task on stdin") {
+		t.Fatalf("out %q", out.String())
+	}
+}
+
+func TestCostVerbCyclesDeterministically(t *testing.T) {
+	t.Parallel()
+	want := []string{"Brewed", "Pondered", "Noodled", "Brewed", "Marinating", "Simmering", "Cogitating", "Brewed"}
+	for i, w := range want {
+		if got := CostVerb(i); got != w {
+			t.Fatalf("turn %d: got %q want %q", i, got, w)
+		}
+	}
+}
+
+func TestToolSummary(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		tools []string
+		want  string
+	}{
+		{nil, "0 tool calls"},
+		{[]string{"read_file"}, "1 file"},
+		{[]string{"read_file", "read_file"}, "2 files"},
+		{[]string{"bash"}, "1 command"},
+		{[]string{"bash", "bash"}, "2 commands"},
+		{[]string{"bash", "read_file"}, "2 tool calls"},
+		{[]string{"web_search"}, "1 tool call"},
+	}
+	for _, c := range cases {
+		if got := ToolSummary(len(c.tools), c.tools); got != c.want {
+			t.Fatalf("%v: got %q want %q", c.tools, got, c.want)
+		}
+	}
+}
+
+func TestUpdateStreamsEventsIntoTranscript(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	m.width, m.height = 80, 40
+	m.startTurn()
+	m.running = true
+
+	// A tool event commits a tool line.
+	mm, _ := m.Update(eventMsg{ev: &core.Event{Type: "tool.start", Data: map[string]any{"tool": "bash", "command": "ls"}}})
+	m = mm.(model)
+	if m.tools != 1 {
+		t.Fatalf("tools %d", m.tools)
+	}
+	if !strings.Contains(strings.Join(m.history, ""), "⏺ bash") {
+		t.Fatalf("history %q", strings.Join(m.history, ""))
+	}
+
+	// A completed turn commits status, assistant and cost blocks.
+	mm, _ = m.Update(resultMsg{
+		final: &core.Event{Type: "task.completed", Data: map[string]any{"tokens": float64(12400), "cost_usd": 0.04, "elapsed_ms": float64(18000)}},
+		res:   &client.TaskResult{Output: "done"},
+	})
+	m = mm.(model)
+	joined := strings.Join(m.history, "")
+	for _, want := range []string{"Thought for 18s", "● done", "Brewed for 18s", "12.4k tokens", "$0.04"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("history missing %q:\n%s", want, joined)
+		}
+	}
+	if m.running {
+		t.Fatal("still running after completion")
+	}
+}
+
+func TestShiftTabCyclesMode(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	mm, _ := m.Update(keyMsg("shift+tab"))
+	m = mm.(model)
+	if m.opts.Mode != core.ModeGuided {
+		t.Fatalf("autonomous -> %s", m.opts.Mode)
+	}
+}
+
+func TestEscClosesHelp(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	m.showHelp = true
+	mm, _ := m.Update(keyMsg("esc"))
+	m = mm.(model)
+	if m.showHelp {
+		t.Fatal("help still open")
+	}
+}
