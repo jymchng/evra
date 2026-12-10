@@ -131,28 +131,6 @@ func (r *toolRegistry) dispatch(ctx context.Context, call model.ToolCall) toolRe
 	return t.exec(ctx, raw)
 }
 
-// argString reads a required string argument.
-func argString(raw json.RawMessage, field string) (string, error) {
-	var args map[string]any
-	if err := json.Unmarshal(raw, &args); err != nil {
-		return "", fmt.Errorf("invalid arguments: %w", err)
-	}
-	v, ok := args[field]
-	if !ok || v == nil {
-		return "", fmt.Errorf("missing required argument %q", field)
-	}
-	s, ok := v.(string)
-	if !ok {
-		return "", fmt.Errorf("argument %q must be a string", field)
-	}
-	return s, nil
-}
-
-func stringArg(raw json.RawMessage, field string) string {
-	s, _ := argString(raw, field)
-	return s
-}
-
 // decodeArgs decodes arguments into a typed struct, rejecting unknown fields
 // so a typo surfaces as a clear result rather than silent misbehaviour.
 func decodeArgs(raw json.RawMessage, dst any) error {
@@ -245,20 +223,99 @@ var destructivePatterns = []string{
 	"> /dev/sd", "sudo", "doas ",
 }
 
+// capToolPayload keeps a tool result valid JSON. Tools truncate their own
+// content fields; this is a last-resort guard for pathological escaping, where
+// the encoded object grew past the budget. It replaces the payload with a
+// small JSON notice plus a preview instead of cutting JSON mid-object.
+func capToolPayload(payload string, max int) string {
+	if max <= 0 || len(payload) <= max {
+		return payload
+	}
+	preview, _ := truncateOutput(payload, max/2, "tool result")
+	notice := map[string]any{
+		"ok":            false,
+		"error":         "tool result exceeded the output cap",
+		"truncated":     true,
+		"bytes_omitted": len(payload) - len(preview),
+		"preview":       preview,
+	}
+	encoded, err := json.Marshal(notice)
+	if err != nil {
+		return `{"ok":false,"error":"tool result exceeded the output cap"}`
+	}
+	return string(encoded)
+}
+
 // commandSensitive reports whether a shell command matches the sensitive
-// policy (destructive commands or network use when network is disabled).
-func commandSensitive(cmd string, networkAllowed bool) bool {
+// policy: destructive commands, writes to absolute paths outside the
+// workspace, or network use when network is disabled.
+func commandSensitive(cmd string, networkAllowed bool, workspace string) bool {
 	lower := strings.ToLower(cmd)
 	for _, p := range destructivePatterns {
 		if strings.Contains(lower, p) {
 			return true
 		}
 	}
+	if writesOutside(cmd, workspace) {
+		return true
+	}
 	if !networkAllowed {
 		for _, p := range []string{"curl ", "wget ", "nc ", "ncat ", "ssh ", "scp ", "git clone", "pip install", "npm install", "go get "} {
 			if strings.Contains(lower, p) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// writesOutside is a conservative heuristic for shell output that targets an
+// absolute path outside the workspace. /dev/null and the workspace subtree are
+// ignored, and relative paths are left to the executor. It only looks at
+// redirections and obvious copy/dump targets, not at every argument, so it
+// never mistakes an input path for a write.
+func writesOutside(cmd, workspace string) bool {
+	if workspace == "" {
+		return false
+	}
+	ws := strings.TrimSuffix(workspace, "/")
+	fields := strings.Fields(cmd)
+	addTarget := func(targets *[]string, f string) {
+		if strings.HasPrefix(f, ">") {
+			t := strings.TrimLeft(f, ">0123456789&")
+			if t != "" {
+				*targets = append(*targets, t)
+			}
+		}
+	}
+	for i, f := range fields {
+		var targets []string
+		addTarget(&targets, f)
+		// A bare redirect operator takes the next field as its target.
+		if f == ">" || f == ">>" {
+			if i+1 < len(fields) {
+				targets = append(targets, fields[i+1])
+			}
+		}
+		for _, verb := range []string{"tee", "cp", "mv", "dd"} {
+			if f == verb && i+1 < len(fields) {
+				// For cp/mv the last argument is the destination.
+				targets = append(targets, fields[len(fields)-1])
+				break
+			}
+		}
+		for _, target := range targets {
+			if !strings.HasPrefix(target, "/") {
+				continue
+			}
+			switch target {
+			case "/dev/null", "/dev/stdout", "/dev/stderr":
+				continue
+			}
+			if target == ws || strings.HasPrefix(target, ws+"/") {
+				continue
+			}
+			return true
 		}
 	}
 	return false
@@ -277,9 +334,11 @@ func (e *EngineImpl) gate(ctx context.Context, cfg *Config, action, detail strin
 	return nil
 }
 
-// resolveWorkspacePath confines a model-supplied path to the workspace. It
-// applies the same contract as sandbox.ResolvePath: absolute paths and ".."
-// escapes are rejected before any I/O happens.
+// resolveWorkspacePath confines a model-supplied path to the workspace. The
+// executor's own resolver (sandbox.ResolvePath, once the executor branch is
+// merged into this branch) is the authoritative check; meanwhile the workspace
+// resolver applies the same contract: absolute paths, ".." escapes and
+// symlinked parents are rejected before any I/O happens.
 func resolveWorkspacePath(ws *Workspace, cfg *Config, rel string) (string, error) {
 	if ws == nil {
 		return "", errors.New("workspace is not configured")

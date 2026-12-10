@@ -62,27 +62,23 @@ func BuildSystemPrompt(p PromptContext) string {
 	if p.Executor != "" {
 		fmt.Fprintf(&b, "Shell executor: %s\n", p.Executor)
 	}
+	if p.ArtifactDir != "" {
+		fmt.Fprintf(&b, "Artifacts are written under %s and referenced as artifact://<session>/<name>.\n", p.ArtifactDir)
+	}
 	if p.MaxToolOutput > 0 {
 		fmt.Fprintf(&b, "A single tool result is capped at %d bytes; redirect large output to a file and read it in pieces.\n", p.MaxToolOutput)
 	}
 
-	switch mode {
-	case core.ModeGuided:
+	if mode == core.ModeGuided && p.TranscriptPath != "" {
 		b.WriteString("\nDirectories inside the workspace root:\n")
 		fmt.Fprintf(&b, "- %s — scratch space for code, inputs and generated files.\n", p.WorkspaceRoot)
 		if p.ArtifactDir != "" {
-			fmt.Fprintf(&b, "- %s — durable artifacts, referenced as artifact://<session>/<name>.\n", p.ArtifactDir)
+			fmt.Fprintf(&b, "- %s — durable artifacts.\n", p.ArtifactDir)
 		}
-		if p.TranscriptPath != "" {
-			fmt.Fprintf(&b, "- %s — your editable working memory.\n", p.TranscriptPath)
-		}
+		fmt.Fprintf(&b, "- %s — your editable working memory.\n", p.TranscriptPath)
 		b.WriteString("Shell commands run through the configured executor with the workspace as working directory. Interactive or long-lived processes can be started in the background. There is no fixed pipeline to follow; the mode only gives you more context.\n")
-	case core.ModeAdaptive:
-		if p.ArtifactDir != "" {
-			fmt.Fprintf(&b, "Artifacts are written under %s and referenced as artifact://<session>/<name>.\n", p.ArtifactDir)
-		}
-		b.WriteString("Commands run in the workspace through the configured executor; background execution is available when you need it.\n")
-	case core.ModeAutonomous:
+	}
+	if mode == core.ModeAutonomous {
 		b.WriteString("You control execution order, working-memory management and delegation within the enforced limits.\n")
 	}
 

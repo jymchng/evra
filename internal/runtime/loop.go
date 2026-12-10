@@ -36,6 +36,7 @@ type EngineImpl struct {
 	cancel    atomic.Bool
 	runMu     sync.Mutex
 	runCancel context.CancelFunc
+	runSerial sync.Mutex
 	seq       atomic.Int64
 }
 
@@ -149,7 +150,7 @@ type runState struct {
 	tr        *Transcript
 	meter     *BudgetMeter
 	tools     *toolRegistry
-	startedAt time.Time
+	callerCtx context.Context
 	turn      int
 	lastStep  string
 }
@@ -159,6 +160,10 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 	if cfg.Provider == nil {
 		return nil, ErrNoModel
 	}
+	// One engine executes one run at a time; callers that need parallelism
+	// create one engine per session.
+	e.runSerial.Lock()
+	defer e.runSerial.Unlock()
 	now := func() time.Time { return e.now(&cfg) }
 	startedAt := now()
 
@@ -166,7 +171,21 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 	// and a Cancel requested before the run starts is honoured by the loop
 	// below. The cancel flag is cleared when this run ends so it cannot leak
 	// into a later run.
+	exec := effectiveExecution(&cfg)
+
+	// The runtime budget is also a real deadline, so a hung model or tool call
+	// cannot outlive the wall clock the meter enforces. The caller's context is
+	// kept separate so a caller cancellation is reported as ErrCancelled while
+	// deadline expiry is reported as a budget breach.
+	callerCtx := ctx
 	runCtx, cancel := context.WithCancel(ctx)
+	var deadline time.Time
+	if exec.MaxRuntimeSec > 0 {
+		deadline = startedAt.Add(time.Duration(exec.MaxRuntimeSec) * time.Second)
+		var deadlineCancel context.CancelFunc
+		runCtx, deadlineCancel = context.WithDeadline(runCtx, deadline)
+		defer deadlineCancel()
+	}
 	e.setRunCancel(cancel)
 	defer func() {
 		e.setRunCancel(nil)
@@ -174,7 +193,6 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		e.cancel.Store(false)
 	}()
 
-	exec := effectiveExecution(&cfg)
 	ws, tr, err := e.openRun(&cfg, exec, now())
 	if err != nil {
 		return nil, err
@@ -187,7 +205,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		tr:        tr,
 		meter:     NewMeter(exec, startedAt),
 		tools:     e.buildTools(&cfg, ws, tr),
-		startedAt: startedAt,
+		callerCtx: callerCtx,
 	}
 	e.transitionTask(&cfg, core.TaskRunning, "", "")
 	e.emit(&cfg, "task.started", map[string]any{"mode": string(exec.Mode)})
@@ -207,50 +225,35 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		result.Usage = st.meter.Usage()
 		result.Cost = st.meter.Cost()
 		result.Elapsed = now().Sub(startedAt)
+		result.Cancelled = errors.Is(err, ErrCancelled)
 		return result, err
 	}
 
 	for {
-		if e.cancel.Load() || runCtx.Err() != nil {
-			_ = e.checkpoint(runCtx, st, "cancelled")
-			e.transitionTask(&cfg, core.TaskCancelled, "", "cancelled")
-			e.emit(&cfg, "task.cancelled", map[string]any{"turn": st.turn})
-			result.Cancelled = true
-			return finalize(fmt.Errorf("%w: stopped after turn %d", ErrCancelled, st.turn))
+		if berr := e.interruption(runCtx, st); berr != nil {
+			return finalize(berr)
 		}
 
 		if err := e.waitIfPaused(runCtx); err != nil {
-			if errors.Is(err, ErrCancelled) || runCtx.Err() != nil {
-				_ = e.checkpoint(runCtx, st, "cancelled")
-				e.transitionTask(&cfg, core.TaskCancelled, "", "cancelled")
-				e.emit(&cfg, "task.cancelled", map[string]any{"turn": st.turn})
-				result.Cancelled = true
-				return finalize(fmt.Errorf("%w: stopped after turn %d", ErrCancelled, st.turn))
+			if berr := e.interruption(runCtx, st); berr != nil {
+				return finalize(berr)
 			}
 			return finalize(fmt.Errorf("runtime: %w", err))
 		}
 
-		// A pause that was cleared by Cancel returns without error from the
-		// wait; re-check before starting another turn.
-		if e.cancel.Load() || runCtx.Err() != nil {
-			_ = e.checkpoint(runCtx, st, "cancelled")
-			e.transitionTask(&cfg, core.TaskCancelled, "", "cancelled")
-			e.emit(&cfg, "task.cancelled", map[string]any{"turn": st.turn})
-			result.Cancelled = true
-			return finalize(fmt.Errorf("%w: stopped after turn %d", ErrCancelled, st.turn))
+		// A pause cleared by Cancel returns without error from the wait;
+		// re-check before starting another turn.
+		if berr := e.interruption(runCtx, st); berr != nil {
+			return finalize(berr)
 		}
 
 		if err := budgetBreach(st.meter, now()); err != nil {
-			_ = e.checkpoint(runCtx, st, "budget_exceeded")
-			e.transitionTask(&cfg, core.TaskFailed, "", err.Error())
-			e.emit(&cfg, "task.failed", map[string]any{"error": err.Error(), "turn": st.turn})
+			e.failRun(st, err, "budget_exceeded")
 			return finalize(err)
 		}
 
 		if err := st.meter.ReserveTurn(); err != nil {
-			_ = e.checkpoint(runCtx, st, "max_turns")
-			e.transitionTask(&cfg, core.TaskFailed, "", err.Error())
-			e.emit(&cfg, "task.failed", map[string]any{"error": err.Error(), "turn": st.turn})
+			e.failRun(st, err, "max_turns")
 			return finalize(err)
 		}
 		st.turn = st.meter.Turns()
@@ -280,24 +283,16 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		}
 		resp, err := cfg.Provider.Complete(runCtx, req)
 		if err != nil {
-			if e.cancel.Load() || runCtx.Err() != nil || errors.Is(err, context.Canceled) {
-				_ = e.checkpoint(runCtx, st, "cancelled")
-				e.transitionTask(&cfg, core.TaskCancelled, "", "cancelled")
-				e.emit(&cfg, "task.cancelled", map[string]any{"turn": st.turn})
-				result.Cancelled = true
-				return finalize(fmt.Errorf("%w: model call interrupted: %v", ErrCancelled, err))
+			if berr := e.interruption(runCtx, st); berr != nil {
+				return finalize(berr)
 			}
 			if errors.Is(err, context.DeadlineExceeded) {
 				werr := fmt.Errorf("%w: model call exceeded the run deadline: %v", ErrBudgetExceeded, err)
-				_ = e.checkpoint(runCtx, st, "budget_exceeded")
-				e.transitionTask(&cfg, core.TaskFailed, "", werr.Error())
-				e.emit(&cfg, "task.failed", map[string]any{"error": werr.Error(), "turn": st.turn})
+				e.failRun(st, werr, "budget_exceeded")
 				return finalize(werr)
 			}
 			werr := fmt.Errorf("runtime: model turn %d: %w", st.turn, err)
-			_ = e.checkpoint(runCtx, st, "failed")
-			e.transitionTask(&cfg, core.TaskFailed, "", werr.Error())
-			e.emit(&cfg, "task.failed", map[string]any{"error": werr.Error(), "turn": st.turn})
+			e.failRun(st, werr, "failed")
 			return finalize(werr)
 		}
 		if resp == nil {
@@ -305,9 +300,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		}
 
 		if err := st.meter.Add(resp.Usage, cfg.Pricing, now()); err != nil {
-			_ = e.checkpoint(runCtx, st, "budget_exceeded")
-			e.transitionTask(&cfg, core.TaskFailed, "", err.Error())
-			e.emit(&cfg, "task.failed", map[string]any{"error": err.Error(), "turn": st.turn})
+			e.failRun(st, err, "budget_exceeded")
 			return finalize(err)
 		}
 
@@ -333,8 +326,10 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 
 		toolErrored := false
 		finished := false
+		var stopErr error
 		for _, call := range resp.Message.ToolCalls {
-			if e.cancel.Load() || runCtx.Err() != nil {
+			if berr := e.interruption(runCtx, st); berr != nil {
+				stopErr = berr
 				break
 			}
 			e.emit(&cfg, "tool.start", map[string]any{
@@ -347,10 +342,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			})
 			toolStart := now()
 			out := st.tools.dispatch(runCtx, call)
-			payload := out.encode()
-			if len(payload) > e.toolOutputBudget(&cfg) {
-				payload, _ = truncateOutput(payload, e.toolOutputBudget(&cfg), "tool result")
-			}
+			payload := capToolPayload(out.encode(), e.toolOutputBudget(&cfg))
 			e.emit(&cfg, "tool.end", map[string]any{
 				"tool_call_id": call.ID,
 				"name":         call.Name,
@@ -361,6 +353,8 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			if out.IsError {
 				toolErrored = true
 			}
+			// The result is recorded even when the run is stopping, so the
+			// transcript keeps one tool result per tool call.
 			tr.Append(TranscriptEntry{
 				Role:       model.RoleTool,
 				Content:    payload,
@@ -379,6 +373,9 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 
 		if err := tr.Save(); err != nil {
 			return finalize(fmt.Errorf("runtime: save transcript: %w", err))
+		}
+		if stopErr != nil {
+			return finalize(stopErr)
 		}
 
 		if finished {
@@ -533,6 +530,33 @@ func (e *EngineImpl) checkpoint(ctx context.Context, st *runState, state string)
 	return nil
 }
 
+// interruption classifies a stopped-run condition at a loop boundary. A
+// deadline means the wall-clock budget ran out; an operator Cancel returns
+// ErrCancelled and marks the result Cancelled. It returns nil while the run
+// may continue, and performs the terminal bookkeeping before returning.
+func (e *EngineImpl) interruption(ctx context.Context, st *runState) error {
+	if !e.cancel.Load() && ctx.Err() == nil {
+		return nil
+	}
+	if e.cancel.Load() || (st.callerCtx != nil && st.callerCtx.Err() != nil) {
+		_ = e.checkpoint(context.WithoutCancel(ctx), st, "cancelled")
+		e.transitionTask(st.cfg, core.TaskCancelled, "", "cancelled")
+		e.emit(st.cfg, "task.cancelled", map[string]any{"turn": st.turn, "reason": "cancelled"})
+		return fmt.Errorf("%w: stopped after turn %d", ErrCancelled, st.turn)
+	}
+	// Context ended without an operator cancel: the wall clock ran out.
+	err := fmt.Errorf("%w: run deadline reached after turn %d", ErrBudgetExceeded, st.turn)
+	e.failRun(st, err, "budget_exceeded")
+	return err
+}
+
+// failRun records a terminal failure: checkpoint, task transition, event.
+func (e *EngineImpl) failRun(st *runState, err error, state string) {
+	_ = e.checkpoint(context.WithoutCancel(context.Background()), st, state)
+	e.transitionTask(st.cfg, core.TaskFailed, "", err.Error())
+	e.emit(st.cfg, "task.failed", map[string]any{"error": err.Error(), "turn": st.turn})
+}
+
 // budgetBreach reports an exhausted budget before a turn starts.
 func budgetBreach(m *BudgetMeter, now time.Time) error {
 	snap := m.Snapshot(now)
@@ -663,6 +687,39 @@ func transcriptMessages(tr *Transcript) []model.Message {
 		msgs = append(msgs, msg)
 	}
 	return msgs
+}
+
+// completionPayload is the terminal event data. It carries the output and a
+// resource snapshot so a client can render the result from the stream alone.
+func completionPayload(st *runState, output string) map[string]any {
+	return map[string]any{
+		"turn":         st.turn,
+		"output":       output,
+		"output_bytes": len(output),
+		"tokens":       st.meter.Usage().Total(),
+		"cost_usd":     st.meter.Cost(),
+	}
+}
+
+// commandPreview extracts a short, human-readable preview of a tool call so
+// progress lines can show what the model is doing.
+func commandPreview(tool, rawArgs string) string {
+	if rawArgs == "" {
+		return ""
+	}
+	var args map[string]any
+	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
+		return ""
+	}
+	for _, key := range []string{"command", "path", "action", "agent_id"} {
+		if v, ok := args[key].(string); ok && v != "" {
+			if len(v) > 120 {
+				return v[:120] + "…"
+			}
+			return v
+		}
+	}
+	return ""
 }
 
 func resourcesMap(r core.Resources) map[string]any {

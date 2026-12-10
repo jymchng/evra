@@ -228,6 +228,17 @@ func (tr *testRun) eventTypes() []string {
 	return out
 }
 
+func (tr *testRun) eventOfType(kind string) *core.Event {
+	tr.eventsM.Lock()
+	defer tr.eventsM.Unlock()
+	for i := range tr.events {
+		if tr.events[i].Type == kind {
+			return &tr.events[i]
+		}
+	}
+	return nil
+}
+
 func (tr *testRun) hasEvent(kind string) bool {
 	for _, got := range tr.eventTypes() {
 		if got == kind {
@@ -260,6 +271,20 @@ func TestRunHappyPath(t *testing.T) {
 		if !run.hasEvent(kind) {
 			t.Errorf("missing event %s (got %v)", kind, run.eventTypes())
 		}
+	}
+	// The terminal event carries the output and a resource snapshot so a
+	// client can render the result from the stream alone.
+	completed := run.eventOfType("task.completed")
+	if completed == nil {
+		t.Fatal("no task.completed event")
+	}
+	for _, key := range []string{"output", "tokens", "cost_usd"} {
+		if _, ok := completed.Data[key]; !ok {
+			t.Errorf("task.completed missing %q: %v", key, completed.Data)
+		}
+	}
+	if completed.Data["output"] != "all done" {
+		t.Errorf("task.completed output = %v", completed.Data["output"])
 	}
 	if run.ckpts.count() == 0 {
 		t.Fatal("expected a checkpoint")
@@ -299,6 +324,16 @@ func TestRunToolUse(t *testing.T) {
 			t.Errorf("missing event %s", kind)
 		}
 	}
+	start := run.eventOfType("tool.start")
+	if start == nil {
+		t.Fatal("no tool.start event")
+	}
+	if start.Data["tool"] != "bash" {
+		t.Errorf("tool.start tool = %v", start.Data["tool"])
+	}
+	if start.Data["command"] != "echo hi" {
+		t.Errorf("tool.start command = %v", start.Data["command"])
+	}
 	// The tool result is in the transcript the next turn saw.
 	run.script.mu.Lock()
 	second := run.script.requests[1]
@@ -332,11 +367,16 @@ func TestRunToolUseWritesFile(t *testing.T) {
 	if string(data) != "world" {
 		t.Fatalf("file content = %q", data)
 	}
-	// Read result carried line numbering.
-	run.script.mu.Lock()
-	last := run.script.requests[len(run.script.requests)-1]
-	run.script.mu.Unlock()
-	_ = last
+	// The read result carried line numbering and the edited content.
+	found := false
+	for _, m := range run.script.requests[len(run.script.requests)-1].Messages {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, `1\tworld`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("read result missing line-numbered content")
+	}
 }
 
 func TestRunRejectsPathEscape(t *testing.T) {
@@ -356,7 +396,7 @@ func TestRunRejectsPathEscape(t *testing.T) {
 	run.script.mu.Unlock()
 	sawDenial := false
 	for _, m := range second.Messages {
-		if m.Role == model.RoleTool && strings.Contains(m.Content, "escapes the workspace") {
+		if m.Role == model.RoleTool && strings.Contains(m.Content, "escape") {
 			sawDenial = true
 		}
 	}
@@ -453,6 +493,32 @@ func TestRunContextCancellation(t *testing.T) {
 	}
 }
 
+func TestRunRuntimeBudgetDeadline(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("unreachable", model.Usage{}))
+	// The model call blocks past the wall-clock budget; the run must stop with
+	// a budget error rather than hanging.
+	run.cfg.Execution.MaxRuntimeSec = 1
+	run.cfg.Provider = providerFunc(func(ctx context.Context, req model.Request) (*model.Response, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	start := time.Now()
+	_, err := run.engine.Run(context.Background(), run.cfg)
+	if !errors.Is(err, runtime.ErrBudgetExceeded) {
+		t.Fatalf("err = %v, want budget exceeded", err)
+	}
+	if errors.Is(err, runtime.ErrCancelled) {
+		t.Fatalf("deadline reported as cancellation: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("run overran its deadline: %s", elapsed)
+	}
+	if run.cfg.Task.State != core.TaskFailed {
+		t.Fatalf("task state = %s", run.cfg.Task.State)
+	}
+}
+
 func TestRunPauseResume(t *testing.T) {
 	t.Parallel()
 	run := newTestRun(t,
@@ -543,6 +609,30 @@ func TestRunApprovalDenial(t *testing.T) {
 	}
 	if run.cfg.Task.State != core.TaskCompleted {
 		t.Fatalf("task state = %s", run.cfg.Task.State)
+	}
+}
+
+func TestApprovalShellWriteOutsideWorkspace(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "echo hi > /etc/passwd"})),
+		toolTurn(call("c2", "bash", map[string]any{"command": "echo hi > inside.txt"})),
+		textTurn("done", model.Usage{}),
+	)
+	run.cfg.Execution.ApprovalPolicy = core.ApprovalSensitive
+	var asked []string
+	run.cfg.Approvals = func(ctx context.Context, task *core.Task, action, detail string) error {
+		asked = append(asked, detail)
+		return nil
+	}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(asked) != 1 || !strings.Contains(asked[0], "/etc/passwd") {
+		t.Fatalf("approval asked for %v, want only the outside write", asked)
+	}
+	if len(run.exec.requests) != 2 {
+		t.Fatalf("executor requests = %d", len(run.exec.requests))
 	}
 }
 
@@ -723,6 +813,36 @@ func TestBashTimeoutAndBackground(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("background pid missing from result")
+	}
+}
+
+func TestToolResultStaysValidJSON(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "true"})),
+		textTurn("done", model.Usage{}),
+	)
+	// A quote-heavy payload expands under JSON escaping; the final payload must
+	// still parse even when it hits the cap.
+	run.cfg.Execution.MaxToolOutput = 256
+	run.exec.results = []*sandbox.ExecResult{{Stdout: strings.Repeat(`"`, 4096)}}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	run.script.mu.Lock()
+	second := run.script.requests[1]
+	run.script.mu.Unlock()
+	for _, m := range second.Messages {
+		if m.Role != model.RoleTool {
+			continue
+		}
+		var decoded map[string]any
+		if err := json.Unmarshal([]byte(m.Content), &decoded); err != nil {
+			t.Fatalf("tool result is not valid JSON: %v (%d bytes)", err, len(m.Content))
+		}
+		if _, ok := decoded["ok"]; !ok {
+			t.Fatalf("tool result lacks the ok field: %v", decoded)
+		}
 	}
 }
 
