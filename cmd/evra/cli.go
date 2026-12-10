@@ -13,6 +13,9 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, usage())
 		return 2
 	}
+	// Global flags may appear before the subcommand; move them after so each
+	// subcommand's parser sees them.
+	args = hoistGlobalFlags(args)
 	cmd, rest := args[0], args[1:]
 
 	switch cmd {
@@ -35,6 +38,31 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "evra: unknown command %q\n\n%s\n", cmd, usage())
 		return 2
 	}
+}
+
+// hoistGlobalFlags moves --server/--token/--json (with their values) to the end
+// of the argument list without disturbing the subcommand in position 0.
+func hoistGlobalFlags(args []string) []string {
+	var globals, rest []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--server" || a == "--token":
+			globals = append(globals, a)
+			if i+1 < len(args) {
+				globals = append(globals, args[i+1])
+				i++
+			}
+		case strings.HasPrefix(a, "--server=") || strings.HasPrefix(a, "--token=") || a == "--json":
+			globals = append(globals, a)
+		default:
+			rest = append(rest, a)
+		}
+	}
+	if len(rest) == 0 {
+		return args
+	}
+	return append(rest, globals...)
 }
 
 // subcommands is populated by the cli_*.go files.

@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -326,7 +327,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			_ = tr.Save()
 			_ = e.checkpoint(runCtx, st, "completed")
 			e.transitionTask(&cfg, core.TaskCompleted, text, "")
-			e.emit(&cfg, "task.completed", map[string]any{"turn": st.turn, "output_bytes": len(text)})
+			e.emit(&cfg, "task.completed", completionPayload(st, text))
 			return finalize(nil)
 		}
 
@@ -338,7 +339,9 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			}
 			e.emit(&cfg, "tool.start", map[string]any{
 				"tool_call_id": call.ID,
+				"tool":         call.Name,
 				"name":         call.Name,
+				"command":      commandPreview(call.Name, call.Arguments),
 				"arguments":    call.Arguments,
 				"turn":         st.turn,
 			})
@@ -381,7 +384,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		if finished {
 			_ = e.checkpoint(runCtx, st, "completed")
 			e.transitionTask(&cfg, core.TaskCompleted, result.Output, "")
-			e.emit(&cfg, "task.completed", map[string]any{"turn": st.turn, "output_bytes": len(result.Output)})
+			e.emit(&cfg, "task.completed", completionPayload(st, result.Output))
 			return finalize(nil)
 		}
 
@@ -609,6 +612,40 @@ func (e *EngineImpl) transitionTask(cfg *Config, next core.TaskState, output, er
 	if errMsg != "" && next == core.TaskFailed {
 		t.Error = errMsg
 	}
+}
+
+// completionPayload is the terminal event body. It carries the final output and
+// the resource snapshot so a client can render a finished turn from the stream
+// alone.
+func completionPayload(st *runState, output string) map[string]any {
+	return map[string]any{
+		"turn":         st.turn,
+		"output":       output,
+		"output_bytes": len(output),
+		"tokens":       st.meter.Usage().Total(),
+		"cost_usd":     st.meter.Cost(),
+	}
+}
+
+// commandPreview extracts a short, human-readable preview of a tool call so
+// progress lines can show what the model is doing.
+func commandPreview(tool, rawArgs string) string {
+	if rawArgs == "" {
+		return ""
+	}
+	var args map[string]any
+	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
+		return ""
+	}
+	for _, key := range []string{"command", "path", "action", "agent_id"} {
+		if v, ok := args[key].(string); ok && v != "" {
+			if len(v) > 120 {
+				return v[:120] + "…"
+			}
+			return v
+		}
+	}
+	return ""
 }
 
 // transcriptMessages converts transcript entries into model messages.

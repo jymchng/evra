@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/jymchng/evra/internal/config"
 	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/evra/internal/model"
 	"github.com/jymchng/evra/internal/server"
 )
 
@@ -30,6 +32,31 @@ type harness struct {
 }
 
 func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
+
+// newHarnessWithProvider boots a harness that uses a specific model provider.
+func newHarnessWithProvider(t *testing.T, p model.Provider) *harness {
+	t.Helper()
+	cfg := &config.Config{
+		APIAddr:   "127.0.0.1:0",
+		MachineID: "machine-test",
+		DataDir:   t.TempDir(),
+		Transport: "memory",
+		LeaseTTL:  30 * time.Second,
+		Executor:  "local",
+		Provider:  "fake",
+		Model:     "fake-1",
+	}
+	srv, err := server.New(context.Background(), cfg, server.Options{Version: "test", Provider: p})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(func() {
+		ts.Close()
+		_ = srv.Close()
+	})
+	return &harness{t: t, srv: srv, http: ts, client: ts.Client()}
+}
 
 // newHarnessWith boots a harness after letting the caller mutate the config.
 func newHarnessWith(t *testing.T, mutate func(*config.Config)) *harness {
@@ -135,4 +162,22 @@ func (h *harness) createApproval(taskID, action, detail string) string {
 		h.t.Fatalf("create approval: %v", err)
 	}
 	return apr.ID
+}
+
+// waitTerminal polls until the task reaches a terminal state.
+func (h *harness) waitTerminal(taskID string, timeout time.Duration) (map[string]any, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		var task map[string]any
+		if code := h.do("GET", "/v1/tasks/"+taskID, nil, &task); code != 200 {
+			return nil, fmt.Errorf("get task: %d", code)
+		}
+		if s, _ := task["state"].(string); s == "COMPLETED" || s == "FAILED" || s == "CANCELLED" {
+			return task, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("task %s did not finish (state %v)", taskID, task["state"])
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }

@@ -48,3 +48,6 @@ func (s *Server) Handler() http.Handler { return s.mux }
 
 // SetTaskExecutor installs the task launcher.
 func (s *Server) SetTaskExecutor(fn TaskExecutor) { s.Exec = fn }
+
+// SetTaskCanceller installs the in-flight cancellation hook.
+func (s *Server) SetTaskCanceller(fn func(taskID string)) { s.CancelTask = fn }

@@ -57,18 +57,22 @@ func (e *Executor) Run(ctx context.Context, taskID string) error {
 		return nil
 	}
 
+	// The run context outlives this call: it is cancelled by Cancel or when the
+	// run itself finishes. Do not defer cancel() here.
 	runCtx, cancel := context.WithCancel(context.Background())
 	e.mu.Lock()
 	e.inflight[taskID] = cancel
 	e.mu.Unlock()
-	defer func() {
-		e.mu.Lock()
-		delete(e.inflight, taskID)
-		e.mu.Unlock()
-		cancel()
-	}()
 
-	go e.execute(runCtx, task, agent)
+	go func() {
+		defer func() {
+			e.mu.Lock()
+			delete(e.inflight, taskID)
+			e.mu.Unlock()
+			cancel()
+		}()
+		e.execute(runCtx, task, agent)
+	}()
 	return nil
 }
 
@@ -117,6 +121,9 @@ func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Age
 	}
 	defer func() { _ = executor.Close() }()
 
+	// The sandbox root is the session's workspace directory, matching the
+	// executor policy. Memory lives beside it (not inside it) so arbitrary shell
+	// commands cannot rewrite the transcript; only the transcript tool can.
 	cfg := runtime.Config{
 		Session:        session,
 		Agent:          agent,
@@ -125,7 +132,7 @@ func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Age
 		Executor:       executor,
 		Pricing:        model.DefaultPricing(agent.Model),
 		DefaultTimeout: 120 * time.Second,
-		Workspace:      ws,
+		Workspace:      filepath.Join(ws, "workspace"),
 		TranscriptPath: filepath.Join(ws, "memory", "transcript.json"),
 		Prompt:         task.Input,
 		Execution:      task.Execution,
@@ -135,14 +142,17 @@ func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Age
 		Clock:          core.Now,
 	}
 
+	// The runtime owns strategy but not persistence: it annotates the task
+	// cursor, and the executor alone decides the terminal transition.
+	task.State = core.TaskRunning
 	result, err := e.engine.Run(ctx, cfg)
 	switch {
 	case err == nil:
-		task.Result = result.Output
 		e.finish(ctx, task, session, result, started)
 	case errors.Is(err, runtime.ErrCancelled) || errors.Is(err, context.Canceled):
 		task.Error = "cancelled"
-		e.transition(ctx, task, core.TaskCancelled)
+		task.State = core.TaskRunning
+		_ = e.transition(context.WithoutCancel(ctx), task, core.TaskCancelled)
 		e.recordEvent(ctx, task, session, core.Event{
 			Type: "task.cancelled", Data: map[string]any{"elapsed_ms": time.Since(started).Milliseconds()},
 		})
@@ -153,15 +163,11 @@ func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Age
 
 func (e *Executor) finish(ctx context.Context, task *core.Task, session *core.Session, res *runtime.Result, started time.Time) {
 	now := core.Now()
+	task.State = core.TaskRunning
+	task.Result = res.Output
 	task.FinishedAt = &now
-	if _, err := task.State.TransitionTo(core.TaskCompleted); err != nil {
-		e.fail(ctx, task, err)
-		return
-	}
-	task.State = core.TaskCompleted
-	task.Version++
-	if err := e.srv.Store.UpdateTask(ctx, task, task.Version-1); err != nil {
-		slog.Warn("persist completed task", "task_id", task.ID, "err", err)
+	if err := e.transition(context.WithoutCancel(ctx), task, core.TaskCompleted); err != nil {
+		slog.Warn("complete task", "task_id", task.ID, "err", err)
 	}
 	e.recordEvent(ctx, task, session, core.Event{
 		Type: "task.completed",
@@ -180,12 +186,8 @@ func (e *Executor) fail(ctx context.Context, task *core.Task, cause error) {
 	task.Error = cause.Error()
 	now := core.Now()
 	task.FinishedAt = &now
-	if _, terr := task.State.TransitionTo(core.TaskFailed); terr == nil {
-		task.State = core.TaskFailed
-		task.Version++
-		if err := e.srv.Store.UpdateTask(ctx, task, task.Version-1); err != nil {
-			slog.Warn("persist failed task", "task_id", task.ID, "err", err)
-		}
+	if err := e.transition(context.WithoutCancel(ctx), task, core.TaskFailed); err != nil {
+		slog.Warn("persist failed task", "task_id", task.ID, "err", err)
 	}
 	e.recordEvent(ctx, task, nil, core.Event{
 		Type: "task.failed", Data: map[string]any{"error": cause.Error()},
@@ -199,7 +201,6 @@ func (e *Executor) transition(ctx context.Context, task *core.Task, next core.Ta
 	prevVersion := task.Version
 	prevState := task.State
 	task.State = next
-	task.Version++
 	if next == core.TaskRunning && task.StartedAt == nil {
 		now := core.Now()
 		task.StartedAt = &now
@@ -207,6 +208,8 @@ func (e *Executor) transition(ctx context.Context, task *core.Task, next core.Ta
 	if err := e.srv.Store.CompareAndSwapTask(ctx, task, prevState, prevVersion); err != nil {
 		return fmt.Errorf("transition %s -> %s: %w", prevState, next, err)
 	}
+	// The store is authoritative on version; keep the local copy in step.
+	task.Version = prevVersion + 1
 	return nil
 }
 
@@ -308,7 +311,9 @@ func (e *Executor) ensureSession(ctx context.Context, task *core.Task, agent *co
 		}
 	}
 	task.SessionID = sess.ID
-	if err := e.srv.Store.UpdateTask(ctx, task, task.Version); err != nil {
+	prevVersion := task.Version
+	task.Version = prevVersion + 1
+	if err := e.srv.Store.UpdateTask(ctx, task, prevVersion); err != nil {
 		return nil, fmt.Errorf("attach session: %w", err)
 	}
 	return sess, nil

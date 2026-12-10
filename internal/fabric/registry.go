@@ -178,7 +178,17 @@ func (r *registry) Unregister(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
 		return errors.New("fabric: unregister: session id is required")
 	}
-	if err := r.st.DeleteSession(ctx, sessionID); err != nil && !errors.Is(err, store.ErrNotFound) {
+	// Mark the durable registration as stopped rather than deleting it: the
+	// session row is operational state that other endpoints and operators still
+	// need, while routing must stop immediately. Deleting it would turn repeated
+	// close/cancel calls into 404s instead of conflicts.
+	if sess, err := r.st.GetSession(ctx, sessionID); err == nil {
+		sess.Status = core.SessionStopped
+		sess.UpdatedAt = r.now()
+		if uerr := r.st.UpdateSession(ctx, sess, sess.Version); uerr != nil && !errors.Is(uerr, store.ErrConflict) && !errors.Is(uerr, store.ErrNotFound) {
+			return fmt.Errorf("fabric: unregister session %q: %w", sessionID, uerr)
+		}
+	} else if !errors.Is(err, store.ErrNotFound) {
 		return fmt.Errorf("fabric: unregister session %q: %w", sessionID, err)
 	}
 	r.mu.Lock()

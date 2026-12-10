@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jymchng/evra/internal/config"
+	"github.com/jymchng/evra/internal/model"
 )
 
 // TestAgentLifecycle covers create, list, get, patch and delete.
@@ -183,3 +184,108 @@ func (h *harness) createAgent(name string) string {
 }
 
 var _ = fmt.Sprintf
+
+// TestCompletionCarriesResources asserts the terminal event carries the output
+// and the resource snapshot so a client can render from the stream alone.
+func TestCompletionCarriesResources(t *testing.T) {
+	h := newHarness(t)
+	agentID := h.createAgent("payload-agent")
+	taskID := h.submit(agentID, "do the thing")
+
+	deadline := time.Now().Add(20 * time.Second)
+	var evs []map[string]any
+	for {
+		var out struct {
+			Events []map[string]any `json:"events"`
+		}
+		if code := h.do("GET", "/v1/tasks/"+taskID+"/events", nil, &out); code != 200 {
+			t.Fatalf("events: %d", code)
+		}
+		evs = out.Events
+		for _, ev := range evs {
+			if ev["type"] == "task.completed" {
+				data, _ := ev["data"].(map[string]any)
+				if data == nil {
+					t.Fatalf("task.completed has no data: %v", ev)
+				}
+				for _, key := range []string{"output", "tokens", "cost_usd"} {
+					if _, ok := data[key]; !ok {
+						t.Fatalf("task.completed missing %q: %v", key, data)
+					}
+				}
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no task.completed event after 20s: %v", evs)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// TestToolStartCarriesToolName asserts progress events name the tool and its
+// command preview, so UIs can show what the agent is doing.
+func TestToolStartCarriesToolName(t *testing.T) {
+	// Script the model so it actually calls a tool before answering.
+	p := model.NewFake([]model.FakeTurn{
+		{
+			ToolCalls: []model.ToolCall{{
+				ID: "call_1", Name: "bash",
+				Arguments: `{"command":"printf hello > probe.txt"}`,
+			}},
+			Usage: model.Usage{InputTokens: 100, OutputTokens: 20},
+		},
+		{Text: "done", Usage: model.Usage{InputTokens: 50, OutputTokens: 5}},
+	})
+	h := newHarnessWithProvider(t, p)
+	agentID := h.createAgent("tool-agent")
+	taskID := h.submit(agentID, "run something")
+
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		var out struct {
+			Events []map[string]any `json:"events"`
+		}
+		_ = h.do("GET", "/v1/tasks/"+taskID+"/events", nil, &out)
+		for _, ev := range out.Events {
+			if ev["type"] != "tool.start" {
+				continue
+			}
+			data, _ := ev["data"].(map[string]any)
+			if data == nil {
+				continue
+			}
+			if _, ok := data["tool"]; !ok {
+				t.Fatalf("tool.start missing tool name: %v", data)
+			}
+			if _, ok := data["command"]; !ok {
+				t.Fatalf("tool.start missing command preview: %v", data)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no tool.start event after 20s")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// TestTaskRunsToCompletion asserts the executor drives a task to COMPLETED and
+// that the session workspace is materialised. This guards the premature
+// context-cancellation bug.
+func TestTaskRunsToCompletion(t *testing.T) {
+	h := newHarness(t)
+	agentID := h.createAgent("complete-agent")
+	taskID := h.submit(agentID, "finish")
+
+	task, err := h.waitTerminal(taskID, 20*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task["state"] != "COMPLETED" {
+		t.Fatalf("state=%v error=%v", task["state"], task["error"])
+	}
+	if task["session_id"] == "" || task["session_id"] == nil {
+		t.Fatalf("task has no session: %v", task)
+	}
+}

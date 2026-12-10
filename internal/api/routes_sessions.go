@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/evra/internal/fabric"
 	"github.com/jymchng/evra/internal/store"
 )
 
@@ -184,10 +186,20 @@ func (s *Server) closeSession(w http.ResponseWriter, r *http.Request) {
 		respondError(w, r, err)
 		return
 	}
-	if s.deps.Fabric != nil {
-		_ = s.deps.Fabric.Registry().Unregister(r.Context(), id)
-	}
+	// Keep the session row (so repeated closes conflict rather than 404); the
+	// fabric registry is what must stop routing to it.
+	pruneFromRegistry(s.deps.Fabric, r, id)
 	writeJSON(w, http.StatusOK, sess)
+}
+
+// pruneFromRegistry removes a session endpoint from the live routing index
+// without deleting its durable row, keeping repeated closes a conflict rather
+// than a 404.
+func pruneFromRegistry(f fabric.Fabric, r *http.Request, id string) {
+	if f == nil {
+		return
+	}
+	_ = f.Registry().Unregister(context.WithoutCancel(r.Context()), id)
 }
 
 func (s *Server) listCheckpoints(w http.ResponseWriter, r *http.Request) {

@@ -121,6 +121,7 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 	exec := s.NewExecutor()
 	s.executor = exec
 	apiSrv.SetTaskExecutor(exec.Run)
+	apiSrv.SetTaskCanceller(exec.Cancel)
 	return s, nil
 }
 
