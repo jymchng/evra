@@ -228,6 +228,17 @@ func (tr *testRun) eventTypes() []string {
 	return out
 }
 
+func (tr *testRun) eventOfType(kind string) *core.Event {
+	tr.eventsM.Lock()
+	defer tr.eventsM.Unlock()
+	for i := range tr.events {
+		if tr.events[i].Type == kind {
+			return &tr.events[i]
+		}
+	}
+	return nil
+}
+
 func (tr *testRun) hasEvent(kind string) bool {
 	for _, got := range tr.eventTypes() {
 		if got == kind {
@@ -260,6 +271,20 @@ func TestRunHappyPath(t *testing.T) {
 		if !run.hasEvent(kind) {
 			t.Errorf("missing event %s (got %v)", kind, run.eventTypes())
 		}
+	}
+	// The terminal event carries the output and a resource snapshot so a
+	// client can render the result from the stream alone.
+	completed := run.eventOfType("task.completed")
+	if completed == nil {
+		t.Fatal("no task.completed event")
+	}
+	for _, key := range []string{"output", "tokens", "cost_usd"} {
+		if _, ok := completed.Data[key]; !ok {
+			t.Errorf("task.completed missing %q: %v", key, completed.Data)
+		}
+	}
+	if completed.Data["output"] != "all done" {
+		t.Errorf("task.completed output = %v", completed.Data["output"])
 	}
 	if run.ckpts.count() == 0 {
 		t.Fatal("expected a checkpoint")
@@ -298,6 +323,16 @@ func TestRunToolUse(t *testing.T) {
 		if !run.hasEvent(kind) {
 			t.Errorf("missing event %s", kind)
 		}
+	}
+	start := run.eventOfType("tool.start")
+	if start == nil {
+		t.Fatal("no tool.start event")
+	}
+	if start.Data["tool"] != "bash" {
+		t.Errorf("tool.start tool = %v", start.Data["tool"])
+	}
+	if start.Data["command"] != "echo hi" {
+		t.Errorf("tool.start command = %v", start.Data["command"])
 	}
 	// The tool result is in the transcript the next turn saw.
 	run.script.mu.Lock()
