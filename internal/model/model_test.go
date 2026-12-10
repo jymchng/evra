@@ -1,0 +1,513 @@
+package model
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"sync/atomic"
+	"testing"
+)
+
+func TestNewFromConfig(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		cfg     ProviderConfig
+		want    string
+		wantErr bool
+	}{
+		{"anthropic", ProviderConfig{Name: "anthropic", APIKey: "k"}, "anthropic", false},
+		{"claude alias", ProviderConfig{Name: "Claude", APIKey: "k"}, "anthropic", false},
+		{"openai", ProviderConfig{Name: "openai", APIKey: "k"}, "openai", false},
+		{"compatible", ProviderConfig{Name: "openai-compatible"}, "openai", false},
+		{"fake", ProviderConfig{Name: "fake"}, "fake", false},
+		{"unknown", ProviderConfig{Name: "bedrock"}, "", true},
+		{"empty", ProviderConfig{}, "", true},
+		{"anthropic without key", ProviderConfig{Name: "anthropic"}, "", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p, err := NewFromConfig(tc.cfg)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got provider %v", p)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if p.Name() != tc.want {
+				t.Fatalf("name = %q, want %q", p.Name(), tc.want)
+			}
+		})
+	}
+}
+
+func TestAnthropicComplete(t *testing.T) {
+	t.Parallel()
+	var gotBody anthropicRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/messages" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		if got := r.Header.Get("x-api-key"); got != "test-key" {
+			t.Errorf("x-api-key = %q", got)
+		}
+		if got := r.Header.Get("anthropic-version"); got == "" {
+			t.Error("missing anthropic-version")
+		}
+		body, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(body, &gotBody); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{
+			"id":"msg_1","model":"claude-sonnet-5-5","role":"assistant","stop_reason":"tool_use",
+			"content":[
+				{"type":"text","text":"Looking."},
+				{"type":"tool_use","id":"call_1","name":"bash","input":{"command":"ls"}}
+			],
+			"usage":{"input_tokens":12,"output_tokens":7,"cache_read_input_tokens":3}
+		}`)
+	}))
+	defer srv.Close()
+
+	p, err := NewAnthropic(ProviderConfig{APIKey: "test-key", BaseURL: srv.URL, Model: "claude-sonnet-5-5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := p.Complete(context.Background(), Request{
+		System: "be helpful",
+		Messages: []Message{
+			{Role: RoleUser, Content: "list files"},
+			{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "call_0", Name: "bash", Arguments: `{"command":"pwd"}`}}},
+			{Role: RoleTool, ToolCallID: "call_0", Content: "/workspace"},
+		},
+		Tools: []ToolSchema{{Name: "bash", Description: "run", Parameters: map[string]any{"type": "object"}}},
+	})
+	if err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	if resp.Message.Content != "Looking." {
+		t.Fatalf("content = %q", resp.Message.Content)
+	}
+	if len(resp.Message.ToolCalls) != 1 {
+		t.Fatalf("tool calls = %d, want 1", len(resp.Message.ToolCalls))
+	}
+	tc := resp.Message.ToolCalls[0]
+	if tc.ID != "call_1" || tc.Name != "bash" {
+		t.Fatalf("tool call = %+v", tc)
+	}
+	var args map[string]string
+	if err := json.Unmarshal([]byte(tc.Arguments), &args); err != nil || args["command"] != "ls" {
+		t.Fatalf("arguments = %q, err=%v", tc.Arguments, err)
+	}
+	if resp.StopReason != "tool_use" {
+		t.Fatalf("stop reason = %q", resp.StopReason)
+	}
+	if resp.Usage.InputTokens != 12 || resp.Usage.OutputTokens != 7 || resp.Usage.CacheRead != 3 {
+		t.Fatalf("usage = %+v", resp.Usage)
+	}
+
+	// Mapping checks on the outbound request.
+	if gotBody.System != "be helpful" {
+		t.Fatalf("system = %q", gotBody.System)
+	}
+	if len(gotBody.Tools) != 1 || gotBody.Tools[0].Name != "bash" {
+		t.Fatalf("tools = %+v", gotBody.Tools)
+	}
+	if len(gotBody.Messages) != 3 {
+		t.Fatalf("messages = %d, want 3", len(gotBody.Messages))
+	}
+	if gotBody.Messages[1].Content[0].Type != "tool_use" {
+		t.Fatalf("assistant block = %+v", gotBody.Messages[1].Content)
+	}
+	if gotBody.Messages[2].Content[0].Type != "tool_result" ||
+		gotBody.Messages[2].Content[0].ToolUseID != "call_0" {
+		t.Fatalf("tool result block = %+v", gotBody.Messages[2].Content)
+	}
+}
+
+func TestAnthropicSystemMessageFolds(t *testing.T) {
+	t.Parallel()
+	var gotBody anthropicRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &gotBody)
+		io.WriteString(w, `{"content":[{"type":"text","text":"ok"}],"usage":{}}`)
+	}))
+	defer srv.Close()
+
+	p, _ := NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: srv.URL})
+	_, err := p.Complete(context.Background(), Request{
+		Messages: []Message{{Role: RoleSystem, Content: "sys"}, {Role: RoleUser, Content: "hi"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotBody.System != "sys" {
+		t.Fatalf("system = %q, want sys", gotBody.System)
+	}
+	if len(gotBody.Messages) != 1 || gotBody.Messages[0].Role != RoleUser {
+		t.Fatalf("messages = %+v", gotBody.Messages)
+	}
+}
+
+func TestOpenAIComplete(t *testing.T) {
+	t.Parallel()
+	var gotBody openAIRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		if got := r.Header.Get("Authorization"); got != "Bearer sk-test" {
+			t.Errorf("authorization = %q", got)
+		}
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &gotBody)
+		io.WriteString(w, `{
+			"model":"gpt-5","choices":[
+				{"message":{"role":"assistant","content":"",
+				 "tool_calls":[{"id":"call_1","type":"function",
+				   "function":{"name":"bash","arguments":"{\"command\":\"ls\"}"}}]},
+				 "finish_reason":"tool_calls"}
+			],
+			"usage":{"prompt_tokens":20,"completion_tokens":5}
+		}`)
+	}))
+	defer srv.Close()
+
+	p, err := NewOpenAI(ProviderConfig{APIKey: "sk-test", BaseURL: srv.URL, Model: "gpt-5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := p.Complete(context.Background(), Request{
+		System: "sys",
+		Messages: []Message{
+			{Role: RoleUser, Content: "list"},
+			{Role: RoleTool, ToolCallID: "call_0", Content: "out"},
+		},
+		Tools: []ToolSchema{{Name: "bash", Parameters: map[string]any{"type": "object"}}},
+	})
+	if err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	if len(resp.Message.ToolCalls) != 1 || resp.Message.ToolCalls[0].Name != "bash" {
+		t.Fatalf("tool calls = %+v", resp.Message.ToolCalls)
+	}
+	if resp.StopReason != "tool_use" {
+		t.Fatalf("stop = %q", resp.StopReason)
+	}
+	if resp.Usage.InputTokens != 20 || resp.Usage.OutputTokens != 5 {
+		t.Fatalf("usage = %+v", resp.Usage)
+	}
+	if gotBody.Messages[0].Role != RoleSystem || gotBody.Messages[0].Content != "sys" {
+		t.Fatalf("system message = %+v", gotBody.Messages[0])
+	}
+	if gotBody.Messages[2].ToolCallID != "call_0" {
+		t.Fatalf("tool message = %+v", gotBody.Messages[2])
+	}
+	if len(gotBody.Tools) != 1 || gotBody.Tools[0].Function.Name != "bash" {
+		t.Fatalf("tools = %+v", gotBody.Tools)
+	}
+}
+
+func TestOpenAIBaseURLWithVersion(t *testing.T) {
+	t.Parallel()
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],"usage":{}}`)
+	}))
+	defer srv.Close()
+
+	p, _ := NewOpenAI(ProviderConfig{BaseURL: srv.URL + "/v1"})
+	if _, err := p.Complete(context.Background(), Request{}); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/v1/chat/completions" {
+		t.Fatalf("path = %q", gotPath)
+	}
+}
+
+func TestRetryOnTransientErrors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		statuses   []int
+		wantErr    error
+		wantAnyErr bool
+		wantCalls  int32
+		newProider func(base string) (Provider, error)
+	}{
+		{
+			name:      "anthropic 500 then ok",
+			statuses:  []int{500, 200},
+			wantCalls: 2,
+			newProider: func(base string) (Provider, error) {
+				return NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: base})
+			},
+		},
+		{
+			name:      "openai 503 then ok",
+			statuses:  []int{503, 200},
+			wantCalls: 2,
+			newProider: func(base string) (Provider, error) {
+				return NewOpenAI(ProviderConfig{BaseURL: base})
+			},
+		},
+		{
+			name:      "anthropic 429 exhausted",
+			statuses:  []int{429, 429, 429},
+			wantErr:   ErrRateLimited,
+			wantCalls: 3,
+			newProider: func(base string) (Provider, error) {
+				return NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: base})
+			},
+		},
+		{
+			name:       "openai 500 exhausted",
+			statuses:   []int{500, 500, 500},
+			wantAnyErr: true,
+			wantCalls:  3,
+			newProider: func(base string) (Provider, error) {
+				return NewOpenAI(ProviderConfig{BaseURL: base})
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var calls int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				n := atomic.AddInt32(&calls, 1)
+				idx := int(n - 1)
+				if idx >= len(tc.statuses) {
+					idx = len(tc.statuses) - 1
+				}
+				status := tc.statuses[idx]
+				w.WriteHeader(status)
+				if status == 200 {
+					io.WriteString(w, `{"content":[{"type":"text","text":"ok"}],"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{}}`)
+					return
+				}
+				io.WriteString(w, `{"error":{"message":"boom"}}`)
+			}))
+			defer srv.Close()
+
+			p, err := tc.newProider(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = p.Complete(context.Background(), Request{})
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("err = %v, want %v", err, tc.wantErr)
+				}
+			} else if tc.wantAnyErr {
+				if err == nil {
+					t.Fatal("expected an error")
+				}
+			} else if err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			if got := atomic.LoadInt32(&calls); got != tc.wantCalls {
+				t.Fatalf("calls = %d, want %d", got, tc.wantCalls)
+			}
+		})
+	}
+}
+
+func TestErrorMapping(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		status int
+		body   string
+		want   error
+	}{
+		{"429", 429, `{"error":{"message":"slow down"}}`, ErrRateLimited},
+		{"anthropic context", 400, `{"error":{"message":"prompt is too long: 300000 tokens > 200000 maximum"}}`, ErrContextOverflow},
+		{"openai context", 400, `{"error":{"message":"This model's maximum context length is 128000 tokens"}}`, ErrContextOverflow},
+		{"400 other", 400, `{"error":{"message":"bad tool schema"}}`, ErrInvalidRequest},
+		{"401", 401, `{"error":{"message":"unauthorized"}}`, ErrInvalidRequest},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				io.WriteString(w, tc.body)
+			}))
+			defer srv.Close()
+
+			providers := []Provider{}
+			a, _ := NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: srv.URL})
+			providers = append(providers, a)
+			o, _ := NewOpenAI(ProviderConfig{BaseURL: srv.URL})
+			providers = append(providers, o)
+
+			for _, p := range providers {
+				_, err := p.Complete(context.Background(), Request{})
+				if !errors.Is(err, tc.want) {
+					t.Fatalf("%s: err = %v, want %v", p.Name(), err, tc.want)
+				}
+			}
+		})
+	}
+}
+
+func TestContextCancellation(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+
+	p, _ := NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: srv.URL})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := p.Complete(ctx, Request{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+
+	o, _ := NewOpenAI(ProviderConfig{BaseURL: srv.URL})
+	if _, err := o.Complete(ctx, Request{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("openai err = %v, want context.Canceled", err)
+	}
+}
+
+func TestFakeScripting(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("model exploded")
+	f := NewFake([]FakeTurn{
+		{Text: "thinking", ToolCalls: []ToolCall{{ID: "c1", Name: "bash", Arguments: `{"command":"ls"}`}},
+			Usage: Usage{InputTokens: 3, OutputTokens: 4}},
+		{Err: boom},
+		{Text: "done", Usage: Usage{InputTokens: 5, OutputTokens: 6}},
+	})
+	ctx := context.Background()
+
+	r1, err := f.Complete(ctx, Request{Model: "fake-1", System: "s",
+		Messages: []Message{{Role: RoleUser, Content: "go"}}})
+	if err != nil {
+		t.Fatalf("turn 1: %v", err)
+	}
+	if r1.Message.Content != "thinking" || len(r1.Message.ToolCalls) != 1 || r1.StopReason != "tool_use" {
+		t.Fatalf("turn 1 = %+v", r1)
+	}
+	if r1.Usage.Total() != 7 {
+		t.Fatalf("usage = %+v", r1.Usage)
+	}
+
+	if _, err := f.Complete(ctx, Request{}); !errors.Is(err, boom) {
+		t.Fatalf("turn 2 err = %v, want scripted error", err)
+	}
+
+	r3, err := f.Complete(ctx, Request{})
+	if err != nil || r3.Message.Content != "done" {
+		t.Fatalf("turn 3 = %+v, %v", r3, err)
+	}
+
+	// Exhausted script yields a terminal empty response, not an error.
+	r4, err := f.Complete(ctx, Request{Model: "m"})
+	if err != nil || r4.Message.Content != "" || len(r4.Message.ToolCalls) != 0 {
+		t.Fatalf("turn 4 = %+v, %v", r4, err)
+	}
+	if r4.StopReason != "end_turn" {
+		t.Fatalf("stop = %q", r4.StopReason)
+	}
+
+	if f.Calls() != 4 {
+		t.Fatalf("calls = %d, want 4", f.Calls())
+	}
+	reqs := f.Requests()
+	if len(reqs) != 4 {
+		t.Fatalf("recorded requests = %d, want 4", len(reqs))
+	}
+	if reqs[0].Model != "fake-1" || reqs[0].Messages[0].Content != "go" {
+		t.Fatalf("recorded request = %+v", reqs[0])
+	}
+
+	// Recorded requests must be isolated from caller mutation.
+	reqs[0].Messages[0].Content = "mutated"
+	if f.Requests()[0].Messages[0].Content != "go" {
+		t.Fatal("recorded request was mutated through a read copy")
+	}
+}
+
+func TestFakeConcurrent(t *testing.T) {
+	t.Parallel()
+	script := make([]FakeTurn, 50)
+	for i := range script {
+		script[i] = FakeTurn{Text: "ok"}
+	}
+	f := NewFake(script)
+	var wg sync.WaitGroup
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := f.Complete(context.Background(), Request{}); err != nil {
+				t.Errorf("complete: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if f.Calls() != 50 {
+		t.Fatalf("calls = %d, want 50", f.Calls())
+	}
+}
+
+func TestFakeContextCancelled(t *testing.T) {
+	t.Parallel()
+	f := NewFake([]FakeTurn{{Text: "x"}})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := f.Complete(ctx, Request{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if f.Calls() != 0 {
+		t.Fatalf("calls = %d, want 0", f.Calls())
+	}
+}
+
+func TestIsContextOverflow(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		in   string
+		want bool
+	}{
+		{"prompt is too long: 300000 tokens", true},
+		{"maximum context length is 128000 tokens", true},
+		{"too many tokens in request", true},
+		{"bad tool schema", false},
+		{"context: missing field", false},
+	}
+	for _, tc := range tests {
+		if got := isContextOverflow(tc.in); got != tc.want {
+			t.Fatalf("isContextOverflow(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestEndpointURL(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		base, version, path, want string
+	}{
+		{"https://api.openai.com", "v1", "chat/completions", "https://api.openai.com/v1/chat/completions"},
+		{"https://x/v1", "v1", "chat/completions", "https://x/v1/chat/completions"},
+	}
+	for _, tc := range tests {
+		if got := endpointURL(tc.base, tc.version, tc.path); got != tc.want {
+			t.Fatalf("endpointURL = %q, want %q", got, tc.want)
+		}
+	}
+}
