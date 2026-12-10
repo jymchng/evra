@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -106,7 +105,7 @@ func (l *Local) Exec(ctx context.Context, req ExecRequest) (*ExecResult, error) 
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(runCtx, "/bin/sh", "-c", req.Command)
+	cmd := exec.CommandContext(runCtx, shellPath, shellArg(), req.Command)
 	cmd.Dir = dir
 	cmd.Env = l.buildEnv(req.Env)
 	cmd.Stdin = strings.NewReader(req.Stdin)
@@ -114,13 +113,13 @@ func (l *Local) Exec(ctx context.Context, req ExecRequest) (*ExecResult, error) 
 	stderr := newCappedBuffer(maxOut)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(cmd)
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
 			return nil
 		}
 		// Kill the whole process group so children die with the shell.
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return killProcessGroup(cmd.Process.Pid)
 	}
 	cmd.WaitDelay = 2 * time.Second
 
@@ -212,7 +211,7 @@ func (l *Local) Close() error {
 	}
 	l.closed = true
 	for _, pid := range l.pids {
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		_ = killProcessGroup(pid)
 	}
 	l.pids = nil
 	return nil
