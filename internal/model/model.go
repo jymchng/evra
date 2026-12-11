@@ -92,6 +92,17 @@ var (
 type Pricing struct {
 	InputPerMTok  float64
 	OutputPerMTok float64
+	// CacheReadPerMTok is the rate for prompt tokens served from cache. It is
+	// typically ~10% of the input rate. Zero means "same as input".
+	CacheReadPerMTok float64
+}
+
+// CacheReadRate returns the effective cached-input rate.
+func (p Pricing) CacheReadRate() float64 {
+	if p.CacheReadPerMTok > 0 {
+		return p.CacheReadPerMTok
+	}
+	return p.InputPerMTok
 }
 
 // DefaultPricing returns conservative list prices for a model name.
@@ -123,7 +134,23 @@ func contains(s, sub string) bool {
 }
 
 // UsageCost converts token usage to USD using pricing.
+// UsageCost prices a completion. InputTokens is expected to already exclude
+// cached tokens (see NormalizeUsage); use it when a provider reports totals.
 func UsageCost(u Usage, p Pricing) float64 {
 	return float64(u.InputTokens)/1e6*p.InputPerMTok +
+		float64(u.CacheRead)/1e6*p.CacheReadRate() +
 		float64(u.OutputTokens)/1e6*p.OutputPerMTok
+}
+
+// NormalizeUsage makes provider usage comparable: when a provider reports the
+// cached count inside the prompt total (OpenAI style), the uncached input is
+// reduced so cached tokens are billed once, at the cache rate.
+func NormalizeUsage(u Usage, promptTotalIncludesCache bool) Usage {
+	if !promptTotalIncludesCache {
+		return u
+	}
+	if u.CacheRead > 0 && u.CacheRead <= u.InputTokens {
+		u.InputTokens -= u.CacheRead
+	}
+	return u
 }

@@ -72,6 +72,7 @@ type model struct {
 	commandStart time.Time
 	agents       int      // live session count for the footer badge
 	pasteHead    []string // completed lines of a multi-line paste
+	sessionID    string   // conversation session, reused across turns
 
 	// Animation state: the glyph advances on a timer while the display verb
 	// persists for a few seconds, matching the captured reference.
@@ -248,12 +249,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case turnStartedMsg:
 		m.taskID = msg.taskID
-		return m, m.openStream(msg.taskID)
+		// Capture the session id so later turns continue this conversation.
+		return m, tea.Batch(m.openStream(msg.taskID), m.learnSession(msg.taskID))
 
 	case streamOpenedMsg:
 		m.stream = msg.stream
 		m.cancel = msg.cancel
 		return m, m.readEvent()
+
+	case sessionLearnedMsg:
+		if msg.sessionID != "" {
+			m.sessionID = msg.sessionID
+		}
+		return m, nil
 
 	case agentsRefreshedMsg:
 		if msg.err == nil {
@@ -370,6 +378,7 @@ func (m model) submit(text string) tea.Cmd {
 	c := m.opts.Client
 	agentID := m.opts.AgentID
 	mode := m.opts.Mode
+	sessionID := m.sessionID
 	return func() tea.Msg {
 		if c == nil {
 			return turnErrMsg{err: fmt.Errorf("no API client configured")}
@@ -379,6 +388,9 @@ func (m model) submit(text string) tea.Cmd {
 		ref, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
 			Input:     text,
 			Execution: &core.ExecutionConfig{Mode: mode},
+			// Continuing the session gives the model its transcript, so it
+			// remembers earlier turns.
+			SessionID: sessionID,
 		}, "")
 		if err != nil {
 			return turnErrMsg{err: err}

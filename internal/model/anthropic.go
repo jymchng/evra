@@ -37,11 +37,24 @@ func (a *Anthropic) Name() string { return "anthropic" }
 type anthropicRequest struct {
 	Model       string             `json:"model"`
 	MaxTokens   int                `json:"max_tokens"`
-	System      string             `json:"system,omitempty"`
+	System      []anthropicSystem  `json:"system,omitempty"`
 	Messages    []anthropicMessage `json:"messages"`
 	Tools       []anthropicTool    `json:"tools,omitempty"`
 	Temperature float64            `json:"temperature,omitempty"`
 	StopSeqs    []string           `json:"stop_sequences,omitempty"`
+}
+
+// anthropicSystem is one system prompt block. Marking the final block with
+// cache_control creates a prompt-cache breakpoint covering the system prompt.
+type anthropicSystem struct {
+	Type         string        `json:"type"`
+	Text         string        `json:"text"`
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+}
+
+// cacheControl requests ephemeral prompt caching for the preceding content.
+type cacheControl struct {
+	Type string `json:"type"`
 }
 
 type anthropicMessage struct {
@@ -63,9 +76,10 @@ type anthropicPart struct {
 }
 
 type anthropicTool struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description,omitempty"`
-	InputSchema map[string]any `json:"input_schema"`
+	Name         string         `json:"name"`
+	Description  string         `json:"description,omitempty"`
+	InputSchema  map[string]any `json:"input_schema"`
+	CacheControl *cacheControl  `json:"cache_control,omitempty"`
 }
 
 type anthropicResponse struct {
@@ -150,9 +164,18 @@ func (a *Anthropic) buildRequest(req Request) anthropicRequest {
 	out := anthropicRequest{
 		Model:       modelName,
 		MaxTokens:   maxTokens,
-		System:      req.System,
 		Temperature: req.Temperature,
 		StopSeqs:    req.Stop,
+	}
+	// The system prompt is static across every turn of a conversation, so it
+	// is the highest-value cache breakpoint: mark it ephemeral and the provider
+	// bills its tokens at the cached rate on all later turns.
+	if req.System != "" {
+		out.System = []anthropicSystem{{
+			Type:         "text",
+			Text:         req.System,
+			CacheControl: &cacheControl{Type: "ephemeral"},
+		}}
 	}
 	for _, t := range req.Tools {
 		schema := t.Parameters
@@ -165,13 +188,22 @@ func (a *Anthropic) buildRequest(req Request) anthropicRequest {
 			InputSchema: schema,
 		})
 	}
+	// Tool definitions are also stable per agent; a breakpoint on the last one
+	// caches the whole tool block alongside the system prompt.
+	if n := len(out.Tools); n > 0 {
+		out.Tools[n-1].CacheControl = &cacheControl{Type: "ephemeral"}
+	}
 	for _, m := range req.Messages {
 		role := m.Role
 		switch role {
 		case RoleSystem:
 			// System messages fold into the top-level system prompt.
-			if out.System == "" {
-				out.System = m.Content
+			if len(out.System) == 0 {
+				out.System = []anthropicSystem{{
+					Type:         "text",
+					Text:         m.Content,
+					CacheControl: &cacheControl{Type: "ephemeral"},
+				}}
 			}
 			continue
 		case RoleTool:

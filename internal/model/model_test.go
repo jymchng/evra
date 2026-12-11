@@ -116,8 +116,12 @@ func TestAnthropicComplete(t *testing.T) {
 	}
 
 	// Mapping checks on the outbound request.
-	if gotBody.System != "be helpful" {
-		t.Fatalf("system = %q", gotBody.System)
+	if len(gotBody.System) != 1 || gotBody.System[0].Text != "be helpful" {
+		t.Fatalf("system = %+v", gotBody.System)
+	}
+	// The tool block carries the second cache breakpoint.
+	if len(gotBody.Tools) != 1 || gotBody.Tools[0].CacheControl == nil {
+		t.Fatalf("last tool missing cache_control: %+v", gotBody.Tools)
 	}
 	if len(gotBody.Tools) != 1 || gotBody.Tools[0].Name != "bash" {
 		t.Fatalf("tools = %+v", gotBody.Tools)
@@ -151,8 +155,12 @@ func TestAnthropicSystemMessageFolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotBody.System != "sys" {
-		t.Fatalf("system = %q, want sys", gotBody.System)
+	if len(gotBody.System) != 1 || gotBody.System[0].Text != "sys" {
+		t.Fatalf("system = %+v, want one block \"sys\"", gotBody.System)
+	}
+	// The system block must carry a cache breakpoint.
+	if gotBody.System[0].CacheControl == nil || gotBody.System[0].CacheControl.Type != "ephemeral" {
+		t.Fatalf("system block missing cache_control: %+v", gotBody.System[0])
 	}
 	if len(gotBody.Messages) != 1 || gotBody.Messages[0].Role != RoleUser {
 		t.Fatalf("messages = %+v", gotBody.Messages)
@@ -517,5 +525,49 @@ func TestEndpointURL(t *testing.T) {
 func TestDefaultClientHasTimeout(t *testing.T) {
 	if defaultHTTPClient.Timeout <= 0 {
 		t.Fatal("default HTTP client must have a timeout")
+	}
+}
+
+func TestUsageCostChargesCacheReadsAtCacheRate(t *testing.T) {
+	t.Parallel()
+	p := Pricing{InputPerMTok: 3, OutputPerMTok: 15, CacheReadPerMTok: 0.3}
+	// 1M uncached input + 1M cached + 1M output.
+	cost := UsageCost(Usage{InputTokens: 1_000_000, CacheRead: 1_000_000, OutputTokens: 1_000_000}, p)
+	want := 3.0 + 0.3 + 15.0
+	if diff := cost - want; diff > 1e-9 || diff < -1e-9 {
+		t.Fatalf("cost = %v, want %v", cost, want)
+	}
+}
+
+func TestCacheReadRateFallsBackToInput(t *testing.T) {
+	t.Parallel()
+	p := Pricing{InputPerMTok: 3}
+	if got := p.CacheReadRate(); got != 3 {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestNormalizeUsageSubtractsCachedFromPrompt(t *testing.T) {
+	t.Parallel()
+	u := NormalizeUsage(Usage{InputTokens: 1000, CacheRead: 800, OutputTokens: 10}, true)
+	if u.InputTokens != 200 {
+		t.Fatalf("input = %d, want 200", u.InputTokens)
+	}
+	if u.CacheRead != 800 {
+		t.Fatalf("cache = %d", u.CacheRead)
+	}
+	// Anthropic-style usage must be left alone.
+	u2 := NormalizeUsage(Usage{InputTokens: 200, CacheRead: 800}, false)
+	if u2.InputTokens != 200 {
+		t.Fatalf("input = %d", u2.InputTokens)
+	}
+}
+
+func TestNormalizeUsageIgnoresImpossibleCacheCount(t *testing.T) {
+	t.Parallel()
+	// A provider claiming more cached than prompt tokens is not adjusted.
+	u := NormalizeUsage(Usage{InputTokens: 10, CacheRead: 500}, true)
+	if u.InputTokens != 10 {
+		t.Fatalf("input = %d", u.InputTokens)
 	}
 }

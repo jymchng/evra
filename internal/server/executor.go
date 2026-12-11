@@ -358,6 +358,16 @@ func waitForDecision(ctx context.Context, st store.Store, id string) error {
 func (e *Executor) ensureSession(ctx context.Context, task *core.Task, agent *core.Agent) (*core.Session, error) {
 	if task.SessionID != "" {
 		if s, err := e.srv.Store.GetSession(ctx, task.SessionID); err == nil {
+			// A session left stopped by a prior turn becomes live again when
+			// the conversation continues; its workspace and transcript are
+			// reused.
+			if s.Status == core.SessionStopped || s.Status == core.SessionIdle {
+				s.Status = core.SessionRunning
+				s.UpdatedAt = core.Now()
+				if uerr := e.srv.Store.UpdateSession(context.WithoutCancel(ctx), s, s.Version); uerr != nil {
+					slog.Warn("reactivate session", "session_id", s.ID, "err", uerr)
+				}
+			}
 			return s, nil
 		}
 	}

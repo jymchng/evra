@@ -8,6 +8,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Conversation memory.** `evra chat` now continues one session across turns
+  instead of starting a fresh one per message, so the model keeps its
+  transcript — including the tool calls and subagents it spawned. Task
+  submission accepts `session_id`; the API validates that the session exists
+  and belongs to the same agent, and returns it on the task reference.
+- **Prompt caching.** Anthropic requests mark the system prompt and the tool
+  block with `cache_control: ephemeral`, so the stable prefix is billed at the
+  cached rate on every later turn. Cache-aware pricing charges cached input at
+  `Pricing.CacheReadPerMTok` (default: input rate), and OpenAI-compatible
+  providers normalize usage so tokens reported as both prompt and cached are
+  not billed twice.
+
+### Added
+
 - Runtime subagent creation: the `task` tool delegates to another agent through
   the server delegator, which resolves the child by id or unique name or spawns
   a scoped child agent on the fly — parent's model, capabilities and sandbox,

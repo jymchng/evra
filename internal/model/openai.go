@@ -81,12 +81,29 @@ type openAIResponse struct {
 		PromptTokens     int64 `json:"prompt_tokens"`
 		CompletionTokens int64 `json:"completion_tokens"`
 		CacheReadTokens  int64 `json:"cache_read_input_tokens"`
+		// OpenAI-compatible servers report cached prompt tokens here.
+		PromptTokensDetails struct {
+			CachedTokens int64 `json:"cached_tokens"`
+		} `json:"prompt_tokens_details"`
+		// Some gateways (including the local proxy) use this key instead.
+		CacheReadInputTokens int64 `json:"cache_read_input_tokens_detail"`
 	} `json:"usage"`
 	Error *struct {
 		Message string `json:"message"`
 		Type    string `json:"type"`
 		Code    string `json:"code"`
 	} `json:"error"`
+}
+
+// cachedTokens picks the first non-zero cached-token count; providers disagree
+// on which field carries it.
+func cachedTokens(candidates ...int64) int64 {
+	for _, n := range candidates {
+		if n > 0 {
+			return n
+		}
+	}
+	return 0
 }
 
 // Complete performs one chat-completions turn.
@@ -215,11 +232,13 @@ func fromOpenAIResponse(in *openAIResponse) *Response {
 	}
 	return &Response{
 		Message: msg,
-		Usage: Usage{
+		// OpenAI-compatible APIs report prompt_tokens as the total including
+		// cached tokens; normalize so cached tokens are not billed twice.
+		Usage: NormalizeUsage(Usage{
 			InputTokens:  in.Usage.PromptTokens,
 			OutputTokens: in.Usage.CompletionTokens,
-			CacheRead:    in.Usage.CacheReadTokens,
-		},
+			CacheRead:    cachedTokens(in.Usage.PromptTokensDetails.CachedTokens, in.Usage.CacheReadTokens, in.Usage.CacheReadInputTokens),
+		}, true),
 		StopReason: stop,
 		Model:      in.Model,
 	}
