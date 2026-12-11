@@ -131,3 +131,13 @@ If the server dies mid-task:
 Restoring the process is not restoring the agent: the model reconstructs its
 position from the saved context, artifacts and task state. That is why the
 transcript is model-editable but the checkpoints are not.
+
+### Engine-per-run (delegation requirement)
+
+Each run gets its own `runtime.EngineImpl` (`internal/server/executor.go`,
+`executeTracked`). A shared engine would deadlock: the parent's `engine.Run`
+holds the engine's `runSerial` mutex for its entire lifetime, so a synchronous
+child run inside the same engine would block until the parent's budget expired
+(diagnosed by a SIGQUIT goroutine dump during live validation; see
+`evidence/24-delegation-final-validation.md`). Run state is per-run
+(`runState`), so separate engines cost one small allocation per task.
