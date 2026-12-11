@@ -76,6 +76,10 @@ type model struct {
 	mentionOpen  bool
 	mentionSel   int
 	knownAgents  []agentSummary
+	subagents    []subagentEntry
+	subagentSel  int
+	footerSpans  []footerSpan
+	overlay      *overlayState
 	files        []string
 	commandStart time.Time
 	agents       int      // live session count for the footer badge
@@ -122,7 +126,7 @@ func newModel(o Options) model {
 // Init implements tea.Model. Focus returns the cursor blink command; calling
 // it here (idempotent) guarantees the input cursor is visible and blinking.
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.input.Focus(), m.animTick(), m.refreshAgents(), m.loadMentionSources())
+	return tea.Batch(m.input.Focus(), m.animTick(), m.refreshAgents(), m.loadMentionSources(), m.loadSubagents())
 }
 
 // agentsRefreshedMsg carries the live session count for the footer badge.
@@ -151,6 +155,9 @@ func (m model) refreshAgents() tea.Cmd {
 // Update implements tea.Model.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.MouseMsg:
+		return m.handleMouse(msg)
+
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		if msg.Width > 4 {
@@ -160,6 +167,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case tea.KeyMsg:
+		if m.overlay != nil {
+			switch msg.String() {
+			case "esc", "q":
+				m.overlay = nil
+			case "up":
+				m.overlay.scroll++
+			case "down":
+				if m.overlay.scroll > 0 {
+					m.overlay.scroll--
+				}
+			}
+			return m, nil
+		}
 		// A bracketed paste with embedded newlines is preserved as stacked
 		// head rows: textinput's sanitizer replaces newlines with spaces by
 		// design, so the model owns the full text and only the last line lives
@@ -194,6 +214,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 			}
+		case "ctrl+s":
+			// Focus the next subagent row; a second press opens nothing, so
+			// pair it with ctrl+o to open. Kept simple: ctrl+s opens the
+			// currently selected subagent's transcript.
+			if len(m.subagents) > 0 {
+				idx := m.subagentSel % len(m.subagents)
+				m.subagentSel = (idx + 1) % len(m.subagents)
+				return m, m.openSubagentTranscript(idx)
+			}
+		case "ctrl+o":
+			if len(m.subagents) > 0 {
+				return m, m.openSubagentTranscript(m.subagentSel)
+			}
 		case "shift+tab":
 			m.opts.Mode = nextMode(m.opts.Mode)
 			m.applyMode()
@@ -209,6 +242,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.showHelp = false
 		case "up":
+			if len(m.subagents) > 0 && m.input.Value() == "" && m.scroll == 0 {
+				if m.subagentSel > 0 {
+					m.subagentSel--
+				}
+				return m, nil
+			}
 			if m.mentionOpen {
 				if m.mentionSel > 0 {
 					m.mentionSel--
@@ -223,6 +262,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.scroll++
 		case "down":
+			if len(m.subagents) > 0 && m.input.Value() == "" && m.scroll == 0 {
+				if m.subagentSel < len(m.subagents)-1 {
+					m.subagentSel++
+				}
+				return m, nil
+			}
 			if m.mentionOpen {
 				if n := len(m.mentionTargets(activeToken(m.input.Value()))); m.mentionSel < n-1 {
 					m.mentionSel++
@@ -293,6 +338,29 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case subagentsLoadedMsg:
+		if msg.err == nil {
+			m.subagents = msg.entries
+			if m.subagentSel >= len(m.subagents) {
+				m.subagentSel = 0
+			}
+		}
+		return m, nil
+
+	case subagentTranscriptMsg:
+		m.overlay = &overlayState{entry: msg.entry, entries: msg.entries, err: msg.err}
+		return m, nil
+
+	case openAgentHubMsg:
+		return m, m.openAgentHub()
+
+	case agentHubLoadedMsg:
+		m.overlay = &overlayState{kind: "hub", hub: msg.rows, err: msg.err}
+		return m, nil
+
+	case subagentOpenMsg:
+		return m, m.openSubagentTranscript(msg.index)
+
 	case agentsLoadedMsg:
 		m.knownAgents = msg.agents
 		m.files = workspaceFiles(m.opts.Workspace, 200)
@@ -309,7 +377,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case resultMsg:
 		m.finishTurn(msg.final, msg.res, msg.err)
-		return m, m.refreshAgents()
+		return m, tea.Batch(m.refreshAgents(), m.loadSubagents())
 
 	case commandResultMsg:
 		m.running = false
@@ -654,6 +722,10 @@ func (m model) contentWidth() int {
 
 // View implements tea.Model.
 func (m model) View() string {
+	if m.overlay != nil {
+		return renderTranscriptOverlay(m.opts, m.styles, m.overlay.entry, m.overlay.entries,
+			m.contentWidth(), m.height, m.overlay.err, m.overlay.scroll)
+	}
 	if m.showHelp {
 		return m.helpView()
 	}
@@ -674,7 +746,14 @@ func (m model) View() string {
 	// Stack completed paste rows above the live input line.
 	inputRows := append([]string{}, m.pasteHead...)
 	inputRows = append(inputRows, m.input.View())
-	b.WriteString(RenderInputFrameLines(m.opts, inputRows, m.contentWidth(), m.opts.Mode, m.running, m.agents))
+	frame := RenderInputFrameLines(m.opts, inputRows, m.contentWidth(), m.opts.Mode, m.running, m.agents)
+	// The subagent rows sit under the footer status line and are clickable.
+	block, spans := renderFooterWithSubagents(m.opts, m.styles, m.subagents, m.subagentSel, m.contentWidth(), m.agents, m.opts.Mode, m.cost, m.running)
+	// Spans must be absolute view lines: everything written before the block
+	// (transcript, live output, menus) plus the frame itself.
+	m.footerSpans = shiftSpans(spans, strings.Count(b.String(), "\n")+strings.Count(frame, "\n"))
+	b.WriteString(frame)
+	b.WriteString(block)
 	return b.String()
 }
 
@@ -760,7 +839,13 @@ func Run(ctx context.Context, opts Options) error {
 		return runPlain(ctx, opts)
 	}
 
-	p := tea.NewProgram(newModel(opts), tea.WithContext(ctx))
+	// Alternate screen: the TUI owns the viewport and restores the operator's
+	// scrollback on exit, as the reference does.
+	p := tea.NewProgram(newModel(opts),
+		tea.WithContext(ctx),
+		tea.WithAltScreen(),
+		tea.WithMouseCellMotion(),
+	)
 	_, err := p.Run()
 	return err
 }

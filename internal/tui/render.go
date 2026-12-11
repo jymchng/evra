@@ -228,7 +228,7 @@ func plural(n int, one, many string) string {
 // RenderStatus renders the dim "what happened" line above an answer.
 func RenderStatus(o Options, verb string, elapsed time.Duration, toolCalls int) string {
 	st := newStyles(o.Plain)
-	line := fmt.Sprintf("  %s for %s, %s", verb, shortDuration(elapsed), plural(toolCalls, "tool call", "tool calls"))
+	line := fmt.Sprintf("%s for %s, %s", verb, shortDuration(elapsed), plural(toolCalls, "tool call", "tool calls"))
 	if o.Plain {
 		return line + "\n\n"
 	}
@@ -239,7 +239,7 @@ func RenderStatus(o Options, verb string, elapsed time.Duration, toolCalls int) 
 // e.g. RenderStatusSummary(o, "Thought", 4*time.Second, "read 1 file").
 func RenderStatusSummary(o Options, verb string, elapsed time.Duration, summary string) string {
 	st := newStyles(o.Plain)
-	line := fmt.Sprintf("  %s for %s, %s", verb, shortDuration(elapsed), summary)
+	line := fmt.Sprintf("%s for %s, %s", verb, shortDuration(elapsed), summary)
 	if o.Plain {
 		return line + "\n\n"
 	}
@@ -429,6 +429,42 @@ func RenderInputFrameLines(o Options, lines []string, width int, mode core.Auton
 // RenderFooter renders the mode chip and status footer. When running, the
 // interrupt hint appears exactly as in the reference:
 // "... (shift+tab to cycle) · esc to interrupt".
+// FooterAgentsSegment returns the column range of the "← N agents" text within
+// the footer's status line, so it can be made clickable.
+func FooterAgentsSegment(o Options, mode core.AutonomyMode, ctxPercent int, cost float64, agents int, running bool) (col, end int) {
+	line := footerStatusText(mode, ctxPercent, cost, agents, running)
+	seg := fmt.Sprintf("← %d agents", agents)
+	i := strings.LastIndex(line, seg)
+	if i < 0 {
+		return -1, -1
+	}
+	return i, i + len(seg)
+}
+
+// footerStatusText builds the footer's status line without styling.
+func footerStatusText(mode core.AutonomyMode, ctxPercent int, cost float64, agents int, running bool) string {
+	if mode == "" {
+		mode = core.ModeAutonomous
+	}
+	glyph, modeWord := "⏵⏵", "auto"
+	switch mode {
+	case core.ModeGuided:
+		glyph, modeWord = "⏸", "guided"
+	case core.ModeAdaptive:
+		glyph, modeWord = "⏸", "adaptive"
+	}
+	parts := []string{fmt.Sprintf("%s %s mode on (shift+tab to cycle)", glyph, modeWord)}
+	if running {
+		parts = append(parts, "esc to interrupt")
+	}
+	parts = append(parts, fmt.Sprintf("ctx %d%%", ctxPercent))
+	if cost > 0 {
+		parts = append(parts, fmt.Sprintf("$%.2f", cost))
+	}
+	parts = append(parts, fmt.Sprintf("← %d agents", agents))
+	return "  " + strings.Join(parts, " · ")
+}
+
 func RenderFooter(o Options, mode core.AutonomyMode, ctxPercent int, cost float64, agents int, running bool) string {
 	st := newStyles(o.Plain)
 	if mode == "" {
@@ -455,7 +491,8 @@ func RenderFooter(o Options, mode core.AutonomyMode, ctxPercent int, cost float6
 	if cost > 0 {
 		parts = append(parts, fmt.Sprintf("$%.2f", cost))
 	}
-	// The reference always shows the peer count, so do the same.
+	// The reference always shows the peer count, so do the same. It is the
+	// affordance that opens the agent hub.
 	parts = append(parts, fmt.Sprintf("← %d agents", agents))
 	line := "  " + strings.Join(parts, " · ")
 	if o.Plain {
