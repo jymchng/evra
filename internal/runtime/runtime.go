@@ -72,7 +72,10 @@ type Config struct {
 	Skills []skills.Skill
 	// ExternalTools are offered beside the built-in tools (MCP servers').
 	ExternalTools []ExternalTool
-	Execution     core.ExecutionConfig
+	// Ask, when set, offers the ask_user_question tool: it asks the user
+	// and blocks until they answer. Nil for runs nobody is watching.
+	Ask       AskFunc
+	Execution core.ExecutionConfig
 
 	Events      EventSink
 	Checkpoints CheckpointStore

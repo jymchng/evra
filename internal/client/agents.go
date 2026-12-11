@@ -235,6 +235,16 @@ func (c *Client) DecideApproval(ctx context.Context, id, decision, by string) er
 	}, nil)
 }
 
+// AnswerQuestions answers a question approval (the agent's
+// ask_user_question call); answers maps each question's text to the answer.
+// To decline, use DecideApproval with core.ApprovalDenied.
+func (c *Client) AnswerQuestions(ctx context.Context, id string, answers map[string]string) error {
+	return c.do(ctx, "POST", "/v1/approvals/"+id+"/answer", map[string]any{
+		"answers": answers,
+		"by":      "user",
+	}, nil)
+}
+
 // ListApprovals lists approvals, optionally filtered by task or state.
 func (c *Client) ListApprovals(ctx context.Context, taskID, state string) ([]*core.Approval, error) {
 	var out struct {

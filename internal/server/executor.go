@@ -205,6 +205,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Execution:         task.Execution,
 		Events:            e.eventSink(ctx, task, session),
 		Skills:            runSkills,
+		Ask:               e.askUser(task, session, depth),
 		ExternalTools:     runTools,
 		Checkpoints:       &checkpointAdapter{st: s.Store},
 		Approvals:         e.approvalGate(task),
@@ -567,6 +568,88 @@ func (e *Executor) eventSink(ctx context.Context, task *core.Task, session *core
 		e.recordEvent(ctx, task, session, ev)
 		if observe != nil {
 			observe(ev)
+		}
+	}
+}
+
+// InteractiveKey is the task metadata a client sets ("true") when a person
+// is watching and can answer the agent's questions.
+const InteractiveKey = "interactive"
+
+// askUser gives a run the ask_user_question tool when someone can answer:
+// an interactive client's own task, never a delegated child (as in Claude
+// Code, subagents cannot ask). The question is recorded as an approval of
+// kind "question", the task waits in WAITING_FOR_APPROVAL, and the client
+// answers through POST /v1/approvals/{id}/answer (or declines with the
+// "denied" decision).
+func (e *Executor) askUser(task *core.Task, session *core.Session, depth int) runtime.AskFunc {
+	if depth > 0 || task.Metadata[InteractiveKey] != "true" {
+		return nil
+	}
+	return func(ctx context.Context, questions []core.Question) (map[string]string, error) {
+		apr := &core.Approval{
+			ID:          core.NewID(core.PrefixApproval),
+			TaskID:      task.ID,
+			Action:      "ask_user_question",
+			Detail:      questions[0].Question,
+			Kind:        core.ApprovalKindQuestion,
+			Questions:   questions,
+			State:       core.ApprovalPending,
+			RequestedAt: core.Now(),
+		}
+		if session != nil {
+			apr.SessionID = session.ID
+		}
+		if err := e.srv.Store.CreateApproval(context.WithoutCancel(ctx), apr); err != nil {
+			return nil, fmt.Errorf("record question: %w", err)
+		}
+		if err := e.transition(context.WithoutCancel(ctx), task, core.TaskWaitingApproval); err != nil {
+			slog.Warn("question: mark waiting", "task_id", task.ID, "err", err)
+		}
+		defer func() {
+			if task.State == core.TaskWaitingApproval {
+				if err := e.transition(context.WithoutCancel(ctx), task, core.TaskRunning); err != nil {
+					slog.Warn("question: resume", "task_id", task.ID, "err", err)
+				}
+			}
+		}()
+		e.recordEvent(ctx, task, session, core.Event{Type: "question.asked", Data: map[string]any{
+			"approval_id": apr.ID, "questions": questions,
+		}})
+		answers, err := waitForAnswers(ctx, e.srv.Store, apr.ID)
+		data := map[string]any{"approval_id": apr.ID}
+		switch {
+		case err == nil:
+			data["answers"] = answers
+		case errors.Is(err, runtime.ErrDeclined):
+			data["declined"] = true
+		default:
+			return nil, err
+		}
+		e.recordEvent(ctx, task, session, core.Event{Type: "question.answered", Data: data})
+		return answers, err
+	}
+}
+
+// waitForAnswers polls a question approval until it is answered or declined.
+func waitForAnswers(ctx context.Context, st store.Store, id string) (map[string]string, error) {
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-ticker.C:
+			a, err := st.GetApproval(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			switch a.State {
+			case core.ApprovalApproved:
+				return a.Answers, nil
+			case core.ApprovalDenied, core.ApprovalExpired:
+				return nil, runtime.ErrDeclined
+			}
 		}
 	}
 }

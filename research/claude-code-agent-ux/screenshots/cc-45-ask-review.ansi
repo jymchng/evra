@@ -1,0 +1,45 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [2m[37mv2.1.345[0m
+[91m▝▜[40m█████[49m█▀[39m  [2m[37mOpus 5.5 · Claude Pro[0m
+[91m ▝▝   ▝▝ [39m  [2m[37m~/.claude/jobs/2e9bfe87/tmp/ccask[0m
+
+
+[37m[100m❯ [97mUse the AskUserQuestion tool once with two questions: (1) header "Library", question "Which UI library [39m
+  [97mshould we use?", options React / Vue / Svelte with short descriptions; (2) header "Features", multiSelect [39m
+  [97mtrue, question "Which features do you want?", options Auth, Search, Dark mode. Do nothing else.[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[49m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk[0m  Library ✔   Features ✔  [1;7m Submit [0m
+
+  [1mLibrary:[0m   React
+  [1mFeatures:[0m  Auth, Dark mode
+
+  [94m❯[39m [2m[37m1. [0m[94mSubmit answers[39m
+    [2m[37m2. [0mCancel
+
+  [2m[37m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel[0m
+
+
+
+
+[37m────────────────────────────────────────────────────────────────────────────────────────────── onlybash main ─

@@ -344,6 +344,33 @@ type Approval struct {
 	RequestedAt time.Time  `json:"requested_at"`
 	DecidedAt   *time.Time `json:"decided_at,omitempty"`
 	DecidedBy   string     `json:"decided_by,omitempty"`
+	// Kind is "" for an action approval and ApprovalKindQuestion for the
+	// ask_user_question tool: the agent asks, the user answers.
+	Kind string `json:"kind,omitempty"`
+	// Questions are what the agent asked (Kind question).
+	Questions []Question `json:"questions,omitempty"`
+	// Answers maps each question's text to the user's answer; several
+	// choices of a multi-select question are joined with ", ".
+	Answers map[string]string `json:"answers,omitempty"`
+}
+
+// ApprovalKindQuestion marks an approval that asks the user questions.
+const ApprovalKindQuestion = "question"
+
+// Question is one multiple-choice question for the user, in the shape of
+// Claude Code's AskUserQuestion tool. The user may also answer in their own
+// words instead of picking an option.
+type Question struct {
+	Question    string           `json:"question"`
+	Header      string           `json:"header"`
+	Options     []QuestionOption `json:"options"`
+	MultiSelect bool             `json:"multiSelect"`
+}
+
+// QuestionOption is one choice.
+type QuestionOption struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
 }
 
 // Approval states.

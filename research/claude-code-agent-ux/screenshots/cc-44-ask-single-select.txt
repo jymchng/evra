@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~/.claude/jobs/2e9bfe87/tmp/ccask
+
+
+❯ Use the AskUserQuestion tool once with two questions: (1) header "Library", question "Which UI library
+  should we use?", options React / Vue / Svelte with short descriptions; (2) header "Features", multiSelect
+  true, question "Which features do you want?", options Auth, Search, Dark mode. Do nothing else.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Library   Features   Submit
+
+  Which UI library should we use?
+  ❯ 1. React
+       Component-based library with a large ecosystem and JSX syntax.
+    2. Vue
+       Progressive framework with single-file components and gentle learning curve.
+    3. Svelte
+       Compiler-based framework with minimal runtime and concise syntax.
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+────────────────────────────────────────────────────────────────────────────────────────────── onlybash main ─

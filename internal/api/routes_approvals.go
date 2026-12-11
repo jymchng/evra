@@ -2,6 +2,8 @@ package api
 
 import (
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -17,6 +19,61 @@ type approvalDecision struct {
 func (s *Server) mountApprovalRoutes(r chi.Router) {
 	r.Get("/approvals", s.listApprovals)
 	r.Post("/approvals/{approval_id}/decision", s.decideApproval)
+	r.Post("/approvals/{approval_id}/answer", s.answerApproval)
+}
+
+// approvalAnswer is the body for POST /v1/approvals/{id}/answer.
+type approvalAnswer struct {
+	// Answers maps each question's text to the answer.
+	Answers map[string]string `json:"answers"`
+	By      string            `json:"by"`
+}
+
+// answerApproval answers a question approval (the ask_user_question tool).
+// Every question needs a non-empty answer; to decline, post the "denied"
+// decision instead.
+func (s *Server) answerApproval(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r, "approval_id")
+	var in approvalAnswer
+	if err := decodeJSON(w, r, &in); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	existing, err := s.deps.Store.GetApproval(r.Context(), id)
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if existing.Kind != core.ApprovalKindQuestion {
+		respondError(w, r, errBadRequest("approval is not a question; use /decision"))
+		return
+	}
+	if existing.State != core.ApprovalPending {
+		respondError(w, r, errConflict("approval already "+existing.State))
+		return
+	}
+	answers := map[string]string{}
+	for _, q := range existing.Questions {
+		a := strings.TrimSpace(in.Answers[q.Question])
+		if a == "" {
+			respondError(w, r, errBadRequest("missing answer for "+strconv.Quote(q.Question)))
+			return
+		}
+		answers[q.Question] = a
+	}
+	if in.By == "" {
+		in.By = "user"
+	}
+	if err := s.deps.Store.AnswerApproval(r.Context(), id, answers, in.By, core.Now()); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	updated, err := s.deps.Store.GetApproval(r.Context(), id)
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
 }
 
 func (s *Server) listApprovals(w http.ResponseWriter, r *http.Request) {

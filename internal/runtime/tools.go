@@ -191,6 +191,9 @@ func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *too
 	if e.delegator != nil {
 		r.register(e.taskTool(cfg))
 	}
+	if cfg.Ask != nil {
+		r.register(e.askTool(cfg))
+	}
 	if t, ok := e.skillTool(cfg); ok {
 		r.register(t)
 	}

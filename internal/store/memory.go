@@ -668,6 +668,30 @@ func (m *Memory) DecideApproval(ctx context.Context, id, decision, by string, at
 	return nil
 }
 
+// AnswerApproval records answers to a question approval.
+func (m *Memory) AnswerApproval(ctx context.Context, id string, answers map[string]string, by string, at time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a, ok := m.approvals[id]
+	if !ok {
+		return fmt.Errorf("approval %s: %w", id, ErrNotFound)
+	}
+	next := cloneApproval(a)
+	next.State = core.ApprovalApproved
+	next.DecidedBy = by
+	decidedAt := at
+	next.DecidedAt = &decidedAt
+	next.Answers = make(map[string]string, len(answers))
+	for k, v := range answers {
+		next.Answers[k] = v
+	}
+	m.approvals[id] = next
+	return nil
+}
+
 // ListApprovals returns approvals matching task and state, oldest first.
 func (m *Memory) ListApprovals(ctx context.Context, taskID, state string) ([]*core.Approval, error) {
 	if err := ctx.Err(); err != nil {
@@ -809,6 +833,19 @@ func cloneApproval(a *core.Approval) *core.Approval {
 	}
 	c := *a
 	c.DecidedAt = cloneTimePtr(a.DecidedAt)
+	if a.Answers != nil {
+		c.Answers = make(map[string]string, len(a.Answers))
+		for k, v := range a.Answers {
+			c.Answers[k] = v
+		}
+	}
+	if a.Questions != nil {
+		c.Questions = make([]core.Question, len(a.Questions))
+		for i, q := range a.Questions {
+			q.Options = append([]core.QuestionOption(nil), q.Options...)
+			c.Questions[i] = q
+		}
+	}
 	return &c
 }
 

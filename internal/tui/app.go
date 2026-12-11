@@ -93,6 +93,8 @@ type model struct {
 	view          *agentView        // its transcript
 	picker        *modelPicker      // the /model sheet, when open
 	autocompact   *autocompactSheet // the /autocompact slider, when open
+	question      *questionSheet    // the agent's ask_user_question dialog
+	askCalls      map[string]bool   // ask_user_question call ids (no tool row)
 	provider      string            // the agent's provider, as /model shows it
 	polling       bool              // an agentPollMsg tick is scheduled
 	loading       bool              // a tree fetch is in flight
@@ -206,6 +208,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.autocompact != nil {
 			return m, m.handleAutocompactKey(msg)
+		}
+		if m.question != nil {
+			return m, m.handleQuestionKey(msg)
 		}
 		if m.panelFocus {
 			if cmd, ok := m.handlePanelKey(key); ok {
@@ -411,6 +416,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case shellDoneMsg:
 		return m, m.finishShell(msg)
+
+	case questionAnsweredMsg:
+		if msg.err != nil {
+			m.history = append(m.history, m.errorLine("answer: "+msg.err.Error()))
+		}
+		return m, nil
 
 	case animTickMsg:
 		if !m.running {
@@ -685,6 +696,11 @@ func (m model) submit(text string) tea.Cmd {
 	mode := m.opts.Mode
 	sessionID := m.sessionID
 	metadata := taskMetadata(m.opts)
+	if metadata == nil {
+		metadata = map[string]string{}
+	}
+	// Someone is watching: the agent may ask questions (ask_user_question).
+	metadata["interactive"] = "true"
 	return func() tea.Msg {
 		if c == nil {
 			return turnErrMsg{err: fmt.Errorf("no API client configured")}
@@ -783,10 +799,20 @@ func (m model) fetchResult(ev *core.Event) tea.Cmd {
 // handleEvent folds one SSE event into the model.
 func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 	switch ev.Type {
+	case "question.asked":
+		m.openQuestions(ev)
 	case "tool.start":
-		m.tools++
 		name, _ := ev.Data["tool"].(string)
 		callID, _ := ev.Data["tool_call_id"].(string)
+		if name == "ask_user_question" {
+			// No tool row: the dialog and its answered block stand for it.
+			if m.askCalls == nil {
+				m.askCalls = map[string]bool{}
+			}
+			m.askCalls[callID] = true
+			break
+		}
+		m.tools++
 		command, _ := ev.Data["command"].(string)
 		if name != "" {
 			m.toolNames = append(m.toolNames, name)
@@ -811,6 +837,9 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		m.history = append(m.history, RenderTool(m.opts, name, toolPreviewN(name, ev.Data, max(10, avail))))
 	case "tool.end":
 		callID, _ := ev.Data["tool_call_id"].(string)
+		if m.askCalls[callID] {
+			break
+		}
 		summary, _ := ev.Data["summary"].(string)
 		isErr, _ := ev.Data["is_error"].(bool)
 		failed := isErr || strings.HasPrefix(summary, "Error")
@@ -985,6 +1014,9 @@ func (m model) layout() (string, []footerSpan) {
 	} else if m.autocompact != nil {
 		// So does the /autocompact slider.
 		bottom.WriteString(m.renderAutocompactSheet(width))
+	} else if m.question != nil {
+		// And the agent's questions.
+		bottom.WriteString(m.renderQuestionSheet(width))
 	} else {
 		// Stack completed paste rows above the live input line.
 		inputRows := append([]string{}, m.pasteHead...)
@@ -1047,7 +1079,8 @@ func (m model) bodyView(avail int, _ string) string {
 		if m.shellRunning {
 			body += "  " + m.styles.dim.Render("⎿  Running…") + "\n"
 		}
-		if m.running {
+		// The spinner rests while the agent waits on the user's answers.
+		if m.running && m.question == nil {
 			body += m.liveView()
 		}
 	}

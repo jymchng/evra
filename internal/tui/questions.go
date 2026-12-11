@@ -1,0 +1,430 @@
+package tui
+
+// The ask_user_question dialog, after Claude Code's AskUserQuestion
+// (research/claude-code-agent-ux/screenshots/cc-44..47):
+//
+//	──────────────────────────────────────────
+//	  Ask  Library ✔   Features   Submit          (one question: "  Ask · Name")
+//
+//	  Which features do you want?
+//
+//	  ❯ 1. [✔] Auth
+//	           User sign-up, login, and session management.
+//	    2. [ ] Search
+//	    3. [ ] Type something else
+//	       Next
+//
+//	  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel
+//
+// The dialog takes the prompt box's place. Several questions end on a review
+// tab ("Library:   React" … "❯ 1. Submit answers / 2. Cancel"); one question
+// is answered by picking. The last row of every question takes free text.
+// Esc declines: the server is told, and the turn ends, as in Claude Code.
+// The transcript then shows "● Answered OnlyBash's questions:" with
+// "· question → answer" lines, or "● Declined to answer …".
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/jymchng/onlybash/internal/core"
+)
+
+// questionSheet is an open dialog.
+type questionSheet struct {
+	approvalID string
+	taskID     string
+	questions  []core.Question
+	tab        int // len(questions) is the review tab
+	cursor     []int
+	picked     []map[int]bool // chosen option indices; other row = len(options)
+	other      []string       // free text per question
+	reviewSel  int
+}
+
+// questionAnsweredMsg reports the server's reply to an answer or decline.
+type questionAnsweredMsg struct {
+	declined bool
+	err      error
+}
+
+// openQuestions starts a dialog from a question.asked event.
+func (m *model) openQuestions(ev *core.Event) {
+	id, _ := ev.Data["approval_id"].(string)
+	raw, _ := json.Marshal(ev.Data["questions"])
+	var qs []core.Question
+	if id == "" || json.Unmarshal(raw, &qs) != nil || len(qs) == 0 {
+		return
+	}
+	s := &questionSheet{approvalID: id, taskID: ev.TaskID, questions: qs,
+		cursor: make([]int, len(qs)), picked: make([]map[int]bool, len(qs)), other: make([]string, len(qs))}
+	for i := range qs {
+		s.picked[i] = map[int]bool{}
+	}
+	m.question = s
+	m.menuOpen, m.mentionOpen = false, false
+}
+
+func (s *questionSheet) single() bool { return len(s.questions) == 1 }
+
+// rows is the number of selectable rows on the current question tab.
+func (s *questionSheet) rows() int {
+	q := s.questions[s.tab]
+	n := len(q.Options) + 1 // + free text
+	if q.MultiSelect {
+		n++ // Next
+	}
+	return n
+}
+
+// answer is question i's answer, "" when unanswered.
+func (s *questionSheet) answer(i int) string {
+	q := s.questions[i]
+	var parts []string
+	for j, o := range q.Options {
+		if s.picked[i][j] {
+			parts = append(parts, o.Label)
+		}
+	}
+	if s.picked[i][len(q.Options)] && strings.TrimSpace(s.other[i]) != "" {
+		parts = append(parts, strings.TrimSpace(s.other[i]))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (s *questionSheet) answers() map[string]string {
+	out := make(map[string]string, len(s.questions))
+	for i, q := range s.questions {
+		out[q.Question] = s.answer(i)
+	}
+	return out
+}
+
+// advance moves past an answered question: the next tab, the review tab, or
+// (one question) done.
+func (s *questionSheet) advance() (done bool) {
+	if s.single() {
+		return true
+	}
+	s.tab++
+	return false
+}
+
+// handleQuestionKey drives the dialog.
+func (m *model) handleQuestionKey(msg tea.KeyMsg) tea.Cmd {
+	s := m.question
+	key := msg.String()
+	if key == "esc" || key == "ctrl+c" {
+		return m.declineQuestions()
+	}
+	if s.tab == len(s.questions) { // review
+		switch key {
+		case "up":
+			s.reviewSel = 0
+		case "down":
+			s.reviewSel = 1
+		case "left":
+			s.tab--
+		case "enter":
+			if s.reviewSel == 1 {
+				return m.declineQuestions()
+			}
+			for i := range s.questions {
+				if s.answer(i) == "" {
+					s.tab = i // an unanswered question: go back to it
+					return nil
+				}
+			}
+			return m.submitAnswers()
+		}
+		return nil
+	}
+	q := s.questions[s.tab]
+	cur := s.cursor[s.tab]
+	otherRow := len(q.Options)
+	switch key {
+	case "up":
+		if cur > 0 {
+			s.cursor[s.tab]--
+		}
+		return nil
+	case "down":
+		if cur < s.rows()-1 {
+			s.cursor[s.tab]++
+		}
+		return nil
+	case "left":
+		if !s.single() && s.tab > 0 {
+			s.tab--
+		}
+		return nil
+	case "right", "tab":
+		if !s.single() {
+			s.tab++
+		}
+		return nil
+	case "enter":
+		switch {
+		case q.MultiSelect && cur == otherRow+1: // Next
+			if s.advance() {
+				return m.submitAnswers()
+			}
+		case q.MultiSelect:
+			s.picked[s.tab][cur] = !s.picked[s.tab][cur]
+		case cur == otherRow && strings.TrimSpace(s.other[s.tab]) == "":
+			// Nothing typed yet: Enter waits for text.
+		default:
+			s.picked[s.tab] = map[int]bool{cur: true}
+			if s.advance() {
+				return m.submitAnswers()
+			}
+		}
+		return nil
+	case " ":
+		if q.MultiSelect && cur != otherRow {
+			if cur < otherRow {
+				s.picked[s.tab][cur] = !s.picked[s.tab][cur]
+			}
+			return nil
+		}
+	}
+	// Typing on the free-text row.
+	if cur == otherRow {
+		switch msg.Type {
+		case tea.KeyBackspace:
+			if r := []rune(s.other[s.tab]); len(r) > 0 {
+				s.other[s.tab] = string(r[:len(r)-1])
+			}
+		case tea.KeyRunes, tea.KeySpace:
+			s.other[s.tab] += string(msg.Runes)
+			if msg.Type == tea.KeySpace && len(msg.Runes) == 0 {
+				s.other[s.tab] += " "
+			}
+		default:
+			return nil
+		}
+		if q.MultiSelect {
+			s.picked[s.tab][otherRow] = strings.TrimSpace(s.other[s.tab]) != ""
+		}
+	}
+	return nil
+}
+
+// submitAnswers sends the answers and writes the transcript block.
+func (m *model) submitAnswers() tea.Cmd {
+	s := m.question
+	m.question = nil
+	m.history = append(m.history, renderAnswered(m.styles, s.questions, s.answers(), m.contentWidth()))
+	c, id, answers := m.opts.Client, s.approvalID, s.answers()
+	if c == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return questionAnsweredMsg{err: c.AnswerQuestions(ctx, id, answers)}
+	}
+}
+
+// declineQuestions tells the server and ends the turn, as Claude Code does.
+func (m *model) declineQuestions() tea.Cmd {
+	s := m.question
+	m.question = nil
+	m.history = append(m.history, renderDeclined(m.styles, s.questions, m.contentWidth()))
+	c, id, taskID := m.opts.Client, s.approvalID, s.taskID
+	if taskID == "" {
+		taskID = m.taskID
+	}
+	if m.running {
+		m.closeStream()
+		m.running = false
+	}
+	if c == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err := c.DecideApproval(ctx, id, core.ApprovalDenied, "user")
+		if taskID != "" {
+			_ = c.CancelTask(ctx, taskID)
+		}
+		return questionAnsweredMsg{declined: true, err: err}
+	}
+}
+
+// renderQuestionSheet draws the dialog in the prompt box's place.
+func (m model) renderQuestionSheet(width int) string {
+	s, st := m.question, m.styles
+	var b strings.Builder
+	b.WriteString(st.dim.Render(strings.Repeat("─", max(1, width))) + "\n")
+	// Tab bar.
+	if s.single() {
+		b.WriteString("  " + st.bold.Render("Ask") + st.dim.Render(" · ") + s.questions[0].Header + "\n\n")
+	} else {
+		bar := "  " + st.bold.Render("Ask") + " "
+		for i, q := range s.questions {
+			label := q.Header
+			if s.answer(i) != "" {
+				label += " ✔"
+			}
+			bar += tabLabel(st, label, i == s.tab) + " "
+		}
+		bar += tabLabel(st, "Submit", s.tab == len(s.questions))
+		b.WriteString(bar + "\n\n")
+	}
+	selected := func(on bool, text string) string {
+		if on {
+			return st.cyan.Render(text)
+		}
+		return text
+	}
+	cursor := func(on bool) string {
+		if on {
+			return "  " + st.cyan.Render("❯") + " "
+		}
+		return "    "
+	}
+	if s.tab == len(s.questions) { // review
+		w := 0
+		for _, q := range s.questions {
+			w = max(w, lipgloss.Width(q.Header)+1)
+		}
+		for i, q := range s.questions {
+			label := q.Header + ":"
+			a := s.answer(i)
+			if a == "" {
+				a = st.dim.Render("(not answered)")
+			}
+			b.WriteString("  " + st.bold.Render(label) + strings.Repeat(" ", w-lipgloss.Width(label)+2) + a + "\n")
+		}
+		b.WriteString("\n")
+		for i, l := range []string{"Submit answers", "Cancel"} {
+			b.WriteString(cursor(s.reviewSel == i) + st.dim.Render(fmt.Sprintf("%d. ", i+1)) + selected(s.reviewSel == i, l) + "\n")
+		}
+		b.WriteString("\n  " + st.dim.Render("↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel") + "\n")
+		return b.String()
+	}
+	q := s.questions[s.tab]
+	cur := s.cursor[s.tab]
+	for _, line := range wrapText(q.Question, max(10, width-4)) {
+		b.WriteString("  " + line + "\n")
+	}
+	b.WriteString("\n")
+	box := func(i int) string {
+		if !q.MultiSelect {
+			return ""
+		}
+		if s.picked[s.tab][i] {
+			return "[✔] "
+		}
+		return "[ ] "
+	}
+	descIndent := "       "
+	if q.MultiSelect {
+		descIndent = "           "
+	}
+	for i, o := range q.Options {
+		on := cur == i
+		label := o.Label
+		if !q.MultiSelect && s.picked[s.tab][i] {
+			label += " ✔"
+		}
+		b.WriteString(cursor(on) + st.dim.Render(fmt.Sprintf("%d. ", i+1)) + box(i) + selected(on, label) + "\n")
+		if o.Description != "" {
+			b.WriteString(descIndent + st.dim.Render(truncate(o.Description, max(10, width-len(descIndent)-2))) + "\n")
+		}
+	}
+	otherRow := len(q.Options)
+	otherText := s.other[s.tab]
+	if otherText == "" {
+		otherText = "Type something else"
+		if cur == otherRow {
+			otherText = st.dim.Render(otherText)
+		}
+	} else if cur == otherRow && !m.plain {
+		otherText += "█"
+	}
+	b.WriteString(cursor(cur == otherRow) + st.dim.Render(fmt.Sprintf("%d. ", otherRow+1)) + box(otherRow) + otherText + "\n")
+	if q.MultiSelect {
+		b.WriteString(cursor(cur == otherRow+1) + "   " + selected(cur == otherRow+1, "Next") + "\n")
+	}
+	hint := "↑/↓ to navigate · "
+	if !s.single() {
+		hint += "←/→ to switch · "
+	}
+	switch {
+	case q.MultiSelect:
+		hint += "space to toggle · "
+	case s.single():
+		hint += "enter to submit · "
+	default:
+		hint += "enter to select · "
+	}
+	b.WriteString("\n  " + st.dim.Render(hint+"esc to cancel") + "\n")
+	return b.String()
+}
+
+func tabLabel(st styles, label string, active bool) string {
+	if active {
+		return st.bold.Reverse(true).Render(" " + label + " ")
+	}
+	return " " + label + " "
+}
+
+// renderAnswered is the transcript block after the user answers.
+func renderAnswered(st styles, qs []core.Question, answers map[string]string, width int) string {
+	var b strings.Builder
+	b.WriteString(st.accent.Render("●") + " Answered OnlyBash's questions:\n")
+	for i, q := range qs {
+		prefix := "     "
+		if i == 0 {
+			prefix = "  " + st.dim.Render("⎿ ") + " "
+		}
+		b.WriteString(prefix + st.dim.Render(truncate("· "+q.Question+" → "+answers[q.Question], max(10, width-6))) + "\n")
+	}
+	return b.String() + "\n"
+}
+
+// renderDeclined is the transcript block after the user declines.
+func renderDeclined(st styles, qs []core.Question, width int) string {
+	var b strings.Builder
+	b.WriteString(st.accent.Render("●") + " Declined to answer OnlyBash's questions:\n")
+	for i, q := range qs {
+		prefix := "     "
+		if i == 0 {
+			prefix = "  " + st.dim.Render("⎿ ") + " "
+		}
+		labels := make([]string, len(q.Options))
+		for j, o := range q.Options {
+			labels[j] = o.Label
+		}
+		b.WriteString(prefix + st.dim.Render(truncate("· "+q.Question+" ("+strings.Join(labels, " / ")+")", max(10, width-6))) + "\n")
+	}
+	return b.String() + "\n"
+}
+
+// wrapText breaks s into lines of at most width cells at spaces.
+func wrapText(s string, width int) []string {
+	var lines []string
+	line := ""
+	for _, w := range strings.Fields(s) {
+		if line != "" && lipgloss.Width(line+" "+w) > width {
+			lines = append(lines, line)
+			line = w
+			continue
+		}
+		if line == "" {
+			line = w
+		} else {
+			line += " " + w
+		}
+	}
+	return append(lines, line)
+}

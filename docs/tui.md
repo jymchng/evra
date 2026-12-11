@@ -67,6 +67,18 @@ the first line of their result; skill loads as `● Skill(name)` /
 `⎿  Successfully loaded skill`. The client sends its working directory as
 `metadata.project_dir` with every task (see `docs/skills-and-mcp.md`).
 
+**Questions.** When the agent calls `ask_user_question`, a dialog replaces
+the prompt box, as Claude Code's AskUserQuestion: a tab bar (`Ask  Library ✔
+ Features   Submit`, or `Ask · Name` for one question), the question, numbered
+options with dim descriptions (`[ ]` / `[✔]` boxes when several may be
+chosen, then `Next`), and a last row, `Type something else`, that takes the
+user's own words. `↑/↓` move, `←/→` switch questions, `space` toggles, Enter
+picks; several questions end on a review tab (`Library:   React` …
+`Submit answers` / `Cancel`). The transcript then shows `● Answered
+OnlyBash's questions:` with `· question → answer` lines. `Esc` declines
+(`● Declined to answer OnlyBash's questions:`) and ends the turn. The
+spinner rests while the dialog is open.
+
 **Shell mode.** `!` on an empty prompt turns the prompt glyph into a magenta
 `!` and the footer into `! for shell mode` (`Backspace` on the empty prompt or
 `Esc` leaves it). Enter runs the line in the user's `$SHELL`, in the client's

@@ -1,0 +1,42 @@
+┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬   OnlyBash v0.1.0-dev
+│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤  codex-auto-review
+└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴   /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/askproj
+
+❯ Use the ask_user_question tool once with two questions: header "Library" (React, Vue, Svelte) and header
+  "Features" multiSelect (Auth, Search, Dark mode). Then summarise my answers in one line.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Library   Features   Submit
+
+  Which library would you like?
+
+  ❯ 1. React
+       Use React for the project.
+    2. Vue
+       Use Vue for the project.
+    3. Svelte
+       Use Svelte for the project.
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+

@@ -44,7 +44,7 @@ JetStream, Unix Domain Sockets, gRPC or an A2A adapter.
 | delegation | `task.delegation.request`, `task.delegation.response`, `task.delegation.cancel` |
 | memory | `memory.updated` |
 | artifacts | `artifact.created`, `artifact.available` |
-| approval | `action.approval_required`, `action.approval_decision` |
+| approval | `action.approval_required`, `action.approval_decision`; task events `question.asked` / `question.answered` for the `ask_user_question` tool (see `docs/api.md`, "Questions") |
 | health | `health.ping`, `health.pong` |
 
 ## Addressing and routing
