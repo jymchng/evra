@@ -13,3 +13,5 @@ Quick reminders:
   `TaskState.TransitionTo`.
 * `go build ./... && go vet ./... && go test -race ./...` must be clean.
 * Update `docs/api.md`, `docs/protocol.md` and `CHANGELOG.md` with your change.
+* Always log the owner's instructions in `REQUIREMENTS.md` (with status) and
+  save progress (what was done, evidence, what is open) in `PROGRESS.md`.
