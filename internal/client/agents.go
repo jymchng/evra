@@ -159,6 +159,17 @@ func (c *Client) ListTasks(ctx context.Context, filter map[string]string) ([]*co
 	return out.Tasks, nil
 }
 
+// Subagents lists the child tasks spawned by a parent task via the `task` tool.
+func (c *Client) Subagents(ctx context.Context, taskID string) ([]*core.Task, error) {
+	var out struct {
+		Subagents []*core.Task `json:"subagents"`
+	}
+	if err := c.do(ctx, "GET", "/v1/tasks/"+taskID+"/subagents", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Subagents, nil
+}
+
 // CancelTask requests cancellation.
 func (c *Client) CancelTask(ctx context.Context, id string) error {
 	return c.do(ctx, "POST", "/v1/tasks/"+id+"/cancel", nil, nil)
