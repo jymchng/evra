@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~/.claude/jobs/2e9bfe87/tmp/ccskills
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Skills
+  15 skills · sorted by tokens
+
+  ⌕ Search skills…
+
+  ❯ ✔ docs               claude.ai sync · ~340 tokens
+    ✔ google-workspace   claude.ai sync · ~330 tokens
+    ✔ pptx               claude.ai sync · ~330 tokens
+    ✔ xlsx               claude.ai sync · ~320 tokens
+    ✔ computer-use       claude.ai sync · ~320 tokens
+    ✔ docx               claude.ai sync · ~320 tokens
+    ✔ built-in-browser   claude.ai sync · ~280 tokens
+    ✔ chrome-browser     claude.ai sync · ~260 tokens
+    ✔ deep-research      claude.ai sync · ~200 tokens
+    ✔ pdf                claude.ai sync · ~150 tokens
+    ✔ morning            claude.ai sync · ~120 tokens
+    ✔ skill-creator      claude.ai sync · ~120 tokens
+    ✔ import-memory      claude.ai sync · ~60 tokens
+    ✔ release-notes      project · ~30 tokens
+    ✔ hello              user-only · project · < 20 tokens
+
+  ↑/↓ to navigate · space to change · / to search · t to sort · esc to close

@@ -1,0 +1,227 @@
+package tui
+
+// The /skills panel, after Claude Code's (research/claude-code-agent-ux/
+// screenshots/cc-48..52): a list in the prompt box's place, not a dump in
+// the transcript.
+//
+//	▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+//	  Skills
+//	  2 skills · sorted by tokens
+//
+//	  ⌕ Search skills…
+//
+//	  ❯ ✔ hello              name-only · project · < 20 tokens
+//	    ◯ release-notes      project · ~30 tokens
+//
+//	  ↑/↓ to navigate · space to change · / to search · t to sort · esc to close
+//
+// Space cycles a skill on → name-only → user-only → off; Esc closes and
+// writes the changes to skillOverrides in the project's
+// .onlybash/settings.local.json ("Updated 1 skill in this project").
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/skills"
+)
+
+type skillsSheet struct {
+	all       []skills.Skill
+	start     map[string]string // modes when opened
+	cursor    int
+	query     string
+	searching bool
+	byTokens  bool
+	problems  []string
+}
+
+func (m *model) openSkillsSheet(list []skills.Skill, problems []string) {
+	s := &skillsSheet{all: append([]skills.Skill(nil), list...), start: map[string]string{}, problems: problems}
+	for _, k := range s.all {
+		s.start[k.Name] = k.Mode
+	}
+	m.skillsPanel = s
+	m.menuOpen, m.mentionOpen = false, false
+}
+
+// visible is the filtered, sorted list.
+func (s *skillsSheet) visible() []*skills.Skill {
+	var out []*skills.Skill
+	q := strings.ToLower(s.query)
+	for i := range s.all {
+		k := &s.all[i]
+		if q == "" || strings.Contains(strings.ToLower(k.Name), q) || strings.Contains(strings.ToLower(k.Description), q) {
+			out = append(out, k)
+		}
+	}
+	if s.byTokens {
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Tokens() > out[j].Tokens() })
+	}
+	return out
+}
+
+func (m *model) handleSkillsKey(msg tea.KeyMsg) tea.Cmd {
+	s := m.skillsPanel
+	vis := s.visible()
+	key := msg.String()
+	if s.searching {
+		switch key {
+		case "esc":
+			s.query, s.searching, s.cursor = "", false, 0
+		case "enter", "down":
+			s.searching = false
+		case "backspace":
+			if r := []rune(s.query); len(r) > 0 {
+				s.query = string(r[:len(r)-1])
+				s.cursor = 0
+			}
+		default:
+			if msg.Type == tea.KeyRunes || msg.Type == tea.KeySpace {
+				s.query += string(msg.Runes)
+				if msg.Type == tea.KeySpace && len(msg.Runes) == 0 {
+					s.query += " "
+				}
+				s.cursor = 0
+			}
+		}
+		return nil
+	}
+	switch key {
+	case "esc", "ctrl+c", "q":
+		return m.closeSkillsSheet()
+	case "up", "k":
+		if s.cursor > 0 {
+			s.cursor--
+		}
+	case "down", "j":
+		if s.cursor < len(vis)-1 {
+			s.cursor++
+		}
+	case " ", "enter":
+		if s.cursor < len(vis) {
+			vis[s.cursor].Mode = skills.NextMode(vis[s.cursor].Mode)
+		}
+	case "/":
+		s.searching = true
+	case "t":
+		s.byTokens = !s.byTokens
+		s.cursor = 0
+	}
+	return nil
+}
+
+// closeSkillsSheet writes what changed and reports it, as Claude Code does.
+func (m *model) closeSkillsSheet() tea.Cmd {
+	s := m.skillsPanel
+	m.skillsPanel = nil
+	changes := map[string]string{}
+	for _, k := range s.all {
+		if k.Mode != s.start[k.Name] {
+			changes[k.Name] = k.Mode
+		}
+	}
+	// As Claude Code: the command, then its outcome.
+	m.history = append(m.history, RenderUserTurn(m.opts, "/skills"))
+	line := m.styles.dim.Render("  ⎿  ")
+	switch {
+	case len(changes) == 0:
+		m.history = append(m.history, line+"No changes\n\n")
+		return nil
+	default:
+		if err := config.SetSkillOverrides(projectDir(m.opts), changes); err != nil {
+			m.history = append(m.history, m.errorLine("skills: "+err.Error()))
+			return nil
+		}
+		where := "in this project"
+		if projectDir(m.opts) == "" {
+			where = "for you"
+		}
+		m.history = append(m.history, line+fmt.Sprintf("Updated %s %s\n\n", plural(len(changes), "skill", "skills"), where))
+	}
+	return m.loadSkills(false) // the slash menu follows user-only/off
+}
+
+func modeLabel(mode string) string {
+	switch mode {
+	case skills.ModeNameOnly:
+		return "name-only"
+	case skills.ModeUserOnly:
+		return "user-only"
+	}
+	return ""
+}
+
+func (m model) renderSkillsSheet(width int) string {
+	s, st := m.skillsPanel, m.styles
+	vis := s.visible()
+	var b strings.Builder
+	b.WriteString(st.dim.Render(strings.Repeat("▔", max(1, width))) + "\n")
+	b.WriteString("  " + st.bold.Render("Skills") + "\n")
+	count := plural(len(s.all), "skill", "skills")
+	if s.query != "" {
+		count = fmt.Sprintf("%d of %s", len(vis), count)
+	}
+	if s.byTokens {
+		count += " · sorted by tokens"
+	}
+	b.WriteString("  " + st.dim.Render(count) + "\n\n")
+	switch {
+	case s.searching:
+		cur := "█"
+		if m.plain {
+			cur = ""
+		}
+		b.WriteString("  ⌕ " + s.query + cur + "\n\n")
+	case s.query != "":
+		b.WriteString("  ⌕ " + s.query + "\n\n")
+	default:
+		b.WriteString("  " + st.dim.Render("⌕ Search skills…") + "\n\n")
+	}
+	if len(s.all) == 0 {
+		b.WriteString("  " + st.dim.Render("No skills. Add a SKILL.md under ~/.onlybash/skills/<name>/ or ./.claude/skills/<name>/") + "\n")
+	}
+	nameW := 0
+	for _, k := range s.all {
+		nameW = max(nameW, len(k.Name))
+	}
+	// Show a window of rows around the cursor.
+	rows := max(5, m.height-14)
+	first := 0
+	if s.cursor >= rows {
+		first = s.cursor - rows + 1
+	}
+	for i := first; i < len(vis) && i < first+rows; i++ {
+		k := vis[i]
+		on := i == s.cursor && !s.searching
+		prefix := "    "
+		name := k.Name + strings.Repeat(" ", nameW-len(k.Name))
+		if on {
+			prefix = "  " + st.cyan.Render("❯") + " "
+			name = st.cyan.Render(name)
+		}
+		mark := st.green.Render("✔")
+		if !k.Enabled() {
+			mark = st.dim.Render("◯")
+		}
+		meta := []string{}
+		if l := modeLabel(k.Mode); l != "" {
+			meta = append(meta, l)
+		}
+		meta = append(meta, string(k.Scope), skills.TokensLabel(k.Tokens()))
+		b.WriteString(prefix + mark + " " + name + "   " + st.dim.Render(strings.Join(meta, " · ")) + "\n")
+	}
+	for _, p := range s.problems {
+		b.WriteString("  " + st.yellow.Render(truncate("⚠ "+p, max(10, width-4))) + "\n")
+	}
+	hint := "↑/↓ to navigate · space to change · / to search · t to sort · esc to close"
+	if s.searching {
+		hint = "↓ to navigate · esc to clear"
+	}
+	b.WriteString("\n  " + st.dim.Render(hint) + "\n")
+	return b.String()
+}

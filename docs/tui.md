@@ -58,7 +58,14 @@ more (`… +N lines` past that), stderr in red; `(No output)` for silence and
 child's last three tool calls (`+N more tool uses`), then
 `⎿  Done (4 tool uses · 34.5k tokens · 1m02s)`, `Error: …` or `Stopped`.
 
-**Skills and MCP.** `/skills` lists the project's skills, `/mcp` its MCP
+**Skills and MCP.** `/skills` opens Claude Code's skills panel in the prompt
+box's place (`Skills` / `N skills` / `⌕ Search skills…`, then rows such as
+`❯ ✔ hello   name-only · project · < 20 tokens`). `↑/↓` move, `space` cycles a
+skill on → `name-only` (the model sees the name, not the description) →
+`user-only` (only `/<name>` runs it) → off (`◯`), `/` searches names and
+descriptions, `t` sorts by tokens, `esc` closes and saves the changes to
+`skillOverrides` in `.onlybash/settings.local.json` (`⎿  Updated 1 skill in
+this project`, or `No changes`). `/mcp` lists the MCP
 servers (`✔ connected · N tools`, `✘ failed: …`, `needs approval · /mcp approve
 NAME`); `/mcp approve|deny NAME` records the decision for a project server. At
 start-up a dim line such as `1 MCP server failed · /mcp` points at servers that

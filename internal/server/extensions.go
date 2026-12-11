@@ -45,7 +45,13 @@ func (x *extensions) projectDir(dir string) string {
 
 func (x *extensions) skills(projectDir string) ([]skills.Skill, []error) {
 	home, _ := os.UserHomeDir()
-	return skills.Discover(skills.Roots(config.Home(), home, projectDir))
+	found, problems := skills.Discover(skills.Roots(config.Home(), home, projectDir))
+	// The user's /skills choices (skillOverrides) shape what runs see.
+	overrides, err := config.SkillOverrides(projectDir)
+	if err != nil {
+		problems = append(problems, err)
+	}
+	return skills.ApplyOverrides(found, overrides), problems
 }
 
 // serverDir is where stdio MCP servers run: the project, else home.

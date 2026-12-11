@@ -94,6 +94,7 @@ type model struct {
 	picker        *modelPicker      // the /model sheet, when open
 	autocompact   *autocompactSheet // the /autocompact slider, when open
 	question      *questionSheet    // the agent's ask_user_question dialog
+	skillsPanel   *skillsSheet      // the /skills panel, when open
 	askCalls      map[string]bool   // ask_user_question call ids (no tool row)
 	provider      string            // the agent's provider, as /model shows it
 	polling       bool              // an agentPollMsg tick is scheduled
@@ -211,6 +212,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.question != nil {
 			return m, m.handleQuestionKey(msg)
+		}
+		if m.skillsPanel != nil {
+			return m, m.handleSkillsKey(msg)
 		}
 		if m.panelFocus {
 			if cmd, ok := m.handlePanelKey(key); ok {
@@ -1017,6 +1021,9 @@ func (m model) layout() (string, []footerSpan) {
 	} else if m.question != nil {
 		// And the agent's questions.
 		bottom.WriteString(m.renderQuestionSheet(width))
+	} else if m.skillsPanel != nil {
+		// And the /skills panel.
+		bottom.WriteString(m.renderSkillsSheet(width))
 	} else {
 		// Stack completed paste rows above the live input line.
 		inputRows := append([]string{}, m.pasteHead...)

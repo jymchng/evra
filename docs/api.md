@@ -85,7 +85,7 @@ servers only. See `docs/skills-and-mcp.md`.
 GET /v1/skills?project_dir=/home/me/app
 → 200 {"skills":[{"name":"release-notes","description":"Write release notes…","dir":"/home/me/app/.claude/skills/release-notes",
         "scope":"project","source":"/home/me/app/.claude/skills","argument_hint":"[version]",
-        "user_invocable":true,"model_invocable":false}],
+        "user_invocable":true,"model_invocable":false,"mode":"user-invocable-only"}],
        "problems":["…/bad/SKILL.md: description is required"]}
 
 GET /v1/mcp?project_dir=/home/me/app
