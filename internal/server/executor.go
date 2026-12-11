@@ -196,7 +196,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		PromptCache:       promptCachePolicy(),
 		Prompt:            task.Input,
 		Execution:         task.Execution,
-		Events:            func(ev core.Event) { e.recordEvent(ctx, task, session, ev) },
+		Events:            e.eventSink(ctx, task, session),
 		Checkpoints:       &checkpointAdapter{st: s.Store},
 		Approvals:         e.approvalGate(task),
 		Clock:             core.Now,
@@ -547,4 +547,17 @@ func (e *Executor) CompactSession(ctx context.Context, sessionID, instructions s
 func promptCachePolicy() model.PromptCache {
 	disabled, ttl := config.PromptCachePolicy()
 	return model.PromptCache{Disabled: disabled, TTL: ttl}
+}
+
+// eventSink records a run's events on its task and, for a delegated run,
+// also hands them to the parent's observer (see childProgress). The observer
+// is taken from ctx once, so a grandchild reports to its own parent only.
+func (e *Executor) eventSink(ctx context.Context, task *core.Task, session *core.Session) func(core.Event) {
+	observe := childObserverFrom(ctx)
+	return func(ev core.Event) {
+		e.recordEvent(ctx, task, session, ev)
+		if observe != nil {
+			observe(ev)
+		}
+	}
 }

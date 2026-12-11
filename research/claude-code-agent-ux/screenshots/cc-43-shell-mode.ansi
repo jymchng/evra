@@ -1,0 +1,60 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [2m[37mv2.1.345[0m
+[91m▝▜[40m█████[49m█▀[39m  [2m[37mgpt-6-luna · Claude Pro[0m
+[91m ▝▝   ▝▝ [39m  [2m[37m/root/golang_projects/onlybash[0m
+
+[93m⚠[39m [93mModel "gpt-6-luna" isn't recognized[2m[37m · context assumed to be 1m tokens · update Claude Code, or see ]8;id=6mdv8p;https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id\the docs[0m]8;;\
+
+[37m[100m❯ [97mRun these four Bash commands as four separate Bash tool calls, one after another, and then reply only 'done': (1) pwd[39m
+  [97m&& find . -maxdepth 2 -type f -name '*.md' | sed 's#^./##' | sort | head -n 40 | awk '{print NR": "$0}'  (2) seq 1 [39m
+  [97m12  (3) true  (4) ls /definitely-not-here[39m
+[49m
+  [2m[37mThought for [0;1m[37m8s[0;2m[37m, listed [0;1m[37m1[0;2m[37m directory, ran [0;1m[37m3[0;2m[37m shell commands · [0m[91m1 failed[2m[37m [0m
+
+[93m∷[39m [2;3m[37mAuto mode's built-in safety check ends by February 16, 2027. After that, actions that need a check ask you [0m
+  [2;3m[37mfirst or don't run. This session uses the built-in check because the server-side check isn't getting through [0m
+  [2;3m[37mlocalhost:4000. Auto mode will need a Claude model. Otherwise, use another permission mode. To keep auto mode,[0m
+  [2;3m[37mask whoever runs localhost:4000 to pass the check through: [0m
+  [2;3m[37mhttps://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through[0m
+
+[97m●[39m done
+
+[2m[37m✻[0m [2m[37mBrewed for 26s · done 1:10 PM[0m
+
+[95m[40m! [97mecho hello && seq 1 8 && ls /nope[39m
+[2m[37m[49m  ⎿  [0m[91mhello[39m
+     [91m1[39m
+     [91m2[39m
+     [91m3[39m
+     [91m4[39m
+     [91m5[39m
+     [91m6[39m
+     [91m7[39m
+     [91m8[39m
+     [91mls: cannot access '/nope': No such file or directory[39m
+
+
+[97m●[39m [94mecho[39m and [94mseq[39m succeeded; [94mls /nope[39m failed because the path doesn’t exist.
+
+[2m[37m✻[0m [2m[37mWorked for 5s · done 1:12 PM[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[37m──────────────────────────────────────────────────────────────────────────────────────────────────────── onlybash main ─
+[39m❯ 
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [93m⏵⏵ auto mode on[2m[37m (shift+tab to cycle) · ← 1 agent[0m

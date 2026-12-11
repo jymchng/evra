@@ -144,13 +144,13 @@ func TestToolSummary(t *testing.T) {
 		tools []string
 		want  string
 	}{
-		{nil, "0 tool calls"},
-		{[]string{"read_file"}, "1 file"},
-		{[]string{"read_file", "read_file"}, "2 files"},
-		{[]string{"bash"}, "1 command"},
-		{[]string{"bash", "bash"}, "2 commands"},
-		{[]string{"bash", "read_file"}, "2 tool calls"},
-		{[]string{"web_search"}, "1 tool call"},
+		{nil, ""},
+		{[]string{"read_file"}, "read 1 file"},
+		{[]string{"read_file", "read_file"}, "read 2 files"},
+		{[]string{"bash"}, "ran 1 shell command"},
+		{[]string{"bash", "bash"}, "ran 2 shell commands"},
+		{[]string{"bash", "read_file"}, "read 1 file, ran 1 shell command"},
+		{[]string{"web_search"}, "used 1 tool"},
 	}
 	for _, c := range cases {
 		if got := ToolSummary(len(c.tools), c.tools); got != c.want {

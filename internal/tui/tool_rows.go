@@ -1,0 +1,290 @@
+package tui
+
+// Tool rows follow Claude Code's rendering (research/claude-code-agent-ux/
+// screenshots/cc-41..43): a ● header clipped to the window with "…", a ⎿
+// block with the command's real output, "(No output)", or "Error: Exit
+// code N" with stderr in red, and a turn summary with verbs ("listed 1
+// directory, ran 3 shell commands · 1 failed").
+//
+// Agent rows are event-driven: the session emits subagent.started,
+// subagent.progress and subagent.finished on the parent's stream, each
+// carrying the spawning tool_call_id, and the row is drawn from that state
+// at view time, so it changes in place as events arrive.
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jymchng/onlybash/internal/core"
+)
+
+// toolAct is one tool call of the current turn, for the summary line.
+type toolAct struct {
+	Name    string
+	Command string
+	Failed  bool
+}
+
+// TurnSummary describes what a turn's tool calls did, Claude Code style:
+// "read 2 files, ran 3 shell commands · 1 failed". Empty when no tool ran.
+func TurnSummary(acts []toolAct) string {
+	var read, listed, wrote, edited, ran, agents, other, failed int
+	for _, a := range acts {
+		if a.Failed {
+			failed++
+		}
+		switch strings.ToLower(a.Name) {
+		case "read", "read_file", "view", "cat":
+			read++
+		case "write", "write_file":
+			wrote++
+		case "edit", "str_replace":
+			edited++
+		case "task", "delegate":
+			agents++
+		case "bash", "shell", "exec", "command", "run":
+			if isListing(a.Command) {
+				listed++
+			} else {
+				ran++
+			}
+		default:
+			other++
+		}
+	}
+	var parts []string
+	add := func(n int, verb, one, many string) {
+		if n > 0 {
+			parts = append(parts, verb+" "+plural(n, one, many))
+		}
+	}
+	add(read, "read", "file", "files")
+	add(listed, "listed", "directory", "directories")
+	add(wrote, "wrote", "file", "files")
+	add(edited, "edited", "file", "files")
+	add(ran, "ran", "shell command", "shell commands")
+	add(agents, "ran", "agent", "agents")
+	add(other, "used", "tool", "tools")
+	s := strings.Join(parts, ", ")
+	if failed > 0 && s != "" {
+		s += fmt.Sprintf(" · %d failed", failed)
+	}
+	return s
+}
+
+// listingWords start a command that only lists files.
+var listingWords = map[string]bool{"ls": true, "find": true, "tree": true, "fd": true}
+
+// isListing reports whether a shell command lists directories: its first
+// real step (after pwd / cd) is ls, find, tree or fd.
+func isListing(cmd string) bool {
+	for _, step := range regexp.MustCompile(`&&|;|\|\|`).Split(cmd, -1) {
+		fields := strings.Fields(step)
+		if len(fields) == 0 || fields[0] == "pwd" || fields[0] == "cd" {
+			continue
+		}
+		return listingWords[fields[0]]
+	}
+	return false
+}
+
+// ToolSummary is TurnSummary for callers that only know tool names.
+func ToolSummary(_ int, tools []string) string {
+	acts := make([]toolAct, len(tools))
+	for i, t := range tools {
+		acts[i] = toolAct{Name: t}
+	}
+	return TurnSummary(acts)
+}
+
+// anyStrings reads a []any of strings from an event payload.
+func anyStrings(v any) []string {
+	raw, _ := v.([]any)
+	out := make([]string, 0, len(raw))
+	for _, x := range raw {
+		if s, ok := x.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// RenderToolBlock renders a tool's ⎿ block: the summary line, then detail
+// lines (dim), error lines (red) and a "… +N lines" tail.
+func RenderToolBlock(o Options, summary string, detail, errs []string, more int, failed bool) string {
+	st := newStyles(o.Plain)
+	var b strings.Builder
+	head := st.dim.Render(summary)
+	if failed {
+		head = st.red.Render(summary)
+	}
+	if o.Plain {
+		head = summary
+	}
+	b.WriteString("  " + st.dim.Render("⎿ ") + " " + head + "\n")
+	for _, d := range detail {
+		b.WriteString("     " + st.dim.Render(d) + "\n")
+	}
+	for _, e := range errs {
+		b.WriteString("     " + st.red.Render(e) + "\n")
+	}
+	if more > 0 {
+		b.WriteString("     " + st.dim.Render(fmt.Sprintf("… +%d lines", more)) + "\n")
+	}
+	return b.String()
+}
+
+// agentRow is the live state of one ● Agent(...) row.
+type agentRow struct {
+	CallID      string
+	Description string
+	ChildTaskID string
+	Background  bool
+	Started     time.Time
+	ToolUses    int
+	Tokens      int64
+	Activity    []string // most recent last
+	Ended       bool     // the parent's tool call returned
+	Summary     string   // the tool.end summary
+	Finished    bool     // subagent.finished arrived
+	State       core.TaskState
+	Error       string
+	Elapsed     time.Duration
+}
+
+// agentRowMarker stands in the history for a row drawn at view time.
+func agentRowMarker(callID string) string { return "\x00agent:" + callID + "\x00" }
+
+var agentMarkerRE = regexp.MustCompile("\x00agent:([^\x00]*)\x00")
+
+// expandAgentRows replaces row markers with the rows' current rendering.
+func (m model) expandAgentRows(body string) string {
+	if !strings.Contains(body, "\x00agent:") {
+		return body
+	}
+	return agentMarkerRE.ReplaceAllStringFunc(body, func(s string) string {
+		id := agentMarkerRE.FindStringSubmatch(s)[1]
+		if r := m.agentRows[id]; r != nil {
+			return m.renderAgentRow(r)
+		}
+		return ""
+	})
+}
+
+// maxRowActivity is how many recent tool calls a running row lists.
+const maxRowActivity = 3
+
+// renderAgentRow draws ● Agent(desc) and its ⎿ state.
+func (m model) renderAgentRow(r *agentRow) string {
+	st := m.styles
+	w := m.contentWidth()
+	desc := truncate(previewOneLine(r.Description), max(10, w-10))
+	head := RenderTool(m.opts, "task", desc)
+	dimLine := func(prefix, s string) string { return prefix + st.dim.Render(truncate(s, max(10, w-6))) + "\n" }
+	first := "  " + st.dim.Render("⎿ ") + " "
+	switch {
+	case r.Finished && (r.State == core.TaskFailed || r.Error != ""):
+		msg := firstNonEmptyStr(r.Error, "failed")
+		return head + first + st.red.Render(truncate("Error: "+msg, max(10, w-6))) + "\n"
+	case r.Finished && r.State == core.TaskCancelled:
+		return head + first + st.yellow.Render("Stopped") + "\n"
+	case r.Background:
+		return head + dimLine(first, firstNonEmptyStr(r.Summary, "Backgrounded agent (↓ to manage · ctrl+o to view)"))
+	case r.Finished || (r.Ended && !strings.HasPrefix(r.Summary, "Error")):
+		elapsed := r.Elapsed
+		if elapsed == 0 && !r.Started.IsZero() {
+			elapsed = time.Since(r.Started)
+		}
+		stats := []string{plural(r.ToolUses, "tool use", "tool uses")}
+		if r.Tokens > 0 {
+			stats = append(stats, humanTokens(r.Tokens)+" tokens")
+		}
+		stats = append(stats, shortDuration(elapsed))
+		return head + dimLine(first, "Done ("+strings.Join(stats, " · ")+")")
+	case r.Ended:
+		return head + first + st.red.Render(truncate(r.Summary, max(10, w-6))) + "\n"
+	case len(r.Activity) == 0:
+		return head + dimLine(first, "Initializing…")
+	}
+	var b strings.Builder
+	b.WriteString(head)
+	for i, a := range r.Activity {
+		prefix := "     "
+		if i == 0 {
+			prefix = first
+		}
+		b.WriteString(dimLine(prefix, a))
+	}
+	if hidden := r.ToolUses - len(r.Activity); hidden > 0 {
+		b.WriteString(dimLine("     ", fmt.Sprintf("+%d more tool %s", hidden, map[bool]string{true: "use", false: "uses"}[hidden == 1])))
+	}
+	return b.String()
+}
+
+// rowForEvent finds the row a subagent.* event belongs to: by the spawning
+// call's id, else by child task, else the newest unlinked row with the same
+// description.
+func (m model) rowForEvent(ev *core.Event) *agentRow {
+	if id, _ := ev.Data["tool_call_id"].(string); id != "" {
+		if r := m.agentRows[id]; r != nil {
+			return r
+		}
+	}
+	child, _ := ev.Data["child_task_id"].(string)
+	desc, _ := ev.Data["description"].(string)
+	var match *agentRow
+	for _, r := range m.agentRows {
+		if child != "" && r.ChildTaskID == child {
+			return r
+		}
+		if r.ChildTaskID == "" && desc != "" && r.Description == desc && (match == nil || r.Started.After(match.Started)) {
+			match = r
+		}
+	}
+	return match
+}
+
+// applyAgentRowEvent folds a subagent.* event into its row.
+func (m *model) applyAgentRowEvent(ev *core.Event) {
+	r := m.rowForEvent(ev)
+	if r == nil {
+		return
+	}
+	if child, _ := ev.Data["child_task_id"].(string); child != "" {
+		r.ChildTaskID = child
+	}
+	if bg, ok := ev.Data["background"].(bool); ok {
+		r.Background = bg
+	}
+	if n, ok := ev.Data["tool_uses"].(float64); ok && int(n) >= r.ToolUses {
+		r.ToolUses = int(n)
+	}
+	if n, ok := ev.Data["tokens"].(float64); ok && int64(n) > r.Tokens {
+		r.Tokens = int64(n)
+	}
+	switch ev.Type {
+	case "subagent.progress":
+		tool, _ := ev.Data["tool"].(string)
+		command, _ := ev.Data["command"].(string)
+		label := toolDisplayName(tool)
+		if c := previewOneLine(command); c != "" {
+			label += "(" + c + ")"
+		}
+		r.Activity = append(r.Activity, label)
+		if len(r.Activity) > maxRowActivity {
+			r.Activity = r.Activity[len(r.Activity)-maxRowActivity:]
+		}
+	case "subagent.finished":
+		r.Finished = true
+		r.State = core.TaskCompleted
+		if s, _ := ev.Data["state"].(string); s != "" {
+			r.State = core.TaskState(s)
+		}
+		r.Error, _ = ev.Data["error"].(string)
+		if ms, ok := ev.Data["elapsed_ms"].(float64); ok {
+			r.Elapsed = time.Duration(ms) * time.Millisecond
+		}
+	}
+}

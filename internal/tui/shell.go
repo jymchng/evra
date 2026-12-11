@@ -1,0 +1,262 @@
+package tui
+
+// Shell mode, after Claude Code's "! <command>" (research/claude-code-agent-
+// ux/screenshots/cc-43-shell-mode): "!" typed on an empty prompt turns the
+// prompt glyph into a magenta "!" and the footer into "! for shell mode".
+// Enter runs the line in the user's shell, in the client's working
+// directory, echoes it as "! cmd" with a ⎿ block of its output, then hands
+// the command and its output to the model as the next turn, so the
+// conversation knows what was run.
+//
+// The command runs on the user's machine with the user's own permissions,
+// exactly as if typed in their terminal: it is the user acting, not the
+// agent, so no sandbox or approval applies.
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+// shellPrompt is the prompt glyph in shell mode.
+const shellPrompt = "! "
+
+// shellBlockLines bounds the output lines shown under "! cmd".
+const shellBlockLines = 30
+
+// shellContextBytes bounds the output handed to the model.
+const shellContextBytes = 30000
+
+// shellDoneMsg reports a finished shell-mode command.
+type shellDoneMsg struct {
+	command  string
+	stdout   string
+	stderr   string
+	exitCode int
+	err      error // the command could not be started
+}
+
+// enterShellMode switches the prompt to shell mode.
+func (m *model) enterShellMode() {
+	m.shellMode = true
+	m.input.Prompt = shellPrompt
+	m.input.PromptStyle = m.styles.accent
+	m.menuOpen = false
+	m.mentionOpen = false
+}
+
+// leaveShellMode restores the normal prompt.
+func (m *model) leaveShellMode() {
+	m.shellMode = false
+	m.input.Prompt = "❯ "
+	m.input.PromptStyle = m.styles.body
+}
+
+// userShell is the shell commands run in: $SHELL, else bash, else sh.
+func userShell() string {
+	if s := os.Getenv("SHELL"); s != "" {
+		return s
+	}
+	if p, err := exec.LookPath("bash"); err == nil {
+		return p
+	}
+	return "/bin/sh"
+}
+
+// runShell runs command in the user's shell. ctx cancels it (esc, ctrl+c).
+func runShell(ctx context.Context, command string) tea.Cmd {
+	return func() tea.Msg {
+		cmd := exec.CommandContext(ctx, userShell(), "-c", command)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		cmd.Stdin = nil
+		err := cmd.Run()
+		done := shellDoneMsg{command: command, stdout: stdout.String(), stderr: stderr.String()}
+		var exitErr *exec.ExitError
+		switch {
+		case err == nil:
+		case errors.As(err, &exitErr):
+			done.exitCode = exitErr.ExitCode()
+		default:
+			done.err = err
+		}
+		return done
+	}
+}
+
+// startShell echoes "! cmd" and runs it.
+func (m *model) startShell(command string) tea.Cmd {
+	m.history = append(m.history, RenderShellCommand(m.opts, command))
+	ctx, cancel := context.WithCancel(context.Background())
+	m.shellCancel = cancel
+	m.shellRunning = true
+	return runShell(ctx, command)
+}
+
+// finishShell renders a command's output and, unless it was interrupted,
+// hands it to the model.
+func (m *model) finishShell(msg shellDoneMsg) tea.Cmd {
+	interrupted := !m.shellRunning
+	m.shellRunning = false
+	if m.shellCancel != nil {
+		m.shellCancel()
+		m.shellCancel = nil
+	}
+	if interrupted {
+		return nil
+	}
+	m.history = append(m.history, RenderShellOutput(m.opts, msg, m.contentWidth()))
+	if m.running || m.opts.Client == nil {
+		return nil
+	}
+	m.startTurn()
+	return m.submit(shellTurnInput(msg))
+}
+
+// interruptShell stops a running shell-mode command.
+func (m *model) interruptShell() {
+	if m.shellCancel != nil {
+		m.shellCancel()
+		m.shellCancel = nil
+	}
+	m.shellRunning = false
+	m.history = append(m.history, m.styles.yellow.Render("  ⎿  Interrupted")+"\n\n")
+}
+
+// RenderShellCommand renders the echoed "! cmd" line.
+func RenderShellCommand(o Options, command string) string {
+	st := newStyles(o.Plain)
+	lines := strings.Split(strings.TrimRight(command, "\n"), "\n")
+	var b strings.Builder
+	for i, l := range lines {
+		if i == 0 {
+			b.WriteString(st.accent.Render("!") + " " + l + "\n")
+			continue
+		}
+		b.WriteString("  " + l + "\n")
+	}
+	return b.String()
+}
+
+// RenderShellOutput renders the ⎿ block under "! cmd": stdout, then stderr,
+// as the reference interleaves them, "(No output)" when both are empty, and
+// "… +N lines" past shellBlockLines. Lines are clipped to the width.
+func RenderShellOutput(o Options, d shellDoneMsg, width int) string {
+	st := newStyles(o.Plain)
+	type line struct {
+		text string
+		err  bool
+	}
+	var lines []line
+	for _, l := range splitOutput(d.stdout) {
+		lines = append(lines, line{text: l})
+	}
+	for _, l := range splitOutput(d.stderr) {
+		lines = append(lines, line{text: l, err: true})
+	}
+	if d.err != nil {
+		lines = append(lines, line{text: "Error: " + d.err.Error(), err: true})
+	}
+	if len(lines) == 0 {
+		lines = append(lines, line{text: "(No output)"})
+		if d.exitCode != 0 {
+			lines[0] = line{text: fmt.Sprintf("Error: Exit code %d", d.exitCode), err: true}
+		}
+	}
+	more := 0
+	if len(lines) > shellBlockLines {
+		more = len(lines) - shellBlockLines
+		lines = lines[:shellBlockLines]
+	}
+	room := max(10, width-5)
+	var b strings.Builder
+	for i, l := range lines {
+		prefix := "     "
+		if i == 0 {
+			prefix = "  " + st.dim.Render("⎿ ") + " "
+		}
+		text := truncate(l.text, room)
+		if l.err {
+			text = st.red.Render(text)
+		}
+		b.WriteString(prefix + text + "\n")
+	}
+	if more > 0 {
+		b.WriteString("     " + st.dim.Render(fmt.Sprintf("… +%d lines", more)) + "\n")
+	}
+	return b.String() + "\n"
+}
+
+// splitOutput splits command output into lines, dropping the final newline.
+func splitOutput(s string) []string {
+	s = strings.TrimRight(s, "\n")
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	out := strings.Split(s, "\n")
+	for i, l := range out {
+		out[i] = strings.TrimRight(l, "\r")
+	}
+	return out
+}
+
+// shellTurnInput is what the model receives for a shell-mode command: the
+// command and its output in the tags Claude Code uses, bounded in size.
+func shellTurnInput(d shellDoneMsg) string {
+	clip := func(s string) string {
+		if len(s) > shellContextBytes {
+			return s[:shellContextBytes] + fmt.Sprintf("\n… (%d bytes truncated)", len(s)-shellContextBytes)
+		}
+		return s
+	}
+	stderr := d.stderr
+	if d.err != nil {
+		stderr += d.err.Error()
+	}
+	var b strings.Builder
+	b.WriteString("The user ran a command in their shell (shell mode):\n")
+	b.WriteString("<bash-input>" + d.command + "</bash-input>\n")
+	b.WriteString("<bash-stdout>" + clip(strings.TrimRight(d.stdout, "\n")) + "</bash-stdout>\n")
+	b.WriteString("<bash-stderr>" + clip(strings.TrimRight(stderr, "\n")) + "</bash-stderr>\n")
+	if d.exitCode != 0 {
+		fmt.Fprintf(&b, "<bash-exit-code>%d</bash-exit-code>\n", d.exitCode)
+	}
+	return b.String()
+}
+
+// handleShellKey enters shell mode on "!" at an empty prompt and leaves it
+// on backspace at an empty prompt or esc. ok reports the key was consumed.
+func (m *model) handleShellKey(key string) (tea.Cmd, bool) {
+	empty := m.input.Value() == "" && len(m.pasteHead) == 0
+	switch {
+	case key == "!" && empty && !m.shellMode && m.viewKey == "":
+		m.enterShellMode()
+		return nil, true
+	case m.shellRunning && key == "esc":
+		m.interruptShell()
+		return nil, true
+	case m.shellMode && empty && (key == "backspace" || key == "esc"):
+		m.leaveShellMode()
+		return nil, true
+	}
+	return nil, false
+}
+
+// shellLine reports whether an entered line is a shell-mode command and
+// returns the command: the whole line in shell mode, or the rest of a line
+// that begins with "!" (pasted in one piece).
+func (m model) shellLine(text string) (string, bool) {
+	if m.shellMode {
+		return strings.TrimSpace(text), true
+	}
+	if m.viewKey == "" && strings.HasPrefix(text, "!") {
+		return strings.TrimSpace(text[1:]), true
+	}
+	return "", false
+}

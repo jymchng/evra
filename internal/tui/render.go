@@ -221,35 +221,6 @@ func CostVerb(turn int) string {
 	return CostVerbs[turn%len(CostVerbs)]
 }
 
-// ToolSummary describes what a turn did, e.g. "read 1 file" or "ran 2
-// commands". It is derived from the tool events seen on the stream.
-func ToolSummary(toolCalls int, tools []string) string {
-	if toolCalls == 0 {
-		return "0 tool calls"
-	}
-	files, commands, other := 0, 0, 0
-	for _, t := range tools {
-		switch strings.ToLower(t) {
-		case "read", "read_file", "view", "cat":
-			files++
-		case "bash", "shell", "exec", "command", "run":
-			commands++
-		default:
-			other++
-		}
-	}
-	switch {
-	case files == toolCalls:
-		return plural(files, "file", "files")
-	case commands == toolCalls:
-		return plural(commands, "command", "commands")
-	case other == toolCalls:
-		return plural(other, "tool call", "tool calls")
-	default:
-		return plural(toolCalls, "tool call", "tool calls")
-	}
-}
-
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return fmt.Sprintf("%d %s", n, one)
@@ -271,9 +242,16 @@ func RenderStatus(o Options, verb string, elapsed time.Duration, toolCalls int) 
 // e.g. RenderStatusSummary(o, "Thought", 4*time.Second, "read 1 file").
 func RenderStatusSummary(o Options, verb string, elapsed time.Duration, summary string) string {
 	st := newStyles(o.Plain)
-	line := fmt.Sprintf("%s for %s, %s", verb, shortDuration(elapsed), summary)
+	line := fmt.Sprintf("%s for %s", verb, shortDuration(elapsed))
+	if summary != "" {
+		line += ", " + summary
+	}
 	if o.Plain {
 		return line + "\n\n"
+	}
+	// As in Claude Code, a failure count closes the line in red.
+	if i := strings.LastIndex(line, " · "); i >= 0 && strings.HasSuffix(line, " failed") {
+		return st.dim.Render(line[:i+len(" · ")]) + st.red.Render(line[i+len(" · "):]) + "\n\n"
 	}
 	return st.dim.Render(line) + "\n\n"
 }
@@ -298,7 +276,10 @@ func RenderAssistant(o Options, text string, width int) string {
 
 // toolPreview extracts a short argument preview from a tool.start event so the
 // conversation line reads "Write(main.py)" or "Bash(go test ./...)".
-func toolPreview(tool string, data map[string]any) string {
+func toolPreview(tool string, data map[string]any) string { return toolPreviewN(tool, data, 60) }
+
+// toolPreviewN is toolPreview clipped to n cells, ending in "…" when cut.
+func toolPreviewN(tool string, data map[string]any, n int) string {
 	// A delegation reads "Agent(<description>)" like the reference; the
 	// description lives in the raw arguments, not the command preview.
 	if t := strings.ToLower(tool); t == "task" || t == "delegate" {
@@ -309,17 +290,17 @@ func toolPreview(tool string, data map[string]any) string {
 			}
 			if json.Unmarshal([]byte(raw), &args) == nil {
 				if args.Description != "" {
-					return truncate(previewOneLine(args.Description), 60)
+					return truncate(previewOneLine(args.Description), n)
 				}
 				if args.AgentID != "" {
-					return truncate(previewOneLine(args.AgentID), 60)
+					return truncate(previewOneLine(args.AgentID), n)
 				}
 			}
 		}
 	}
 	for _, key := range previewKeys[tool] {
 		if v, ok := data[key].(string); ok && v != "" {
-			return truncate(previewOneLine(v), 60)
+			return truncate(previewOneLine(v), n)
 		}
 	}
 	return ""

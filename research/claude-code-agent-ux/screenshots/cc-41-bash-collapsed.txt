@@ -1,0 +1,60 @@
+
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  gpt-6-luna · Claude Pro
+ ▝▝   ▝▝   /root/golang_projects/onlybash
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+❯ Run these four Bash commands as four separate Bash tool calls, one after another, and then reply only 'done': (1) pwd
+  && find . -maxdepth 2 -type f -name '*.md' | sed 's#^./##' | sort | head -n 40 | awk '{print NR": "$0}'  (2) seq 1
+  12  (3) true  (4) ls /definitely-not-here
+
+  Thought for 8s, listed 1 directory, ran 3 shell commands · 1 failed
+
+∷ Auto mode's built-in safety check ends by February 16, 2027. After that, actions that need a check ask you
+  first or don't run. This session uses the built-in check because the server-side check isn't getting through
+  localhost:4000. Auto mode will need a Claude model. Otherwise, use another permission mode. To keep auto mode,
+  ask whoever runs localhost:4000 to pass the check through:
+  https://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through
+
+● done
+
+✻ Brewed for 26s · done 1:10 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────── onlybash main ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent

@@ -161,7 +161,14 @@ on every `/v1` route. Clients find it through `~/.onlybash/daemon.lock`.
 `task.accepted`, `task.started`, `turn.start`, `model.delta`, `tool.start`,
 `tool.end`, `memory.updated`, `artifact.created`, `approval.required`,
 `task.checkpoint`, `task.completed`, `task.failed`, `task.cancelled`,
-`subagent.started`, `subagent.finished`.
+`subagent.started`, `subagent.progress`, `subagent.finished`.
+
+`tool.start` carries `tool_call_id`, `tool`, `arguments` and `command` (the
+call's command, path or agent id, bounded at 400 characters; clients clip it
+to their width). For shell tools `tool.end` carries `summary` (the first
+stdout line, `(No output)`, or `Error: Exit code N`), `output` (up to 12
+further stdout lines), `stderr` (stderr lines, at least the first two) and
+`more` (lines left out).
 
 ### Subagent lifecycle events
 
@@ -171,10 +178,20 @@ reports each child, so clients can show it without polling:
 ```text
 subagent.started   {"child_task_id":"tsk_c","agent_id":"agt_c","agent_name":"researcher",
                     "description":"Survey the code","background":true,"depth":1}
+subagent.progress  {"child_task_id":"tsk_c", …, "tool":"bash","command":"ls",
+                    "tool_uses":3,"tokens":12800}
 subagent.finished  {"child_task_id":"tsk_c","agent_id":"agt_c","agent_name":"researcher",
                     "description":"Survey the code","background":true,
-                    "state":"COMPLETED","elapsed_ms":21034,"error":"…only on failure"}
+                    "state":"COMPLETED","elapsed_ms":21034,"tool_uses":4,"tokens":34500,
+                    "error":"…only on failure"}
 ```
+
+Every subagent event also carries `tool_call_id`, the parent's `task` tool
+call that spawned the child, so a client can update that call's row in
+place. `subagent.progress` is recorded once per tool call the child makes
+(`tool_uses` counts them; `tokens` is the child's usage so far, when known);
+`subagent.finished` carries the final counts. A grandchild reports to its
+own parent only.
 
 `background` is true when the parent did not wait (`"wait": false`). A
 background child may finish after the parent task's stream has closed; its

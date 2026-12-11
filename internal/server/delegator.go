@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/jymchng/onlybash/internal/core"
@@ -88,8 +89,17 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 	d.announce(ctx, "subagent.started", childTask, child, opts, map[string]any{
 		"depth": d.depth + 1,
 	})
+	progress := &childProgress{}
+	ctx = withChildObserver(ctx, func(ev core.Event) {
+		if fields, ok := progress.observe(ev); ok {
+			d.announce(ctx, "subagent.progress", childTask, child, opts, fields)
+		}
+	})
 	defer func() {
 		final := map[string]any{"elapsed_ms": time.Since(started).Milliseconds()}
+		for k, v := range progress.totals() {
+			final[k] = v
+		}
 		if stored, serr := d.exec.srv.Store.GetTask(context.WithoutCancel(ctx), childTask.ID); serr == nil {
 			final["state"] = string(stored.State)
 			if stored.Error != "" {
@@ -134,6 +144,9 @@ func (d *delegator) announce(ctx context.Context, typ string, childTask *core.Ta
 		"agent_name":    child.Name,
 		"description":   opts.Description,
 		"background":    opts.Background,
+	}
+	if opts.ToolCallID != "" {
+		data["tool_call_id"] = opts.ToolCallID
 	}
 	for k, v := range extra {
 		data[k] = v
@@ -217,3 +230,62 @@ func childExecution(p core.ExecutionConfig, input string) core.ExecutionConfig {
 }
 
 func nowPtr() *time.Time { t := core.Now(); return &t }
+
+// childProgress tallies a child run's events for the parent's stream: the
+// session emits subagent.progress as the child works, and clients render
+// the spawning call's row from those events alone.
+type childProgress struct {
+	mu       sync.Mutex
+	toolUses int
+	tokens   int64
+}
+
+// observe folds one child event in. It reports the fields of a
+// subagent.progress event when the event is worth announcing (a tool call).
+func (p *childProgress) observe(ev core.Event) (map[string]any, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, k := range []string{"used_tokens", "tokens"} {
+		if n, ok := ev.Data[k].(int64); ok && n > p.tokens {
+			p.tokens = n
+		}
+		if n, ok := ev.Data[k].(int); ok && int64(n) > p.tokens {
+			p.tokens = int64(n)
+		}
+		if n, ok := ev.Data[k].(float64); ok && int64(n) > p.tokens {
+			p.tokens = int64(n)
+		}
+	}
+	if ev.Type != "tool.start" {
+		return nil, false
+	}
+	p.toolUses++
+	tool, _ := ev.Data["tool"].(string)
+	command, _ := ev.Data["command"].(string)
+	return map[string]any{
+		"tool_uses": p.toolUses,
+		"tokens":    p.tokens,
+		"tool":      tool,
+		"command":   command,
+	}, true
+}
+
+// totals are the final counts for subagent.finished.
+func (p *childProgress) totals() map[string]any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return map[string]any{"tool_uses": p.toolUses, "tokens": p.tokens}
+}
+
+type childObserverKey struct{}
+
+// withChildObserver makes a delegated run report each of its events to fn
+// as well as to its own task's stream.
+func withChildObserver(ctx context.Context, fn func(core.Event)) context.Context {
+	return context.WithValue(ctx, childObserverKey{}, fn)
+}
+
+func childObserverFrom(ctx context.Context) func(core.Event) {
+	fn, _ := ctx.Value(childObserverKey{}).(func(core.Event))
+	return fn
+}

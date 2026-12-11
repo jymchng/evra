@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Tool rows follow Claude Code.** `● Bash(…)` headers are clipped to the
+  window with `…` instead of mid-command; the `⎿` block shows the command's
+  real output (first line, up to 12 more, stderr in red, `(No output)`,
+  `Error: Exit code N`) instead of `Command completed`; the turn summary
+  names what was done (`Thought for 8s, listed 1 directory, ran 3 shell
+  commands · 1 failed`).
+- **Agent rows are event-driven.** The session emits `subagent.progress` for
+  each tool call a child makes, and every `subagent.*` event carries the
+  spawning `tool_call_id`; the TUI draws `● Agent(…)` from those events, so
+  the row moves from `Initializing…` through the child's latest tool calls to
+  `Done (N tool uses · Xk tokens · Ns)` in place.
+
+
 ### Fixed
 
 - `/model` now changes the model the agent's turns use; requests used to
@@ -22,6 +37,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Shell mode (`! <command>`).** `!` on an empty prompt switches the prompt
+  to a magenta `!`; Enter runs the line in your shell, shows `! <command>`
+  with its output, and passes the command and output to the model.
 - **`/autocompact` slider.** `/autocompact` with no argument opens an
   "Auto-compact window" sheet modelled on Claude Code's: `←/→` move a `▲`
   along `auto · 100k … 1m`, Enter saves the threshold, Esc leaves it

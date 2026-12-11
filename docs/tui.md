@@ -43,8 +43,30 @@ blank line. In shown once at the top of a session, never repeated.
 The live input box reuses the same glyph.
 
 **Status line above the answer.** Dim, indented two spaces: a verb in the past
-tense, elapsed time, and a count of what was done — e.g.
-`Thought for 4s, read 1 file`. This is the "what happened" summary.
+tense, elapsed time, and what was done, with a verb per kind of tool call —
+e.g. `Thought for 8s, listed 1 directory, ran 3 shell commands · 1 failed`.
+A shell command whose first real step is `ls`, `find`, `tree` or `fd` counts
+as listing a directory. With no tool calls the line is just `Thought for 8s`.
+
+**Shell tool rows.** `● Bash(<command>)` clipped to the window with `…`, then
+a `⎿` block with the command's real output: the first stdout line, up to 12
+more (`… +N lines` past that), stderr in red; `(No output)` for silence and
+`Error: Exit code N` for a failure.
+
+**Agent rows.** `● Agent(<description>)` is drawn from the session's
+`subagent.*` events, so it changes in place: `⎿  Initializing…`, then the
+child's last three tool calls (`+N more tool uses`), then
+`⎿  Done (4 tool uses · 34.5k tokens · 1m02s)`, `Error: …` or `Stopped`.
+
+**Shell mode.** `!` on an empty prompt turns the prompt glyph into a magenta
+`!` and the footer into `! for shell mode` (`Backspace` on the empty prompt or
+`Esc` leaves it). Enter runs the line in the user's `$SHELL`, in the client's
+working directory and with the user's own permissions — the user acting, not
+the agent — echoes it as `! <command>` with a `⎿` block of stdout and red
+stderr (30 lines, then `… +N lines`), then sends the command and its output
+to the model as the next turn in `<bash-input>` / `<bash-stdout>` /
+`<bash-stderr>` tags. `Esc` or `Ctrl+C` stops a running command. A line
+pasted as `!cmd` runs the same way.
 
 **Assistant message.** A filled accent bullet `●` at column 0, message text
 wrapped to the terminal width with a two-space hanging indent. Tool calls are
@@ -97,6 +119,7 @@ fallback, no box drawing).
 | `Tab` | Complete the highlighted slash command. |
 | `/` | Open the slash-command menu (filters as you type). |
 | `@` | Open the mention menu: agents by name/id, workspace files by path. Enter completes. |
+| `!` (empty prompt) | Shell mode: Enter runs the line in your shell and shares the output with the model. |
 | `?` | Toggle shortcut help. |
 
 ## Agents
