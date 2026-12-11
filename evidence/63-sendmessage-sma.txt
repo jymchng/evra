@@ -1,0 +1,40 @@
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · codex-auto-review
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/goalproj
+
+❯ Say only: ready
+
+Thought for 1s
+
+● ready
+
+✻ Brewed for 1s · 3.6k tokens · $0.01
+
+❯ Message from agent "onlybash-cli" (session ses_mxj935oc8fc04225953f3628). If it asks for an answer, reply
+  with send_message to="ses_mxj935oc8fc04225953f3628".
+
+  What is 17 times 3? Reply to me with the number.
+
+● SendMessage
+  ⎿  Message sent to onlybash-cli (it reads it before its next step)
+Thought for 1s, used 1 tool
+
+● 51
+
+✻ Pondered for 1s · 6.9k tokens · $0.02
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent
+

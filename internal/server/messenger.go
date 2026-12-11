@@ -1,0 +1,263 @@
+package server
+
+// messenger delivers send_message for one run. It reaches the run's own
+// subagents, the agent that spawned this one, and the other sessions this
+// daemon keeps. A recipient that is working gets the message as a notice
+// before its next model call; an idle one gets a new task in its session.
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/runtime"
+	"github.com/jymchng/onlybash/internal/store"
+)
+
+type messenger struct {
+	exec    *Executor
+	task    *core.Task
+	session *core.Session
+}
+
+var _ runtime.Messenger = (*messenger)(nil)
+
+// maxSessions bounds how many other sessions are listed.
+const maxSessions = 30
+
+// recipient is a runtime.Recipient with what delivery needs.
+type recipient struct {
+	runtime.Recipient
+	agentID string
+	aliases []string
+	last    *core.Task // the session's newest task
+}
+
+func (m *messenger) Recipients(ctx context.Context) ([]runtime.Recipient, error) {
+	all, err := m.recipients(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]runtime.Recipient, len(all))
+	for i, r := range all {
+		out[i] = r.Recipient
+	}
+	return out, nil
+}
+
+func (m *messenger) recipients(ctx context.Context) ([]*recipient, error) {
+	st := m.exec.srv.Store
+	tasks, err := st.ListTasks(ctx, store.TaskFilter{})
+	if err != nil {
+		return nil, err
+	}
+	bySession := map[string][]*core.Task{}
+	byID := map[string]*core.Task{}
+	for _, t := range tasks {
+		byID[t.ID] = t
+		if t.SessionID != "" {
+			bySession[t.SessionID] = append(bySession[t.SessionID], t)
+		}
+	}
+	for _, ts := range bySession {
+		sort.Slice(ts, func(i, j int) bool { return ts[i].CreatedAt.Before(ts[j].CreatedAt) })
+	}
+	mine := map[string]bool{}
+	for _, t := range bySession[m.session.ID] {
+		mine[t.ID] = true
+	}
+	mine[m.task.ID] = true
+
+	var out []*recipient
+	seen := map[string]bool{m.session.ID: true}
+	add := func(kind, sessionID, name string, aliases ...string) {
+		if sessionID == "" || seen[sessionID] {
+			return
+		}
+		seen[sessionID] = true
+		ts := bySession[sessionID]
+		r := &recipient{Recipient: runtime.Recipient{Name: name, Kind: kind, SessionID: sessionID, State: "idle"}, aliases: aliases}
+		for _, t := range ts {
+			if !t.State.Terminal() {
+				r.State = "busy"
+			}
+		}
+		if len(ts) > 0 {
+			r.last = ts[len(ts)-1]
+			r.agentID = r.last.AgentID
+		}
+		out = append(out, r)
+	}
+
+	// The agent that spawned this one.
+	if p := byID[m.task.ParentTaskID]; p != nil {
+		add("parent", p.SessionID, "parent", p.AgentID)
+	}
+	// This run's subagents (children of any task in this session).
+	for _, t := range tasks {
+		if t.ParentTaskID == "" || !mine[t.ParentTaskID] {
+			continue
+		}
+		name := t.Metadata["description"]
+		if ag, err := st.GetAgent(ctx, t.AgentID); err == nil {
+			if name == "" {
+				name = ag.Name
+			}
+			add("subagent", t.SessionID, name, t.ID, ag.ID, ag.Name)
+		} else {
+			add("subagent", t.SessionID, name, t.ID, t.AgentID)
+		}
+	}
+	// Other sessions on this machine, newest first; subagent sessions of
+	// other runs are left out.
+	sessions, err := st.ListSessions(ctx, store.SessionFilter{})
+	if err != nil {
+		return out, nil
+	}
+	sort.Slice(sessions, func(i, j int) bool { return sessions[i].UpdatedAt.After(sessions[j].UpdatedAt) })
+	n := 0
+	for _, s := range sessions {
+		if n >= maxSessions {
+			break
+		}
+		ts := bySession[s.ID]
+		if len(ts) == 0 || ts[0].ParentTaskID != "" {
+			continue
+		}
+		name := s.Title
+		if name == "" {
+			if ag, err := st.GetAgent(ctx, s.AgentID); err == nil {
+				name = ag.Name
+			}
+		}
+		add("session", s.ID, name)
+		n++
+	}
+	return out, nil
+}
+
+func (m *messenger) Send(ctx context.Context, to, message string) (*runtime.Delivery, error) {
+	all, err := m.recipients(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r := matchRecipient(all, to)
+	if r == nil {
+		names := make([]string, 0, len(all))
+		for _, c := range all {
+			names = append(names, fmt.Sprintf("%s (%s, %s)", c.Name, c.Kind, c.SessionID))
+		}
+		if len(names) == 0 {
+			return nil, fmt.Errorf("no agent called %q: there is no one to message yet", to)
+		}
+		return nil, fmt.Errorf("no agent called %q; you can message: %s", to, strings.Join(names, ", "))
+	}
+	text := runtime.MessageText(m.senderName(ctx), m.session.ID, message)
+	d := &runtime.Delivery{To: r.Name, SessionID: r.SessionID}
+	if r.State == "busy" {
+		if m.exec.srv.shells == nil {
+			return nil, fmt.Errorf("%s is busy and messages cannot be queued", r.Name)
+		}
+		m.exec.srv.shells.Notify(r.SessionID, text)
+		d.Status = "queued"
+		return d, nil
+	}
+	id, err := m.startTurn(ctx, r, text)
+	if err != nil {
+		return nil, err
+	}
+	d.Status, d.TaskID = "started", id
+	return d, nil
+}
+
+// matchRecipient finds `to` by session id, name or alias (case ignored),
+// or as a unique name prefix.
+func matchRecipient(all []*recipient, to string) *recipient {
+	want := strings.ToLower(strings.TrimSpace(to))
+	for _, r := range all {
+		if strings.ToLower(r.SessionID) == want || strings.ToLower(r.Name) == want {
+			return r
+		}
+		for _, a := range r.aliases {
+			if strings.ToLower(a) == want {
+				return r
+			}
+		}
+	}
+	var hit *recipient
+	for _, r := range all {
+		if want != "" && strings.HasPrefix(strings.ToLower(r.Name), want) {
+			if hit != nil {
+				return nil // ambiguous
+			}
+			hit = r
+		}
+	}
+	return hit
+}
+
+// senderName is how the recipient sees this agent.
+func (m *messenger) senderName(ctx context.Context) string {
+	if d := m.task.Metadata["description"]; d != "" {
+		return fmt.Sprintf("subagent %q", d)
+	}
+	if m.session.Title != "" {
+		return fmt.Sprintf("session %q", m.session.Title)
+	}
+	if ag, err := m.exec.srv.Store.GetAgent(ctx, m.task.AgentID); err == nil && ag.Name != "" {
+		return fmt.Sprintf("agent %q", ag.Name)
+	}
+	return "another agent"
+}
+
+// startTurn runs the message as a new task in the recipient's session.
+func (m *messenger) startTurn(ctx context.Context, r *recipient, text string) (string, error) {
+	if r.agentID == "" {
+		return "", fmt.Errorf("%s has no agent to run the message", r.Name)
+	}
+	ag, err := m.exec.srv.Store.GetAgent(ctx, r.agentID)
+	if err != nil {
+		return "", fmt.Errorf("load %s's agent: %w", r.Name, err)
+	}
+	meta := map[string]string{"message_from": m.session.ID}
+	exec := ag.Execution
+	if r.last != nil {
+		for _, k := range []string{ProjectDirKey, "description", "delegated", "worktree", "worktree_branch"} {
+			if v := r.last.Metadata[k]; v != "" {
+				meta[k] = v
+			}
+		}
+		if r.last.Execution.Mode != "" {
+			exec = r.last.Execution
+		}
+	}
+	t := &core.Task{
+		ID:           core.NewID(core.PrefixTask),
+		AgentID:      ag.ID,
+		SessionID:    r.SessionID,
+		ParentTaskID: "",
+		State:        core.TaskCreated,
+		Input:        text,
+		Execution:    exec,
+		Metadata:     meta,
+		CreatedAt:    core.Now(),
+		Version:      1,
+	}
+	if r.last != nil {
+		t.ParentTaskID = r.last.ParentTaskID // a subagent stays its parent's
+	}
+	accepted, err := t.State.TransitionTo(core.TaskAccepted)
+	if err != nil {
+		return "", err
+	}
+	t.State, t.AcceptedAt = accepted, nowPtr()
+	if err := m.exec.srv.Store.CreateTask(ctx, t); err != nil {
+		return "", fmt.Errorf("create task: %w", err)
+	}
+	if err := m.exec.Run(context.WithoutCancel(ctx), t.ID); err != nil {
+		return "", err
+	}
+	return t.ID, nil
+}

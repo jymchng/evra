@@ -182,7 +182,7 @@ func newModel(o Options) model {
 // it here (idempotent) guarantees the input cursor is visible and blinking.
 func (m model) Init() tea.Cmd {
 	return tea.Batch(m.input.Focus(), m.animTick(), m.loadHub(true), m.loadMentionSources(),
-		m.loadSkills(false), m.loadMCP(false, true))
+		m.loadSkills(false), m.loadMCP(false, true), scheduleInbox())
 }
 
 // agentsRefreshedMsg carries the live session count for the footer badge.
@@ -512,6 +512,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rootTasks = append(m.rootTasks, msg.taskID)
 		// Capture the session id so later turns continue this conversation.
 		return m, tea.Batch(m.openStream(msg.taskID), m.learnSession(msg.taskID), m.ensurePolling())
+
+	case inboxTickMsg:
+		return m, tea.Batch(m.checkInbox(), scheduleInbox())
+
+	case inboxMsg:
+		return m, m.applyInbox(msg.task)
 
 	case streamOpenedMsg:
 		m.stream = msg.stream

@@ -18,6 +18,12 @@ All notable changes to this project are documented here. The format follows
   /v1/shells/{id}`, `POST /v1/shells/{id}/kill`, `POST
   /v1/tasks/{id}/background`.
 
+- **`send_message`**, Claude Code's SendMessage: message your subagents,
+  the agent that spawned you, or another session on this machine. Without
+  `to` it lists recipients (busy or idle). A busy recipient reads the
+  message before its next model call; an idle one gets a new turn in its
+  session, which its TUI picks up and streams (the inbox). Messages say who
+  sent them and how to reply.
 - **Agents work in your project.** A run whose client sent its folder
   (the TUI always does) works there, as Claude Code does, instead of an
   empty session folder; its transcript and artifacts stay in the session

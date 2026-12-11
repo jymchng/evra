@@ -339,3 +339,23 @@ data: {"event_id":"evt_...","type":"task.completed","data":{"turns":3,"cost_usd"
 
 The stream closes after a terminal event (`task.completed`, `task.failed`,
 `task.cancelled`) or when the client disconnects.
+
+## Messages between agents (`send_message`)
+
+The `send_message {to, message}` tool reaches a run's subagents, its parent
+(for a subagent), and other top-level sessions in the same daemon (the 30
+most recently updated). Without `to` it returns `recipients[]` of
+`{name, kind: subagent|parent|session, session_id, state: busy|idle}`.
+
+Delivery: a **busy** recipient (a non-terminal task in its session) gets the
+message queued as a notice, read as a `<task-notification>` before its next
+model call; the result's `status` is `queued`. An **idle** recipient gets a
+new task in its session whose input is the framed message and whose
+metadata carries `message_from` (the sender's session id) plus the
+recipient's last `project_dir` / worktree; `status` is `started` and
+`task_id` names it. The TUI polls its own session every 2 s for such tasks
+(`GET /v1/tasks?session_id=…`) and streams them as turns.
+
+The framed message reads `Message from <sender> (session <id>). If it asks
+for an answer, reply with send_message to="<id>".` followed by the text.
+Messages to sessions on other machines are future work.

@@ -353,15 +353,16 @@ func toolPreviewN(tool string, data map[string]any, n int) string {
 // runtime packs the primary argument into "command" (see commandPreview in the
 // runtime loop), so that key is the universal fallback.
 var previewKeys = map[string][]string{
-	"bash":       {"command"},
-	"write":      {"path", "command"},
-	"edit":       {"path", "command"},
-	"read":       {"path", "command"},
-	"transcript": {"action", "command"},
-	"task":       {"agent_id", "command"},
-	"skill":      {"command"},
-	"web_fetch":  {"url", "command"},
-	"web_search": {"query", "command"},
+	"bash":         {"command"},
+	"write":        {"path", "command"},
+	"edit":         {"path", "command"},
+	"read":         {"path", "command"},
+	"transcript":   {"action", "command"},
+	"task":         {"agent_id", "command"},
+	"skill":        {"command"},
+	"web_fetch":    {"url", "command"},
+	"web_search":   {"query", "command"},
+	"send_message": {"to", "command"},
 }
 
 // previewOneLine collapses a multi-line value to its first line.
@@ -412,6 +413,8 @@ func toolDisplayName(name string) string {
 		return "BashOutput"
 	case "web_fetch":
 		return "Fetch"
+	case "send_message":
+		return "SendMessage"
 	case "web_search":
 		return "Web Search"
 	case "kill_shell":

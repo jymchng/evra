@@ -87,7 +87,9 @@ type Config struct {
 	NoWeb bool
 	// StateDir holds the run's artifact/ and memory/ folders when the
 	// workspace is the user's project (empty: inside the workspace).
-	StateDir  string
+	StateDir string
+	// Messenger delivers send_message (nil: the tool is not offered).
+	Messenger Messenger
 	Execution core.ExecutionConfig
 
 	Events      EventSink
