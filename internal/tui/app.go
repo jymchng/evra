@@ -105,25 +105,35 @@ type model struct {
 	fgShell        string   // tool call id of the foreground bash the turn waits on
 	toast          string   // a passing notice above the prompt
 	toastUntil     time.Time
-	autoTurn       bool            // the running turn was started by a shell's end
-	askCalls       map[string]bool // ask_user_question call ids (no tool row)
-	provider       string          // the agent's provider, as /model shows it
-	polling        bool            // an agentPollMsg tick is scheduled
-	loading        bool            // a tree fetch is in flight
-	chordX         bool            // ctrl+x pressed, awaiting ctrl+k
-	stopRequested  map[string]bool
-	files          []string
-	commandStart   time.Time
-	agents         int                // live session count for the footer badge
-	pasteHead      []string           // completed lines of a multi-line paste
-	sessionID      string             // conversation session, reused across turns
-	skillList      []skills.Skill     // this project's skills (extensions.go)
-	skillCmds      []slashCommand     // their slash-menu rows
-	mcpStatus      []mcp.Status       // MCP servers, as last fetched
-	shellMode      bool               // "!" typed on an empty prompt; see shell.go
-	shellRunning   bool               // a shell-mode command is running
-	shellCancel    context.CancelFunc // stops it
-	ctxPercent     int                // context used, as a share of the auto-compact threshold
+	autoTurn       bool       // the running turn was started by a shell's end
+	goal           *goalState // /goal, while set
+	info           *infoSheet // /status, /usage, /goal sheet
+	mcpPanel       *mcpSheet  // the /mcp panel
+	// Session totals for /usage and /status.
+	launched      time.Time
+	sessCost      float64
+	sessTokens    int64
+	sessAPI       time.Duration
+	sessTurns     int
+	sessTools     map[string]int
+	askCalls      map[string]bool // ask_user_question call ids (no tool row)
+	provider      string          // the agent's provider, as /model shows it
+	polling       bool            // an agentPollMsg tick is scheduled
+	loading       bool            // a tree fetch is in flight
+	chordX        bool            // ctrl+x pressed, awaiting ctrl+k
+	stopRequested map[string]bool
+	files         []string
+	commandStart  time.Time
+	agents        int                // live session count for the footer badge
+	pasteHead     []string           // completed lines of a multi-line paste
+	sessionID     string             // conversation session, reused across turns
+	skillList     []skills.Skill     // this project's skills (extensions.go)
+	skillCmds     []slashCommand     // their slash-menu rows
+	mcpStatus     []mcp.Status       // MCP servers, as last fetched
+	shellMode     bool               // "!" typed on an empty prompt; see shell.go
+	shellRunning  bool               // a shell-mode command is running
+	shellCancel   context.CancelFunc // stops it
+	ctxPercent    int                // context used, as a share of the auto-compact threshold
 
 	// Animation state: the glyph advances on a timer while the display verb
 	// persists for a few seconds, matching the captured reference.
@@ -145,11 +155,12 @@ func newModel(o Options) model {
 
 	plain := o.Plain || plainForced(o.Out)
 	m := model{
-		opts:   o,
-		styles: newStyles(plain),
-		plain:  plain,
-		input:  ti,
-		turn:   -1,
+		launched: time.Now(),
+		opts:     o,
+		styles:   newStyles(plain),
+		plain:    plain,
+		input:    ti,
+		turn:     -1,
 
 		agentNames:    map[string]string{},
 		stopRequested: map[string]bool{},
@@ -229,6 +240,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.bg != nil {
 			return m, m.handleBackgroundKey(msg)
+		}
+		if m.info != nil {
+			return m, m.handleInfoKey(msg)
+		}
+		if m.mcpPanel != nil {
+			return m, m.handleMCPKey(msg)
 		}
 		if m.bgFocus {
 			switch msg.String() {
@@ -449,6 +466,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.interrupts = 0
 			m.input.Reset()
 			m.pasteHead = nil
+			if m.goal != nil {
+				m.goal.paused = false // a message resumes a paused goal
+			}
 			m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth())))
 			m.startTurn()
 			return m, m.submit(text)
@@ -459,6 +479,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case shellsMsg:
 		return m, m.applyShells(msg)
+
+	case goalCheckedMsg:
+		return m, m.applyGoalCheck(msg)
 
 	case shellsTickMsg:
 		m.shellPollArmed = false
@@ -604,7 +627,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case resultMsg:
 		m.finishTurn(msg.final, msg.res, msg.err)
-		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling(), m.pollShells())
+		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling(), m.pollShells(), m.afterTurnGoal(msg.err))
 
 	case compactDoneMsg:
 		m.ctxPercent = 0
@@ -713,6 +736,9 @@ func (m *model) interrupt() {
 	m.cancel = nil
 	m.running = false
 	m.interrupts++
+	if m.goal != nil {
+		m.goal.paused = true // esc pauses a goal; a message resumes it
+	}
 	m.history = append(m.history, m.styles.yellow.Render("■ interrupted")+"\n\n")
 }
 
@@ -1010,6 +1036,16 @@ func (m *model) finishTurn(final *core.Event, res *client.TaskResult, err error)
 	if output == "" {
 		output = "task completed"
 	}
+	m.sessTurns++
+	m.sessCost += m.cost
+	m.sessTokens += m.tokens
+	m.sessAPI += elapsed
+	if m.sessTools == nil {
+		m.sessTools = map[string]int{}
+	}
+	for _, a := range m.toolActs {
+		m.sessTools[a.Name]++
+	}
 	summary := TurnSummary(m.toolActs)
 	m.history = append(m.history,
 		RenderStatusSummary(m.opts, "Thought", elapsed, summary)+
@@ -1088,6 +1124,12 @@ func (m model) layout() (string, []footerSpan) {
 	} else if m.bg != nil {
 		// And the Background dialog.
 		bottom.WriteString(m.renderBackgroundSheet(width))
+	} else if m.info != nil {
+		// And the Settings / Goal sheet.
+		bottom.WriteString(m.renderInfoSheet(width))
+	} else if m.mcpPanel != nil {
+		// And the /mcp panel.
+		bottom.WriteString(m.renderMCPSheet(width))
 	} else {
 		// Stack completed paste rows above the live input line.
 		inputRows := append([]string{}, m.pasteHead...)
@@ -1105,9 +1147,17 @@ func (m model) layout() (string, []footerSpan) {
 			Shells:     len(m.backgroundShells()),
 			BgFocus:    m.bgFocus,
 		}
+		// Claude Code's passing notice, then the goal, flush right above
+		// the prompt.
+		var notes []string
 		if time.Now().Before(m.toastUntil) && m.toast != "" {
-			// Claude Code's passing notice, flush right above the prompt.
-			t := m.styles.dim.Render(m.toast)
+			notes = append(notes, m.toast)
+		}
+		if g := m.goalIndicator(); g != "" {
+			notes = append(notes, g)
+		}
+		if len(notes) > 0 {
+			t := m.styles.dim.Render(strings.Join(notes, " · "))
 			bottom.WriteString(strings.Repeat(" ", max(0, width-lipgloss.Width(t)-1)) + t + "\n")
 		}
 		if m.panelFocus {

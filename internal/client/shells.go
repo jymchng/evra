@@ -67,3 +67,19 @@ func (c *Client) BackgroundTask(ctx context.Context, taskID string) (int, error)
 	err := c.do(ctx, "POST", "/v1/tasks/"+url.PathEscape(taskID)+"/background", nil, &out)
 	return out.Backgrounded, err
 }
+
+// GoalCheck is a /goal verdict.
+type GoalCheck struct {
+	Met    bool   `json:"met"`
+	Reason string `json:"reason"`
+	Tokens int64  `json:"tokens"`
+}
+
+// CheckGoal asks whether the session's conversation has met goal.
+func (c *Client) CheckGoal(ctx context.Context, sessionID, goal string) (*GoalCheck, error) {
+	var out GoalCheck
+	if err := c.do(ctx, "POST", "/v1/sessions/"+url.PathEscape(sessionID)+"/goal/check", map[string]string{"goal": goal}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

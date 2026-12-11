@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~/.claude/jobs/2e9bfe87/tmp/ccstudy
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  easel
+  MCP server
+
+  Status:        ✔ connected
+  Auth:          ✔ authenticated
+  URL:           http://127.0.0.1:35517
+  Plugin:        cc-plugin-easel
+  Capabilities:  1 tool
+
+  ❯ View tools
+    Reconnect
+    Disable in this project
+    Back
+
+  ↑/↓ to navigate · enter to select · esc to go back

@@ -43,6 +43,7 @@ type Server struct {
 	// extensions serves GET /v1/skills and GET /v1/mcp. Optional.
 	extensions Extensions
 	shells     *runtime.Shells
+	goalCheck  GoalChecker
 }
 
 // TaskExecutor launches a task in a session. It must return promptly after

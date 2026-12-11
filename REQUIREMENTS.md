@@ -19,7 +19,7 @@ Newest additions are at the end of each section.
 | P9 | Skills and MCP servers, studied from Claude Code and configured the same way (`SKILL.md`, `.mcp.json`, `mcpServers`, scopes, approval). | ✅ v0.8.22 |
 | P10 | Claude Code's ask-user tool (AskUserQuestion) in OnlyBash. | ✅ |
 | P12 | A `send_message` tool, as Claude Code's SendMessage: the agent messages its own subagents and other sessions on this machine (now); remote sessions later. | ⏳ (remote: future) |
-| P11 | Claude Code's `/goal` in OnlyBash. | ⏳ |
+| P11 | Claude Code's `/goal` in OnlyBash. | ✅ |
 
 ## Terminal UI
 
@@ -45,7 +45,8 @@ Newest additions are at the end of each section.
 | T19 | The start-up banner is the block-letter ONLYBASH logo with the tagline "── THE BASH-POWERED WORKSPACE ──". | ✅ |
 | T20 | Tool-call blocks are not cramped: one blank line between every `●` block (tool rows, agent rows, answers), as Claude Code, enforced by the layout rather than by each renderer. | ✅ |
 | T21 | Agents hub: ctrl+r renames a session; Space gives an immediate reply. Study Claude Code and align. | ⏳ |
-| T22 | `/goal`, `/usage`, `/status` and `/mcp` behave as Claude Code's (studied in tmux first). | ⏳ |
+| T22 | `/goal`, `/usage`, `/status` and `/mcp` behave as Claude Code's (studied in tmux first). | ✅ |
+| T23 | No `ctx 0%` (or cost) in the footer; the TUI may change anything to look like Claude Code. | ✅ |
 | T18 | `Bash(…)` can run in the background: the user presses ctrl+b, or the agent spawns it in the background; the footer shows `· <N> background tasks · ↓ to manage` (or `<P> shell(s)`) while any run, and agent rows show `waiting on 1 shell`. Study Claude Code and emulate it exactly. | ✅ |
 
 ## Documentation

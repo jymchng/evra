@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~/.claude/jobs/2e9bfe87/tmp/ccstudy
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  MCP servers
+  6 servers
+
+    claude.ai
+  ❯ ✔ claude.ai Claude Docs       9 tools
+    ⚠ claude.ai Gmail             needs sign-in
+    ⚠ claude.ai Google Calendar   needs sign-in
+    ⚠ claude.ai Google Drive      needs sign-in
+
+    Plugin MCPs (/plugin to manage)
+    ✔ easel                       1 tool
+
+    Other MCPs
+    ✔ claude-artifacts            42 tools
+
+  Learn more: https://code.claude.com/docs/en/mcp
+
+  ↑/↓ to navigate · enter to view · esc to close

@@ -160,6 +160,15 @@ POST /v1/agents/research-agent/tasks
 → 202 { "task_id": "tsk_...", "state": "CREATED" }
 ```
 
+## Goals (`/goal`)
+
+`POST /v1/sessions/{session_id}/goal/check` with `{"goal":"<condition>"}`
+asks the session agent's model, given the tail of the session transcript,
+whether the condition is met: `200 {"met":false,"reason":"No test run is
+shown.","tokens":812}`. The transcript is only read. The TUI calls it after
+each turn while a `/goal` is set and starts the next turn with the reason
+until it is met.
+
 ## Background shells
 
 The `bash` tool takes Claude Code's `description` (5-10 words) and

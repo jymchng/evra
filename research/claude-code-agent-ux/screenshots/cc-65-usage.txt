@@ -1,0 +1,45 @@
+ ▝▝   ▝▝   ~/.claude/jobs/2e9bfe87/tmp/ccstudy
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Current session
+  ████████████████████████████▍  ┃                   57% used
+  Resets 7pm (Europe/Berlin) · 3h 11m of 5h
+
+  Current week (all models)
+  ██████┃████████████████████                        54% used
+  Resets Dec 17, 7pm (Europe/Berlin) · day 1 of 7
+
+  What's contributing to your usage?
+  Approximate · sessions on this computer only
+
+  · Scanning local sessions…
+
+  Usage credits
+  You're out of usage credits · /usage-credits to buy more
+
+  Fast mode draws from usage credits, even if your plan has usage left.
+
+  Session
+  Estimated cost:         $0.0000
+  Total duration (API):   0s
+  Total duration (wall):  24s
+  Total code changes:     0 lines added, 0 lines removed
+  Usage:                  0 input, 0 output, 0 cache read, 0 cache write
+
+  ←/→ to switch · esc to close
+
+
+
+
+
+
+
+
+
+
+
+
+
+

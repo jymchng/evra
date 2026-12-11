@@ -553,6 +553,37 @@ func (e *Executor) CompactSession(ctx context.Context, sessionID, instructions s
 	return runtime.Compact(ctx, provider, modelName, tr, runtime.CompactManual, instructions)
 }
 
+// CheckGoal judges a /goal condition against the session's transcript with
+// the session agent's model.
+func (e *Executor) CheckGoal(ctx context.Context, sessionID, goal string) (*runtime.GoalCheck, error) {
+	s := e.srv
+	session, err := s.Store.GetSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	agent, err := s.Store.GetAgent(ctx, session.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	modelName := agent.Model
+	if modelName == "" && s.providers != nil {
+		modelName = s.providers.DefaultModel(ctx, agent.Provider)
+	}
+	provider, err := s.providerFor(agent.Provider)
+	if err != nil {
+		return nil, err
+	}
+	ws, err := e.workspace(session)
+	if err != nil {
+		return nil, err
+	}
+	tr := runtime.NewTranscript(filepath.Join(ws, "memory", "transcript.json"))
+	if err := tr.Load(); err != nil {
+		return nil, err
+	}
+	return runtime.CheckGoal(ctx, provider, modelName, tr, goal)
+}
+
 // promptCachePolicy reads the caching settings for one run; the runtime adds
 // the session id as the cache key.
 func promptCachePolicy() model.PromptCache {
