@@ -104,6 +104,11 @@ type Settings struct {
 	EnabledMcpjsonServers      []string `json:"enabledMcpjsonServers,omitempty"`
 	DisabledMcpjsonServers     []string `json:"disabledMcpjsonServers,omitempty"`
 
+	// SkillOverrides changes how skills reach the model, by name, as Claude
+	// Code's: "name-only", "user-invocable-only" or "off" (the /skills
+	// panel writes the project's settings.local.json).
+	SkillOverrides map[string]string `json:"skillOverrides,omitempty"`
+
 	// Comment is ignored; it lets a file document itself.
 	Comment string `json:"$comment,omitempty"`
 	// Schema is ignored; editors use it for completion.
@@ -307,6 +312,12 @@ func (s *Settings) merge(o *Settings) {
 	}
 	if o.PromptCacheTTL != "" {
 		s.PromptCacheTTL = o.PromptCacheTTL
+	}
+	for k, v := range o.SkillOverrides {
+		if s.SkillOverrides == nil {
+			s.SkillOverrides = map[string]string{}
+		}
+		s.SkillOverrides[k] = v
 	}
 	for k, v := range o.MCPServers {
 		if s.MCPServers == nil {

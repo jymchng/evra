@@ -26,7 +26,7 @@ var slashCommands = []slashCommand{
 	{Name: "/compact", Description: "Summarise the Conversation to Free Context"},
 	{Name: "/autocompact", Description: "Set How Full the Context Gets Before Auto-Summarizing"},
 	{Name: "/mcp", Description: "Show MCP Servers; /mcp approve|deny NAME for Project Servers"},
-	{Name: "/skills", Description: "List the Skills Agents Can Use Here"},
+	{Name: "/skills", Description: "List Available Skills"},
 	{Name: "/clear", Description: "Clear the Visible Transcript"},
 	{Name: "/quit", Description: "Exit OnlyBash"},
 }

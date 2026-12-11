@@ -39,9 +39,10 @@ Newest additions are at the end of each section.
 | T13 | UI follows standards: Bash rows show the clipped command, real output, and Claude Code's turn summary ("listed 1 directory, ran 3 shell commands"). | ✅ v0.8.21 |
 | T14 | `! <bash command>` shell mode. | ✅ v0.8.21 |
 | T15 | Agent rows are event-driven: the session emits events, the TUI ingests and renders them (`● Agent(…)` → `Done (N tool uses · Xk tokens · Ns)`). | ✅ v0.8.21 |
-| T16 | `/skills` behaves like Claude Code's (not a dump of every skill). | ⏳ |
+| T16 | `/skills` behaves like Claude Code's (not a dump of every skill). | ✅ |
 | T17 | The subagent transcript view looks exactly like the main (foreground) conversation. | ⏳ |
-| T18 | `Bash(…)` can run in the background: the user presses ctrl+b, or the agent spawns it in the background; the footer shows `<N> background task(s)` / `<P> shell(s)` while any run. Study Claude Code and emulate it exactly. | ⏳ |
+| T19 | The start-up banner is the block-letter ONLYBASH logo with the tagline "── THE BASH-POWERED WORKSPACE ──". | ⏳ |
+| T18 | `Bash(…)` can run in the background: the user presses ctrl+b, or the agent spawns it in the background; the footer shows `· <N> background tasks · ↓ to manage` (or `<P> shell(s)`) while any run, and agent rows show `waiting on 1 shell`. Study Claude Code and emulate it exactly. | ⏳ next |
 
 ## Documentation
 

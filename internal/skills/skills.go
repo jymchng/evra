@@ -68,6 +68,9 @@ type Skill struct {
 	// ModelInvocable is false with "disable-model-invocation: true" (the
 	// skill runs only when the user types /<name>).
 	ModelInvocable bool `json:"model_invocable"`
+	// Mode is the user's override from /skills (skillOverrides): "" (on),
+	// ModeNameOnly, ModeUserOnly or ModeOff.
+	Mode string `json:"mode,omitempty"`
 }
 
 // Root is one directory searched for skills.

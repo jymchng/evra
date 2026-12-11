@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~/.claude/jobs/2e9bfe87/tmp/ccskills
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Skills
+  2 of 15 skills · sorted by tokens
+
+  ⌕ hel
+
+  ❯ ✔ google-workspace   claude.ai sync · ~330 tokens
+    ✔ hello              user-only · project · < 20 tokens
+
+  ↓ to navigate · esc to clear

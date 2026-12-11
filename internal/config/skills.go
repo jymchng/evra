@@ -1,0 +1,121 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+
+	"github.com/jymchng/onlybash/internal/skills"
+)
+
+// SkillOverrides returns the skillOverrides in effect for projectDir ("" =
+// user settings only), lowest precedence first: Claude Code's
+// <project>/.claude/settings.json and settings.local.json (so its /skills
+// choices carry over), then OnlyBash's user, project and project-local
+// settings, then the managed file.
+func SkillOverrides(projectDir string) (map[string]string, error) {
+	out := map[string]string{}
+	add := func(m map[string]string) {
+		for k, v := range m {
+			out[k] = v
+		}
+	}
+	if projectDir != "" {
+		for _, f := range []string{"settings.json", "settings.local.json"} {
+			add(claudeSkillOverrides(filepath.Join(projectDir, ".claude", f)))
+		}
+	}
+	paths := []string{SettingsPath()}
+	if projectDir != "" {
+		shared, local := projectSettingsPaths(projectDir)
+		paths = append(paths, shared, local)
+	}
+	paths = append(paths, ManagedSettingsPath())
+	for _, p := range paths {
+		s, err := readSettings(p)
+		if err != nil {
+			return nil, err
+		}
+		add(s.SkillOverrides)
+	}
+	return out, nil
+}
+
+// claudeSkillOverrides reads skillOverrides from a Claude Code settings file,
+// ignoring every other key (and any error: it is not our file).
+func claudeSkillOverrides(path string) map[string]string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var f struct {
+		SkillOverrides map[string]string `json:"skillOverrides"`
+	}
+	if json.Unmarshal(data, &f) != nil {
+		return nil
+	}
+	return f.SkillOverrides
+}
+
+// SetSkillOverrides records /skills changes (name → mode, "" = on) in the
+// project's .onlybash/settings.local.json, or the user settings when there
+// is no project. An "on" entry is written as "on" only when a lower file
+// still overrides the skill; otherwise the key is removed.
+func SetSkillOverrides(projectDir string, changes map[string]string) error {
+	path := SettingsPath()
+	if projectDir != "" {
+		_, path = projectSettingsPaths(projectDir)
+	}
+	cur, err := readSettings(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	next := map[string]string{}
+	for k, v := range cur.SkillOverrides {
+		next[k] = v
+	}
+	names := make([]string, 0, len(changes))
+	for n := range changes {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		delete(next, n)
+		if m := changes[n]; skills.ValidMode(m) {
+			next[n] = m
+		}
+	}
+	write := func() error {
+		value := ""
+		if len(next) > 0 {
+			b, err := json.Marshal(next)
+			if err != nil {
+				return err
+			}
+			value = string(b)
+		}
+		return setSettingAt(path, "skillOverrides", value)
+	}
+	if err := write(); err != nil {
+		return err
+	}
+	// A skill switched back on must also beat another file's override.
+	still, err := SkillOverrides(projectDir)
+	if err != nil {
+		return err
+	}
+	again := false
+	for _, n := range names {
+		if changes[n] == "" && still[n] != "" && still[n] != "on" {
+			next[n] = "on"
+			again = true
+		}
+	}
+	if again {
+		return write()
+	}
+	return nil
+}

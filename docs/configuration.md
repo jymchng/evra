@@ -54,6 +54,7 @@ typos do not pass silently.
   "promptCacheTTL": "5m",             // 5m | 1h, where the provider lets the caller choose
   "autoCompact": true,                // summarise the conversation when it gets large
   "autoCompactTokens": 400000,        // context size that triggers it
+  "skillOverrides": { "pdf": "off" },  // name-only | user-invocable-only | off (see /skills)
   "mcpServers": {                     // MCP servers (see docs/skills-and-mcp.md)
     "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] }
   },

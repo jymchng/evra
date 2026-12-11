@@ -93,3 +93,38 @@ func TestFilesAndReadFileConfined(t *testing.T) {
 		}
 	}
 }
+
+func TestOverrides(t *testing.T) {
+	t.Parallel()
+	list := []Skill{
+		{Name: "a", Description: "Alpha skill.", ModelInvocable: true, UserInvocable: true},
+		{Name: "b", Description: "Beta.", ModelInvocable: true, UserInvocable: true},
+		{Name: "c", Description: "Gamma.", ModelInvocable: true, UserInvocable: true},
+		{Name: "d", Description: "Delta.", ModelInvocable: true, UserInvocable: true},
+	}
+	got := ApplyOverrides(list, map[string]string{"b": ModeNameOnly, "c": ModeUserOnly, "d": ModeOff, "a": "bogus"})
+	if got[0].Mode != "" || !got[0].ListedToModel() || got[0].ListingLine() != "- a: Alpha skill.\n" {
+		t.Fatalf("a: %+v", got[0])
+	}
+	if got[1].ListingLine() != "- b\n" || !got[1].ListedToModel() {
+		t.Fatalf("b: %+v", got[1])
+	}
+	if got[2].ListedToModel() || !got[2].Enabled() {
+		t.Fatalf("c: %+v", got[2])
+	}
+	if got[3].Enabled() || got[3].ListedToModel() {
+		t.Fatalf("d: %+v", got[3])
+	}
+	if list[2].Mode != "" || !list[2].ModelInvocable {
+		t.Fatal("input mutated")
+	}
+	m := ""
+	for _, want := range []string{ModeNameOnly, ModeUserOnly, ModeOff, ""} {
+		if m = NextMode(m); m != want {
+			t.Fatalf("cycle: %q want %q", m, want)
+		}
+	}
+	if TokensLabel(5) != "< 20 tokens" || TokensLabel(283) != "~280 tokens" {
+		t.Fatal(TokensLabel(5), TokensLabel(283))
+	}
+}

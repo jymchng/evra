@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **`/skills`** is Claude Code's panel, not a list in the transcript: search
+  (`/`), sort by tokens (`t`), and `space` to cycle a skill on → name-only →
+  user-only → off; `esc` saves to `skillOverrides` ("Updated 1 skill in this
+  project"). The runtime honours the overrides, which may also come from a
+  project's Claude Code settings. `GET /v1/skills` reports each skill's `mode`.
+
+### Changed
+
 - **Tool rows follow Claude Code.** `● Bash(…)` headers are clipped to the
   window with `…` instead of mid-command; the `⎿` block shows the command's
   real output (first line, up to 12 more, stderr in red, `(No output)`,

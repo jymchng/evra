@@ -97,7 +97,7 @@ func (m model) loadMCP(show, startup bool) tea.Cmd {
 func skillCommands(list []skills.Skill) []slashCommand {
 	var out []slashCommand
 	for _, s := range list {
-		if !s.UserInvocable {
+		if !s.UserInvocable || !s.Enabled() {
 			continue
 		}
 		desc := strings.Join(strings.Fields(s.Description), " ")
@@ -117,7 +117,7 @@ func (m *model) applySkills(msg skillsLoadedMsg) {
 	m.skillList = msg.list.Skills
 	m.skillCmds = skillCommands(msg.list.Skills)
 	if msg.show {
-		m.history = append(m.history, renderSkillList(m.styles, msg.list, m.contentWidth()))
+		m.openSkillsSheet(msg.list.Skills, msg.list.Problems)
 	}
 }
 
@@ -162,32 +162,6 @@ func mcpNotice(st []mcp.Status) string {
 		return ""
 	}
 	return strings.Join(parts, " · ") + " · /mcp"
-}
-
-// renderSkillList renders /skills.
-func renderSkillList(st styles, list *client.SkillList, width int) string {
-	var b strings.Builder
-	b.WriteString("  " + st.bold.Render("Skills") + "\n")
-	if len(list.Skills) == 0 {
-		b.WriteString(st.dim.Render("  No skills. Add a SKILL.md under ~/.onlybash/skills/<name>/ or ./.claude/skills/<name>/") + "\n")
-	}
-	nameW := 0
-	for _, s := range list.Skills {
-		nameW = max(nameW, len(s.Name)+1)
-	}
-	for _, s := range list.Skills {
-		name := "/" + s.Name + strings.Repeat(" ", nameW-len(s.Name)-1)
-		meta := string(s.Scope)
-		if !s.ModelInvocable {
-			meta += " · you only"
-		}
-		desc := truncate(strings.Join(strings.Fields(s.Description), " "), max(10, width-nameW-len(meta)-10))
-		b.WriteString("  " + name + "  " + st.dim.Render(desc+" · "+meta) + "\n")
-	}
-	for _, p := range list.Problems {
-		b.WriteString("  " + st.yellow.Render(truncate("⚠ "+p, max(10, width-4))) + "\n")
-	}
-	return b.String() + "\n"
 }
 
 // renderMCPList renders /mcp.

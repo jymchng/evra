@@ -44,7 +44,7 @@ const maxSkillListing = 16000
 func (e *EngineImpl) skillTool(cfg *Config) (tool, bool) {
 	var listed []skills.Skill
 	for _, s := range cfg.Skills {
-		if s.ModelInvocable {
+		if s.ListedToModel() {
 			listed = append(listed, s)
 		}
 	}
@@ -56,7 +56,7 @@ func (e *EngineImpl) skillTool(cfg *Config) (tool, bool) {
 	b.WriteString("Call it with a skill's name to receive its instructions, the directory it lives in and the files beside it; call it again with \"file\" to read one of those files. ")
 	b.WriteString("Available skills:\n")
 	for i, s := range listed {
-		line := fmt.Sprintf("- %s: %s\n", s.Name, strings.Join(strings.Fields(s.Description), " "))
+		line := s.ListingLine()
 		if b.Len()+len(line) > maxSkillListing {
 			fmt.Fprintf(&b, "- … %d more (call with any name to list them all)\n", len(listed)-i)
 			break
@@ -175,7 +175,7 @@ func userPrompt(cfg *Config) string {
 		name, args = name[:i], name[i+1:]+" "+args
 	}
 	sk, ok := skills.Find(cfg.Skills, name)
-	if !ok || !sk.UserInvocable {
+	if !ok || !sk.UserInvocable || !sk.Enabled() {
 		return p
 	}
 	body, err := sk.Body()

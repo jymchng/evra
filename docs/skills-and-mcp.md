@@ -47,7 +47,20 @@ directory.
 **How you use them.** Type `/<name> [arguments]` in the TUI; every
 user-invocable skill is in the `/` menu. The runtime replaces the line with the
 skill's instructions (tagged `<command-name>/<name></command-name>`) before the
-model sees it. `/skills` lists them; so does `onlybash skills`.
+model sees it. `/skills` opens a panel to search, sort and switch them; `onlybash
+skills` lists them.
+
+**Turning skills down.** As in Claude Code, `skillOverrides` maps a skill name
+to `"name-only"` (listed to the model by name alone, saving context),
+`"user-invocable-only"` (hidden from the model; `/<name>` still runs it) or
+`"off"`. The `/skills` panel writes it to the project's
+`.onlybash/settings.local.json`; it may also sit in any OnlyBash settings file,
+and a project's Claude Code `.claude/settings.json` / `settings.local.json`
+choices are read too (OnlyBash's own files win).
+
+```json
+{ "skillOverrides": { "pdf": "off", "release-notes": "name-only" } }
+```
 
 Note that the agent's shell runs in its sandboxed session workspace. A skill's
 scripts are readable through the `skill` tool, and the model may copy one into
