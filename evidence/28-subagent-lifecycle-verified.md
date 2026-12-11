@@ -51,3 +51,24 @@ recent task between turns).
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/v1/tasks/{task_id}/subagents` | Child tasks with `parent_task_id` = the given task |
+
+## 4. Parallel spawning
+
+One parent turn asked for three subagents at once:
+
+```
+POST /v1/agents/{fan}/tasks {"input": "Spawn three subagents in parallel by
+  calling the task tool three times in one turn: a1 count to 5, a2 name three
+  colors, a3 say hi. Then summarize."}
+→ 3 children, all COMPLETED, total elapsed 31s
+```
+
+```
+children: 3
+  COMPLETED | count to 5        | 1, 2, 3, 4, 5
+  COMPLETED | name three colors | Red, blue, green.
+  COMPLETED | say hi            | Hi!
+```
+
+Each child ran in its own engine and session (the executor builds one engine
+per run, so `EngineImpl.runSerial` cannot serialize siblings).
