@@ -1,0 +1,40 @@
+ ▐▛███▛█   EVRA v0.1.0-dev
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/parity
+
+❯ Write a file called greeting.txt with three lines: hello, world, and goodbye. Be brief.
+
+● Write(greeting.txt)
+  ⎿  Wrote 3 lines to greeting.txt
+      1 hello
+      2 world
+      3 goodbye
+  Thought for 6s, 1 tool call
+
+● Created `greeting.txt` with the three requested lines.
+
+✻ Brewed for 6s · 3.3k tokens · $0.01
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  [AUTONOMOUS]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ctx 0% · ← 1 agents
+
+
