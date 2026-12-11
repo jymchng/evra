@@ -3,7 +3,7 @@ package client
 import (
 	"context"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // AgentCreate is the request body for creating an agent.

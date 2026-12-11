@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 func plainOpts() Options {
@@ -24,7 +24,7 @@ func plainOpts() Options {
 func TestRenderHeaderPlain(t *testing.T) {
 	t.Parallel()
 	got := RenderHeader(plainOpts(), 80)
-	for _, want := range []string{"EVRA v0.1.0", "claude-sonnet-5-5", "autonomous", "freehand", "/home/user/project"} {
+	for _, want := range []string{"OnlyBash v0.1.0", "claude-sonnet-5-5", "autonomous", "freehand", "/home/user/project"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("header missing %q:\n%s", want, got)
 		}

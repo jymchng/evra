@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/config"
+	"github.com/jymchng/onlybash/internal/config"
 )
 
 func testConfig(t *testing.T) *config.Config {

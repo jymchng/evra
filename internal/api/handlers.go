@@ -10,8 +10,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/store"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/store"
 )
 
 // maxBodyBytes bounds request bodies.

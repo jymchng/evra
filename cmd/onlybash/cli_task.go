@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jymchng/evra/internal/client"
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 func init() { subcommands["task"] = runTask }
 
-// runTask dispatches `evra task <subcommand>`.
+// runTask dispatches `onlybash task <subcommand>`.
 func runTask(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, taskUsage)
@@ -38,12 +38,12 @@ func runTask(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stdout, taskUsage)
 		return exitOK
 	default:
-		fmt.Fprintf(stderr, "evra task: unknown subcommand %q\n\n%s", sub, taskUsage)
+		fmt.Fprintf(stderr, "onlybash task: unknown subcommand %q\n\n%s", sub, taskUsage)
 		return exitUsage
 	}
 }
 
-const taskUsage = `usage: evra task <command> [flags] [args]
+const taskUsage = `usage: onlybash task <command> [flags] [args]
 
 Commands:
   submit [--agent ID] [--mode M] [--idempotency-key K] <prompt>
@@ -54,9 +54,9 @@ Commands:
   result <task_id>
 `
 
-// taskSubmit implements `evra task submit`.
+// taskSubmit implements `onlybash task submit`.
 func taskSubmit(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra task submit", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash task submit", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 	agent := fs.String("agent", "", "agent id (an ephemeral agent is created when empty)")
@@ -106,9 +106,9 @@ func taskSubmit(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// taskGet implements `evra task get`.
+// taskGet implements `onlybash task get`.
 func taskGet(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra task get", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash task get", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 
@@ -152,9 +152,9 @@ func taskGet(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// taskList implements `evra task list`.
+// taskList implements `onlybash task list`.
 func taskList(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra task list", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash task list", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 	agent := fs.String("agent", "", "filter by agent id")
@@ -191,9 +191,9 @@ func taskList(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// taskWatch implements `evra task watch`: it streams events until terminal.
+// taskWatch implements `onlybash task watch`: it streams events until terminal.
 func taskWatch(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra task watch", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash task watch", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 
@@ -260,7 +260,7 @@ func watchTask(ctx context.Context, c *client.Client, taskID string, stdout, std
 			fmt.Fprintln(stdout, st.accent("  ⚠ approval required"))
 		case "task.failed":
 			msg, _ := ev.Data["error"].(string)
-			fmt.Fprintf(stderr, "evra: task failed: %s\n", msg)
+			fmt.Fprintf(stderr, "onlybash: task failed: %s\n", msg)
 			return exitError
 		case "task.cancelled":
 			fmt.Fprintln(stdout, "■ CANCELLED")
@@ -329,9 +329,9 @@ func indentContinuation(text, prefix string) string {
 	return strings.ReplaceAll(strings.TrimRight(text, "\n"), "\n", "\n"+prefix)
 }
 
-// taskCancel implements `evra task cancel`.
+// taskCancel implements `onlybash task cancel`.
 func taskCancel(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra task cancel", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash task cancel", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 
@@ -356,9 +356,9 @@ func taskCancel(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// taskResult implements `evra task result`.
+// taskResult implements `onlybash task result`.
 func taskResult(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra task result", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash task result", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 

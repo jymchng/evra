@@ -1,4 +1,4 @@
-# EVRA
+# OnlyBash
 
 Autonomous Agent Infrastructure in Go — an Agent API over a Freehand runtime,
 wired together by a distributed session fabric.
@@ -6,7 +6,7 @@ wired together by a distributed session fabric.
 > Standardise how agents communicate, but do not standardise how they think or
 > execute.
 
-EVRA implements three ideas from the agent-harness research papers in
+OnlyBash implements three ideas from the agent-harness research papers in
 [docs/](docs/):
 
 * **The Agent API** — agents are programmable services with identity,
@@ -21,13 +21,13 @@ EVRA implements three ideas from the agent-harness research papers in
 ## Install
 
 ```sh
-go install github.com/jymchng/evra/cmd/evra@latest
+go install github.com/jymchng/onlybash/cmd/onlybash@latest
 ```
 
 or:
 
 ```sh
-git clone https://github.com/jymchng/evra && cd evra && make build
+git clone https://github.com/jymchng/onlybash && cd onlybash && make build
 ```
 
 Requires Go 1.26+.
@@ -37,24 +37,24 @@ Requires Go 1.26+.
 ```sh
 # Start the API server (in-memory store + fabric by default).
 export ANTHROPIC_API_KEY=sk-...
-evra server
+onlybash server
 
 # In another shell — define an agent, submit a task, stream its progress.
-evra agent create --name research-agent --model claude-sonnet-5-5 --mode autonomous
-evra task submit --agent research-agent "Explain the CAP theorem with a worked example"
-evra task watch tsk_...
+onlybash agent create --name research-agent --model claude-sonnet-5-5 --mode autonomous
+onlybash task submit --agent research-agent "Explain the CAP theorem with a worked example"
+onlybash task watch tsk_...
 ```
 
 Or run a single task without the server:
 
 ```sh
-evra run --model claude-sonnet-5-5 "Summarise README.md in three bullets"
+onlybash run --model claude-sonnet-5-5 "Summarise README.md in three bullets"
 ```
 
 Interactive terminal client (Claude-Code-style TUI):
 
 ```sh
-evra chat --agent research-agent
+onlybash chat --agent research-agent
 ```
 
 ## Configuration
@@ -64,24 +64,24 @@ settings:
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `EVRA_PROVIDER` | `anthropic` | `anthropic`, `openai`, `fake`. |
-| `EVRA_MODEL` | `claude-sonnet-5-5` | Passed through to the provider. |
-| `EVRA_BASE_URL` | — | Point at any OpenAI-compatible endpoint (vLLM, proxies). |
-| `EVRA_TRANSPORT` | `memory` | `nats` enables JetStream-backed fabric. |
-| `EVRA_DB_URL` | — | PostgreSQL DSN; omit for in-memory. |
-| `EVRA_EXECUTOR` | `local` | `docker` for container isolation. |
-| `EVRA_API_TOKEN` | — | Enables bearer auth on `/v1`. |
+| `ONLYBASH_PROVIDER` | `anthropic` | `anthropic`, `openai`, `fake`. |
+| `ONLYBASH_MODEL` | `claude-sonnet-5-5` | Passed through to the provider. |
+| `ONLYBASH_BASE_URL` | — | Point at any OpenAI-compatible endpoint (vLLM, proxies). |
+| `ONLYBASH_TRANSPORT` | `memory` | `nats` enables JetStream-backed fabric. |
+| `ONLYBASH_DB_URL` | — | PostgreSQL DSN; omit for in-memory. |
+| `ONLYBASH_EXECUTOR` | `local` | `docker` for container isolation. |
+| `ONLYBASH_API_TOKEN` | — | Enables bearer auth on `/v1`. |
 
 ## What it looks like
 
 ```
-$ evra agent create --name research-agent --model claude-sonnet-5-5 --mode autonomous
+$ onlybash agent create --name research-agent --model claude-sonnet-5-5 --mode autonomous
 created agent agt_01J9F...  research-agent   mode=autonomous  max_budget=$5.00
 
-$ evra task submit --agent research-agent "Compare MCP and A2A"
+$ onlybash task submit --agent research-agent "Compare MCP and A2A"
 task tsk_01J9G...  state=CREATED
 
-$ evra task watch tsk_01J9G...
+$ onlybash task watch tsk_01J9G...
 CREATED → ACCEPTED → RUNNING
 ● turn 1  model.delta streamed
 ⏺ bash    rg -l "MCP|A2A" docs/
@@ -92,7 +92,7 @@ CREATED → ACCEPTED → RUNNING
 ## Repository layout
 
 ```
-cmd/evra          CLI: server, run, chat, agent, task, session
+cmd/onlybash          CLI: server, run, chat, agent, task, session
 internal/api      HTTP Agent API, SSE, auth, error model
 internal/core     Domain model and AMP envelope
 internal/fabric   Session registry + transports + routing
@@ -124,7 +124,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design, and
 ```sh
 make test     # unit + integration tests
 make lint     # go vet + gofmt check
-make build    # build ./bin/evra
+make build    # build ./bin/onlybash
 make e2e      # end-to-end suite with a fake model provider
 ```
 
@@ -136,7 +136,7 @@ Apache-2.0. See [LICENSE](LICENSE).
 
 The PRD is implemented end to end and released:
 
-* **v0.1.2** — [release](https://github.com/jymchng/evra/releases) with binaries
+* **v0.1.2** — [release](https://github.com/jymchng/onlybash/releases) with binaries
   for linux/darwin/windows on amd64 and arm64.
 * All packages pass `go test -race ./...` and the e2e suite
   (`go test -race -tags e2e ./test/e2e/...`).
@@ -147,11 +147,11 @@ Verified against a live model: an autonomous agent created a file through the
 sandboxed `bash` tool, verified it, and streamed its progress to the CLI:
 
 ```
-$ evra task submit --agent research-agent --wait "Create hello.txt ..."
-  ⏺ bash  printf 'hello from evra' > hello.txt && cat hello.txt
+$ onlybash task submit --agent research-agent --wait "Create hello.txt ..."
+  ⏺ bash  printf 'hello from onlybash' > hello.txt && cat hello.txt
   Thought for 3s, 1 tool call
 
-● Created `hello.txt` and verified it contains `hello from evra`.
+● Created `hello.txt` and verified it contains `hello from onlybash`.
 
 ✻ Brewed for 3s
 ```

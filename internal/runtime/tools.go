@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
 )
 
 // Delegator forwards a subtask to another agent. The runtime only knows this

@@ -1,5 +1,5 @@
 GO      ?= go
-BIN     ?= ./bin/evra
+BIN     ?= ./bin/onlybash
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 
@@ -9,10 +9,10 @@ all: lint test build
 
 build:
 	@mkdir -p ./bin
-	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/evra
+	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/onlybash
 
 install:
-	$(GO) install -trimpath -ldflags '$(LDFLAGS)' ./cmd/evra
+	$(GO) install -trimpath -ldflags '$(LDFLAGS)' ./cmd/onlybash
 
 test:
 	$(GO) test -race -count=1 ./...
@@ -32,7 +32,7 @@ fmt:
 	gofmt -w .
 
 run:
-	$(GO) run ./cmd/evra server
+	$(GO) run ./cmd/onlybash server
 
 tidy:
 	$(GO) mod tidy

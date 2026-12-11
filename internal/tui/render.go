@@ -1,4 +1,4 @@
-// Package tui implements the EVRA terminal client, styled after Claude Code's
+// Package tui implements the OnlyBash terminal client, styled after Claude Code's
 // terminal interface. See docs/tui.md for the visual language.
 package tui
 
@@ -12,8 +12,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/jymchng/evra/internal/client"
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // Plain is true when output must be free of ANSI styling.
@@ -112,9 +112,9 @@ func RenderHeader(o Options, width int) string {
 	st := newStyles(o.Plain)
 	var b strings.Builder
 
-	product := "EVRA"
+	product := "OnlyBash"
 	if o.Version != "" {
-		product = "EVRA " + versionLabel(o.Version)
+		product = "OnlyBash " + versionLabel(o.Version)
 	}
 	facts := []string{}
 	if o.Model != "" {

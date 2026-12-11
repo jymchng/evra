@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/jymchng/evra/internal/client"
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 func init() { subcommands["session"] = runSession }
 
-// runSession dispatches `evra session <subcommand>`.
+// runSession dispatches `onlybash session <subcommand>`.
 func runSession(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, sessionUsage)
@@ -33,12 +33,12 @@ func runSession(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stdout, sessionUsage)
 		return exitOK
 	default:
-		fmt.Fprintf(stderr, "evra session: unknown subcommand %q\n\n%s", sub, sessionUsage)
+		fmt.Fprintf(stderr, "onlybash session: unknown subcommand %q\n\n%s", sub, sessionUsage)
 		return exitUsage
 	}
 }
 
-const sessionUsage = `usage: evra session <command> [flags] [args]
+const sessionUsage = `usage: onlybash session <command> [flags] [args]
 
 Commands:
   create --agent ID      Start a session for an agent
@@ -48,9 +48,9 @@ Commands:
   transcript <session_id>  Print the working-memory transcript
 `
 
-// sessionCreate implements `evra session create`.
+// sessionCreate implements `onlybash session create`.
 func sessionCreate(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra session create", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash session create", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 	agent := fs.String("agent", "", "agent id (required)")
@@ -79,9 +79,9 @@ func sessionCreate(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// sessionList implements `evra session list`.
+// sessionList implements `onlybash session list`.
 func sessionList(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra session list", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash session list", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 	agent := fs.String("agent", "", "filter by agent id")
@@ -118,9 +118,9 @@ func sessionList(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// sessionGet implements `evra session get`.
+// sessionGet implements `onlybash session get`.
 func sessionGet(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra session get", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash session get", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 
@@ -156,9 +156,9 @@ func sessionGet(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// sessionClose implements `evra session close`.
+// sessionClose implements `onlybash session close`.
 func sessionClose(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra session close", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash session close", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 
@@ -183,9 +183,9 @@ func sessionClose(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// sessionTranscript implements `evra session transcript`.
+// sessionTranscript implements `onlybash session transcript`.
 func sessionTranscript(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra session transcript", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash session transcript", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 

@@ -1,4 +1,4 @@
-// Package core defines the shared domain model of EVRA: agents, sessions,
+// Package core defines the shared domain model of OnlyBash: agents, sessions,
 // tasks, artifacts, checkpoints and the message envelope used by the
 // Distributed Agent Session Fabric (DASF).
 //
@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// ProtocolVersion is the version of the EVRA Agent Message Protocol (AMP)
+// ProtocolVersion is the version of the OnlyBash Agent Message Protocol (AMP)
 // envelope. It is stamped on every message.
 const ProtocolVersion = "1.0"
 

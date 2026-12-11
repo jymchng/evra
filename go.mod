@@ -1,4 +1,4 @@
-module github.com/jymchng/evra
+module github.com/jymchng/onlybash
 
 go 1.26.0
 

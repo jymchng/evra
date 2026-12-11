@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
 )
 
 // checkpointEvery is how many turns pass between routine checkpoints. A tool

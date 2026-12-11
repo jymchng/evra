@@ -86,7 +86,7 @@ func TestCLINoArgsIsUsage(t *testing.T) {
 func TestCLIVersion(t *testing.T) {
 	t.Parallel()
 	code, out, _ := run("version")
-	if code != exitOK || !strings.Contains(out, "evra") {
+	if code != exitOK || !strings.Contains(out, "onlybash") {
 		t.Fatalf("code %d out %q", code, out)
 	}
 }

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
 )
 
 // BudgetMeter is the default Meter. It tracks tokens, spend, turns and wall

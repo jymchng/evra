@@ -1,10 +1,10 @@
-# EVRA TUI — visual language
+# OnlyBash TUI — visual language
 
 The runtime behaviour documented here is validated against live captures of
 Claude Code v2.1.339 in `docs/tui-reference.md` (spinner timing, tool-call
 rendering, slash menu) and `evidence/06`–`10`.
 
-The `evra chat` / `evra run` client deliberately mirrors the visual language of
+The `onlybash chat` / `onlybash run` client deliberately mirrors the visual language of
 Claude Code's terminal UI, because operators already have muscle memory for it.
 Reference captured interactively from Claude Code v2.1.339 running against a
 local model via tmux.
@@ -12,7 +12,7 @@ local model via tmux.
 ## Layout
 
 ```
- ▐▛███▛█   EVRA v0.1.0
+ ▐▛███▛█   OnlyBash v0.1.0
 ▝▜██████▀  claude-sonnet-5-5 · autonomous · freehand
  ▝▝   ▝▝   /home/user/project
 
@@ -21,7 +21,7 @@ local model via tmux.
   Thought for 4s, read 1 file
 
 ● This repository implements a Freehand agent runtime. The entry point is
-  cmd/evra/main.go, which wires the API, fabric and runtime together...
+  cmd/onlybash/main.go, which wires the API, fabric and runtime together...
 
 ✻ Brewed for 18s · 12.4k tokens · $0.04
 
@@ -141,7 +141,7 @@ All commands call the real API; none are decorative:
 | `/clear` | Clear the visible transcript and restore the header. |
 | `/subagents` | List the subagents this session spawned (agent, state, brief). |
 | `/tasks` | Background-agent sheet: Running, Completed (last 30s), collapsible "Earlier in this session"; Enter views. |
-| `/quit` | Exit evra. |
+| `/quit` | Exit onlybash. |
 
 ## Working-state animation
 
@@ -189,11 +189,11 @@ From Claude Code v2.1.339, local model via `localhost:4000`:
   ⏵⏵ auto mode on (shift+tab to cycle) · ← 3 agents
 ```
 
-Mapping to EVRA:
+Mapping to OnlyBash:
 
-| Claude Code | EVRA |
+| Claude Code | OnlyBash |
 | --- | --- |
-| `Claude Code v2.1.339` | `EVRA v0.1.0` |
+| `Claude Code v2.1.339` | `OnlyBash v0.1.0` |
 | `gpt-6-luna with xhigh effort · API Usage Billing` | `<model> · <mode> · freehand` |
 | `Thought for 15s, listed 1 directory` | `<verb> for <n>s, <n> tool calls` |
 | `✻ Brewed for 18s · done 6:19 PM` | `✻ Brewed for 18s · 12.4k tokens · $0.04` |

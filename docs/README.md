@@ -1,4 +1,4 @@
-# EVRA documentation
+# OnlyBash documentation
 
 | Document | Read it when |
 | --- | --- |
@@ -7,8 +7,8 @@
 | [api.md](api.md) | You are calling or changing the HTTP Agent API. |
 | [protocol.md](protocol.md) | You are touching the AMP envelope, routing or delivery semantics. |
 | [tui.md](tui.md) | You are changing the terminal client's look or key handling. |
-| [OPERATIONS.md](OPERATIONS.md) | You are running EVRA and something is wrong. |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | You are packaging or scaling EVRA. |
+| [OPERATIONS.md](OPERATIONS.md) | You are running OnlyBash and something is wrong. |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | You are packaging or scaling OnlyBash. |
 | [EXTENDING.md](EXTENDING.md) | You are adding a tool, provider, transport or executor. |
 | [DECISIONS.md](DECISIONS.md) | You are asking "why was it built this way?". |
 | [BRANCHING.md](BRANCHING.md) | You are integrating work or cutting a release. |
@@ -16,7 +16,7 @@
 
 ## The idea in one paragraph
 
-EVRA standardises how agents communicate — identity, sessions, tasks, events,
+OnlyBash standardises how agents communicate — identity, sessions, tasks, events,
 delegation, artifacts, approval — and refuses to standardise how they think. A
 Freehand runtime gives each session a model, a short system prompt, one
 general-purpose Bash tool, an editable transcript and a resource meter. The

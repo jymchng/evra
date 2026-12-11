@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/onlybash/internal/model"
 )
 
 // TranscriptEntry is one record in the model-editable working memory. It

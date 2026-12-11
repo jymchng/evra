@@ -135,7 +135,7 @@ func TestExecClearCommand(t *testing.T) {
 	if strings.Contains(joined, "garbage") {
 		t.Fatalf("clear did not reset history:\\n%s", joined)
 	}
-	if !strings.Contains(joined, "EVRA") {
+	if !strings.Contains(joined, "OnlyBash") {
 		t.Fatalf("clear should restore the header:\\n%s", joined)
 	}
 }

@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/jymchng/evra/internal/client"
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 func init() { subcommands["run"] = runRun }
 
-// runRun implements `evra run`: submit one task, stream it to completion and
-// print the final result. It talks to an EVRA server over the HTTP API.
+// runRun implements `onlybash run`: submit one task, stream it to completion and
+// print the final result. It talks to an OnlyBash server over the HTTP API.
 func runRun(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra run", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash run", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 	agent := fs.String("agent", "", "agent id (an ephemeral agent is created when empty)")
@@ -86,7 +86,7 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 			}
 		case "task.failed":
 			msg, _ := ev.Data["error"].(string)
-			fmt.Fprintf(stderr, "evra: task failed: %s\n", msg)
+			fmt.Fprintf(stderr, "onlybash: task failed: %s\n", msg)
 			return exitError
 		case "task.cancelled":
 			fmt.Fprintln(stderr, "■ cancelled")

@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/onlybash/internal/model"
 )
 
 // maxDelegationBytes caps the text handed back from a child agent so a large

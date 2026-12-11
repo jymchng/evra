@@ -1,4 +1,4 @@
-// Package server assembles the EVRA components into a runnable service: store,
+// Package server assembles the OnlyBash components into a runnable service: store,
 // fabric, model provider, executor and the HTTP Agent API.
 package server
 
@@ -13,14 +13,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/jymchng/evra/internal/api"
-	"github.com/jymchng/evra/internal/config"
-	"github.com/jymchng/evra/internal/fabric"
-	"github.com/jymchng/evra/internal/model"
-	"github.com/jymchng/evra/internal/store"
+	"github.com/jymchng/onlybash/internal/api"
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/fabric"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/store"
 )
 
-// Server is the assembled EVRA service.
+// Server is the assembled OnlyBash service.
 type Server struct {
 	Config   *config.Config
 	Store    store.Store
@@ -165,7 +165,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 func (s *Server) DataDir() (string, error) {
 	dir := s.Config.DataDir
 	if dir == "" {
-		dir = ".evra"
+		dir = ".onlybash"
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {

@@ -1,4 +1,4 @@
-# EVRA Agent API
+# OnlyBash Agent API
 
 Base path: `/v1`. All bodies are JSON. Errors use:
 
@@ -6,7 +6,7 @@ Base path: `/v1`. All bodies are JSON. Errors use:
 { "error": { "code": "not_found", "message": "agent not found", "request_id": "..." } }
 ```
 
-When `EVRA_API_TOKEN` is set, every `/v1` request must send
+When `ONLYBASH_API_TOKEN` is set, every `/v1` request must send
 `Authorization: Bearer <token>`. `GET /healthz` is always unauthenticated.
 
 ## Agent management

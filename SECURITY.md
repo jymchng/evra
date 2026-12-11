@@ -8,7 +8,7 @@ version. You will get an acknowledgement within 72 hours.
 
 ## Threat model
 
-EVRA executes model-authored shell commands. The security boundary is the
+OnlyBash executes model-authored shell commands. The security boundary is the
 **executor and the budget**, not the prompt:
 
 * The default `local` executor confines commands to a per-session workspace
@@ -22,10 +22,10 @@ EVRA executes model-authored shell commands. The security boundary is the
 
 ### Known limitations
 
-* `EVRA_EXECUTOR=local` is process-level isolation only. A determined command
+* `ONLYBASH_EXECUTOR=local` is process-level isolation only. A determined command
   can reach anything the server user can reach. Do not run untrusted agents with
   the local executor.
-* Bearer-token auth is the only built-in authentication. Put EVRA behind a real
+* Bearer-token auth is the only built-in authentication. Put OnlyBash behind a real
   identity-aware proxy for multi-tenant deployments.
 * Artifacts are references; the server does not provide access control on the
   underlying object store.

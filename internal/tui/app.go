@@ -10,8 +10,8 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/jymchng/evra/internal/client"
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // modeOrder is the shift+tab cycle order.
@@ -941,7 +941,7 @@ func (m model) liveView() string {
 }
 
 func (m model) helpView() string {
-	return `EVRA shortcuts
+	return `OnlyBash shortcuts
 
   enter        submit
   shift+tab    cycle mode (guided → adaptive → autonomous)

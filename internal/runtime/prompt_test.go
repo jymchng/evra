@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
-	"github.com/jymchng/evra/internal/runtime"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/runtime"
 )
 
 func promptContext(mode core.AutonomyMode) runtime.PromptContext {
@@ -112,7 +112,7 @@ func TestPromptContainsEnvironment(t *testing.T) {
 	t.Parallel()
 	prompt := runtime.BuildSystemPrompt(promptContext(core.ModeAutonomous))
 	for _, want := range []string{
-		"EVRA",
+		"OnlyBash",
 		"Workspace root: /data/sessions/ses_01/workspace",
 		"relative to this root",
 		"transcript.json",

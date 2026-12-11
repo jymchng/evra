@@ -8,20 +8,20 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/jymchng/evra/internal/config"
-	"github.com/jymchng/evra/internal/model"
-	"github.com/jymchng/evra/internal/runtime"
-	"github.com/jymchng/evra/internal/sandbox"
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/runtime"
+	"github.com/jymchng/onlybash/internal/sandbox"
 )
 
 func init() { runLocal = doRunLocal }
 
 // doRunLocal executes one task with an in-process Freehand runtime, without a
-// server. It is the zero-setup path for `evra run --local`.
+// server. It is the zero-setup path for `onlybash run --local`.
 func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.Writer) int {
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintln(stderr, "evra run --local:", err)
+		fmt.Fprintln(stderr, "onlybash run --local:", err)
 		return 1
 	}
 	if modelName != "" {
@@ -34,19 +34,19 @@ func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.
 		BaseURL: cfg.BaseURL,
 	})
 	if err != nil {
-		fmt.Fprintln(stderr, "evra run --local:", err)
+		fmt.Fprintln(stderr, "onlybash run --local:", err)
 		return 1
 	}
 
 	root, err := filepath.Abs(cfg.DataDir)
 	if err != nil {
-		fmt.Fprintln(stderr, "evra run --local:", err)
+		fmt.Fprintln(stderr, "onlybash run --local:", err)
 		return 1
 	}
 	ws := filepath.Join(root, "local-run")
 	for _, sub := range []string{"workspace", "memory", "artifact"} {
 		if err := os.MkdirAll(filepath.Join(ws, sub), 0o755); err != nil {
-			fmt.Fprintln(stderr, "evra run --local:", err)
+			fmt.Fprintln(stderr, "onlybash run --local:", err)
 			return 1
 		}
 	}
@@ -74,7 +74,7 @@ func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.
 		Clock:          nil,
 	})
 	if err != nil {
-		fmt.Fprintln(stderr, "evra run --local:", err)
+		fmt.Fprintln(stderr, "onlybash run --local:", err)
 		return 1
 	}
 	fmt.Fprintln(stdout, result.Output)

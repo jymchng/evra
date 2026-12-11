@@ -1,4 +1,4 @@
-// Command evra is the single binary for the EVRA autonomous agent
+// Command onlybash is the single binary for the OnlyBash autonomous agent
 // infrastructure: API server, one-shot runner, interactive client and
 // management commands.
 package main
@@ -24,12 +24,12 @@ func main() {
 // the CLI package.
 func serverMain(args []string) int {
 	if err := runServer(args); err != nil {
-		fmt.Fprintln(os.Stderr, "evra server:", err)
+		fmt.Fprintln(os.Stderr, "onlybash server:", err)
 		return 1
 	}
 	return 0
 }
 
 func buildInfo() string {
-	return fmt.Sprintf("evra %s (commit %s, built %s)", version, commit, date)
+	return fmt.Sprintf("onlybash %s (commit %s, built %s)", version, commit, date)
 }

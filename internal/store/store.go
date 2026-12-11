@@ -1,4 +1,4 @@
-// Package store defines the persistence contracts for EVRA and provides
+// Package store defines the persistence contracts for OnlyBash and provides
 // in-memory and PostgreSQL implementations.
 package store
 
@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // Common errors.
