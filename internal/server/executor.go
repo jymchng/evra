@@ -137,25 +137,30 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 			task.Error = "cancelled"
 			_ = e.transition(context.WithoutCancel(ctx), task, core.TaskCancelled)
 			e.recordEvent(ctx, task, nil, core.Event{Type: "task.cancelled"})
+			e.report(out, "", ctx.Err())
 			return
 		}
 		e.fail(ctx, task, err)
+		e.report(out, "", err)
 		return
 	}
 
 	if err := e.transition(ctx, task, core.TaskRunning); err != nil {
 		e.fail(ctx, task, err)
+		e.report(out, "", err)
 		return
 	}
 
 	ws, err := e.workspace(session)
 	if err != nil {
 		e.fail(ctx, task, err)
+		e.report(out, "", err)
 		return
 	}
 	executor, err := e.executorFor(agent, ws)
 	if err != nil {
 		e.fail(ctx, task, err)
+		e.report(out, "", err)
 		return
 	}
 	defer func() { _ = executor.Close() }()
