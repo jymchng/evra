@@ -1,0 +1,134 @@
+package server
+
+// Project workspaces and subagent worktrees. A run whose client sent its
+// folder (task metadata project_dir) works in that folder, as Claude Code
+// works where it was started. A subagent of such a run works in its own
+// git worktree of the project, on its own branch, so agents running in
+// parallel do not trample each other's changes; a worktree the subagent
+// left unchanged is removed when it finishes, as Claude Code's are.
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/core"
+)
+
+// worktreeDir is where subagent worktrees live, inside the repository.
+const worktreeDir = ".onlybash/worktrees"
+
+// projectWorkdir is the folder a task works in: the client's project
+// folder when it sent one that exists (settings "projectWorkspace": false
+// keeps every run in its session's own folder), else "".
+func projectWorkdir(task *core.Task) string {
+	if task == nil || !config.ProjectWorkspaceEnabled() {
+		return ""
+	}
+	dir := task.Metadata[ProjectDirKey]
+	if dir == "" || !filepath.IsAbs(dir) {
+		return ""
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return ""
+	}
+	return filepath.Clean(dir)
+}
+
+// worktree is a subagent's checkout.
+type worktree struct {
+	Path   string // the worktree's root
+	Dir    string // the folder the child works in (same subfolder as the parent)
+	Branch string
+	Base   string // the commit it started from
+	repo   string // the main repository's root
+}
+
+func git(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// worktreeMu serialises worktree creation: git locks the repository while
+// adding one, so agents spawned together would otherwise race and fail.
+var worktreeMu sync.Mutex
+
+// addWorktree checks out HEAD of dir's repository into a new worktree on
+// branch onlybash/<name>. It fails when dir is not in a git repository
+// with at least one commit.
+func addWorktree(ctx context.Context, dir, name string) (*worktree, error) {
+	worktreeMu.Lock()
+	defer worktreeMu.Unlock()
+	top, err := git(ctx, dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, err
+	}
+	base, err := git(ctx, top, "rev-parse", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	root := filepath.Join(top, filepath.FromSlash(worktreeDir))
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return nil, err
+	}
+	// Ignore everything here, this file included, so the worktrees never
+	// show in the project's git status.
+	ignore := filepath.Join(root, ".gitignore")
+	if _, err := os.Stat(ignore); os.IsNotExist(err) {
+		_ = os.WriteFile(ignore, []byte("*\n"), 0o644)
+	}
+	wt := &worktree{Path: filepath.Join(root, name), Branch: "onlybash/" + name, Base: base, repo: top}
+	var addErr error
+	for attempt := 0; attempt < 3; attempt++ { // another git process may hold the lock
+		if _, addErr = git(ctx, top, "worktree", "add", "-b", wt.Branch, wt.Path, base); addErr == nil {
+			break
+		}
+		time.Sleep(time.Duration(attempt+1) * 200 * time.Millisecond)
+	}
+	if addErr != nil {
+		return nil, addErr
+	}
+	wt.Dir = wt.Path
+	if rel, err := filepath.Rel(top, dir); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+		wt.Dir = filepath.Join(wt.Path, rel)
+	}
+	return wt, nil
+}
+
+// finish removes the worktree and its branch when the subagent changed
+// nothing; otherwise it keeps both and says where the changes are.
+func (w *worktree) finish(ctx context.Context) (note string) {
+	ctx = context.WithoutCancel(ctx)
+	status, serr := git(ctx, w.Path, "status", "--porcelain")
+	ahead, aerr := git(ctx, w.Path, "rev-list", "--count", w.Base+"..HEAD")
+	n, _ := strconv.Atoi(ahead)
+	if serr == nil && aerr == nil && status == "" && n == 0 {
+		_, _ = git(ctx, w.repo, "worktree", "remove", "--force", w.Path)
+		_, _ = git(ctx, w.repo, "branch", "-D", w.Branch)
+		return ""
+	}
+	var what []string
+	if n > 0 {
+		what = append(what, fmt.Sprintf("%d new commit(s)", n))
+	}
+	if status != "" {
+		what = append(what, fmt.Sprintf("%d changed file(s) not committed", len(strings.Split(status, "\n"))))
+	}
+	if len(what) == 0 {
+		what = append(what, "changes")
+	}
+	return fmt.Sprintf("The subagent worked in a git worktree and left %s there: %s (branch %s). Review them there, then merge the branch or copy the changes; remove it with `git worktree remove %s`.",
+		strings.Join(what, " and "), w.Path, w.Branch, w.Path)
+}

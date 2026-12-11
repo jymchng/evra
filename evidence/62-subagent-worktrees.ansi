@@ -1,0 +1,50 @@
+[38;5;205m██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║[39m
+[38;5;205m██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║[39m
+[38;5;205m██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║[39m
+[38;5;205m╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║[39m
+[38;5;205m ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝[39m
+
+                [38;5;241m── THE BASH-POWERED WORKSPACE ──[39m
+
+[1mOnlyBash v0.1.0-dev[0m[38;5;241m · codex-auto-review[39m
+[38;5;241m/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/wtproj[39m
+
+[38;5;205m❯ [39mIn one message, spawn two subagents in parallel and wait for both: the first runs `pwd; git branch
+  --show-current` and changes nothing; the second runs `pwd; git branch --show-current` and appends the line
+  "from agent two" to README.md. Report what each said, and anything the results say about worktrees.
+
+[38;5;205m● [39mAgent[38;5;241m(Inspect branch location)[39m
+  [38;5;241m⎿ [39m [38;5;241mBackgrounded agent (↓ to manage · ctrl+o to view)[39m
+
+[38;5;205m● [39mAgent[38;5;241m(Modify README branch)[39m
+  [38;5;241m⎿ [39m [38;5;241mBackgrounded agent (↓ to manage · ctrl+o to view)[39m
+
+[38;5;42m●[39m Agent "Inspect branch location" finished[38;5;241m · 3s[39m
+
+[38;5;205m● [39mAgent[38;5;241m(Collect agent one result)[39m
+  [38;5;241m⎿ [39m [38;5;241mDone (2 tool uses · 9.6k tokens · 8s)[39m
+
+[38;5;42m●[39m Agent "Modify README branch" finished[38;5;241m · 6s[39m
+
+[38;5;241mThought for 23s, ran 3 agents[39m
+
+[38;5;205m● [39m- **Agent 1**
+  - `pwd`: `/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/wtproj/.onlybash/worktrees/agent-d8494df9`
+  - Branch: `onlybash/agent-d8494df9`
+  - Made no changes.
+
+  - **Agent 2**
+  - `pwd`: `/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/wtproj/.onlybash/worktrees/agent-75f4b2f8`
+  - Branch: `onlybash/agent-75f4b2f8`
+  - Appended `from agent two` to `README.md`; the change remains uncommitted.
+
+  **Worktree implication:** Each subagent ran in its own separate Git worktree and branch. Agent 1’s
+  worktree is clean, while Agent 2’s worktree contains the README modification; that change is not
+  automatically present in the main worktree and would need to be copied or merged.
+
+[38;5;241m✻ Brewed for 23s · 14.7k tokens · $0.05[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [38;5;240mTry "how does <filepath> work?"[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents[39m
+

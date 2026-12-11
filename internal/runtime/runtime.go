@@ -83,8 +83,11 @@ type Config struct {
 	// public ones). NoWeb withholds both (settings "webTools": false).
 	// They run in the server, not the sandbox, as Claude Code's do, so the
 	// sandbox's network switch does not govern them.
-	Web       *WebConfig
-	NoWeb     bool
+	Web   *WebConfig
+	NoWeb bool
+	// StateDir holds the run's artifact/ and memory/ folders when the
+	// workspace is the user's project (empty: inside the workspace).
+	StateDir  string
 	Execution core.ExecutionConfig
 
 	Events      EventSink

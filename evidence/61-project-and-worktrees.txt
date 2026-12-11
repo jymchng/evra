@@ -1,0 +1,50 @@
+  --show-current; cat README.md` and changes nothing; the second runs `pwd; git branch --show-current` and
+  appends the line "from agent two" to README.md. Report what each said.
+
+● Bash(pwd && ls)
+  ⎿  /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/wtproj
+     README.md
+
+● Agent(Inspect repository README)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent(Append README line)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent(Collect first report)
+  ⎿  Done (12 tool uses · 209.5k tokens · 54s)
+
+● Agent "Inspect repository README" finished · 4s
+
+● Agent "Append README line" finished · 5s
+
+Thought for 1m07s, listed 1 directory, ran 3 agents
+
+● Initial `pwd && ls`:
+  ```text
+  /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/wtproj
+  README.md
+  ```
+
+  Agent one said:
+  ```text
+  /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/wtproj/.onlybash/worktrees/agent-f946028d
+  onlybash/agent-f946028d
+  # Demo
+  hello
+  ```
+  It changed nothing.
+
+  Agent two said:
+  ```text
+  /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/wtproj
+  master
+  ```
+  It confirmed appending `from agent two` to `README.md`.
+
+✻ Brewed for 1m07s · 17.8k tokens · $0.06
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+

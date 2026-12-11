@@ -66,12 +66,18 @@ type Settings struct {
 	SandboxImage   string `json:"sandboxImage,omitempty"`
 	SandboxNetwork *bool  `json:"sandboxNetwork,omitempty"`
 	// WebTools offers web_fetch and web_search (default on).
-	WebTools  *bool  `json:"webTools,omitempty"`
-	Transport string `json:"transport,omitempty"`
-	NATSURL   string `json:"natsUrl,omitempty"`
-	DBURL     string `json:"dbUrl,omitempty"`
-	LogLevel  string `json:"logLevel,omitempty"`
-	LogFormat string `json:"logFormat,omitempty"`
+	WebTools *bool `json:"webTools,omitempty"`
+	// ProjectWorkspace runs agents in the client's folder (default on);
+	// off, each session works in its own folder under the data dir.
+	ProjectWorkspace *bool `json:"projectWorkspace,omitempty"`
+	// SubagentWorktrees gives each subagent its own git worktree of the
+	// project (default on, when the project is a git repository).
+	SubagentWorktrees *bool  `json:"subagentWorktrees,omitempty"`
+	Transport         string `json:"transport,omitempty"`
+	NATSURL           string `json:"natsUrl,omitempty"`
+	DBURL             string `json:"dbUrl,omitempty"`
+	LogLevel          string `json:"logLevel,omitempty"`
+	LogFormat         string `json:"logFormat,omitempty"`
 	// DaemonIdleMinutes stops the per-user daemon after this many minutes
 	// with no client and no running task (0 = default 60, -1 = never).
 	DaemonIdleMinutes int `json:"daemonIdleMinutes,omitempty"`
@@ -296,6 +302,12 @@ func (s *Settings) merge(o *Settings) {
 	str(&s.LogFormat, o.LogFormat)
 	if o.WebTools != nil {
 		s.WebTools = o.WebTools
+	}
+	if o.ProjectWorkspace != nil {
+		s.ProjectWorkspace = o.ProjectWorkspace
+	}
+	if o.SubagentWorktrees != nil {
+		s.SubagentWorktrees = o.SubagentWorktrees
 	}
 	if o.SandboxNetwork != nil {
 		s.SandboxNetwork = o.SandboxNetwork
@@ -540,4 +552,18 @@ func setPath(m map[string]any, parts []string, val any, del bool) {
 func WebToolsEnabled() bool {
 	st, err := LoadSettings()
 	return err != nil || st.WebTools == nil || *st.WebTools
+}
+
+// ProjectWorkspaceEnabled reports whether runs work in the client's folder
+// (settings "projectWorkspace", default on).
+func ProjectWorkspaceEnabled() bool {
+	st, err := LoadSettings()
+	return err != nil || st.ProjectWorkspace == nil || *st.ProjectWorkspace
+}
+
+// SubagentWorktreesEnabled reports whether subagents get their own git
+// worktree (settings "subagentWorktrees", default on).
+func SubagentWorktreesEnabled() bool {
+	st, err := LoadSettings()
+	return err != nil || st.SubagentWorktrees == nil || *st.SubagentWorktrees
 }

@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/core"
 	"github.com/jymchng/onlybash/internal/runtime"
 	"github.com/jymchng/onlybash/internal/store"
@@ -50,9 +52,29 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 	// The child task is its own top-level task in the store, linked to the
 	// parent for traceability.
 	opts := runtime.DelegationOptionsFrom(ctx)
+	childID := core.NewID(core.PrefixTask)
 	meta := map[string]string{"delegated": "true"}
 	if dir := d.parent.Metadata[ProjectDirKey]; dir != "" {
 		meta[ProjectDirKey] = dir // the child works on the same project
+	}
+	// In a git project the child gets its own worktree, so agents working
+	// at once do not trample each other (Claude Code's isolation).
+	var wt *worktree
+	if dir := projectWorkdir(d.parent); dir != "" && opts.Isolation != "none" &&
+		(opts.Isolation == "worktree" || config.SubagentWorktreesEnabled()) {
+		id := strings.ToLower(childID)
+		w, werr := addWorktree(ctx, dir, "agent-"+id[len(id)-8:])
+		switch {
+		case werr == nil:
+			wt = w
+			meta[ProjectDirKey] = w.Dir
+			meta["worktree"] = w.Path
+			meta["worktree_branch"] = w.Branch
+		case opts.Isolation == "worktree":
+			return "", fmt.Errorf("isolation worktree: %w", werr)
+		default:
+			slog.Info("subagent works without a worktree", "dir", dir, "err", werr)
+		}
 	}
 	if opts.Description != "" {
 		meta["description"] = opts.Description
@@ -61,7 +83,7 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 		meta["background"] = "true"
 	}
 	childTask := &core.Task{
-		ID:           core.NewID(core.PrefixTask),
+		ID:           childID,
 		AgentID:      child.ID,
 		ParentTaskID: d.parent.ID,
 		State:        core.TaskCreated,
@@ -89,9 +111,12 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 	// Announce the child on the parent's stream so clients can show it at
 	// once, without polling for it.
 	started := time.Now()
-	d.announce(ctx, "subagent.started", childTask, child, opts, map[string]any{
-		"depth": d.depth + 1,
-	})
+	startData := map[string]any{"depth": d.depth + 1}
+	if wt != nil {
+		startData["worktree"] = wt.Path
+		startData["worktree_branch"] = wt.Branch
+	}
+	d.announce(ctx, "subagent.started", childTask, child, opts, startData)
 	progress := &childProgress{}
 	ctx = withChildObserver(ctx, func(ev core.Event) {
 		if fields, ok := progress.observe(ev); ok {
@@ -119,9 +144,15 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 	go d.exec.executeTracked(ctx, childTask, child, d.depth+1, done)
 	select {
 	case <-ctx.Done():
+		if wt != nil {
+			_ = wt.finish(ctx) // removed when untouched; kept otherwise
+		}
 		return "", ctx.Err()
 	case out := <-done:
 		if out.err != nil {
+			if wt != nil {
+				_ = wt.finish(ctx)
+			}
 			return "", out.err
 		}
 		// A child whose run reported no error can still have been recorded as
@@ -133,6 +164,11 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 				return "", fmt.Errorf("child task %s failed: %s", childTask.ID, stored.Error)
 			}
 			return "", fmt.Errorf("child task %s failed", childTask.ID)
+		}
+		if wt != nil {
+			if note := wt.finish(ctx); note != "" {
+				return out.output + "\n\n" + note, nil
+			}
 		}
 		return out.output, nil
 	}

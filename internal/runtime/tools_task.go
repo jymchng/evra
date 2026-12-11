@@ -32,6 +32,7 @@ type taskArgs struct {
 	Description     string `json:"description,omitempty"`
 	Wait            *bool  `json:"wait,omitempty"`
 	RunInBackground bool   `json:"run_in_background,omitempty"`
+	Isolation       string `json:"isolation,omitempty"`
 }
 
 // finishArgs is the argument object for the guided-mode finish tool.
@@ -160,6 +161,7 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 					"input":             stringSchema("Complete instruction for the child agent; it has no access to your transcript."),
 					"description":       stringSchema("Short (3-5 word) label for the subtask, shown to the operator while the child works."),
 					"wait":              map[string]any{"type": "boolean", "description": "Wait for the child to finish and return its answer (default true)."},
+					"isolation":         map[string]any{"type": "string", "enum": []string{"worktree", "none"}, "description": "worktree (the default in a git repository): the child works in its own git worktree of the project on its own branch, so parallel agents do not collide; an unchanged worktree is removed, otherwise you are told its path and branch. none: the child works in your folder."},
 					"run_in_background": map[string]any{"type": "boolean", "description": "Run the child in the background and return at once (same as wait: false); you are told when it finishes. Several task calls in one message run in parallel either way."},
 				},
 				"required": []string{"agent_id", "input"},
@@ -183,7 +185,10 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 			if args.RunInBackground {
 				wait = false
 			}
-			opts := DelegationOptions{Description: args.Description, Background: !wait, ToolCallID: toolCallIDFrom(ctx)}
+			if args.Isolation != "" && args.Isolation != "worktree" && args.Isolation != "none" {
+				return errorResult("isolation must be \"worktree\" or \"none\"")
+			}
+			opts := DelegationOptions{Description: args.Description, Background: !wait, ToolCallID: toolCallIDFrom(ctx), Isolation: args.Isolation}
 			ctx = WithDelegationOptions(ctx, opts)
 			if !wait {
 				go func() {
