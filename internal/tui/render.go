@@ -363,13 +363,17 @@ func RenderToolResult(o Options, line string, detail []string) string {
 // RenderSubagents renders a parent task's children as a compact list: state,
 // agent id and the first line of the child's input. An empty list is reported
 // explicitly so `/subagents` is never a silent no-op.
+// RenderSubagents lists the subagents a session spawned. Task ids are omitted:
+// they are an implementation detail, and the session is the unit an operator
+// reasons about. Each row leads with the agent, which is the durable identity.
 func RenderSubagents(tasks []*core.Task) string {
 	if len(tasks) == 0 {
 		return "no subagents"
 	}
 	var b strings.Builder
 	for _, t := range tasks {
-		fmt.Fprintf(&b, "%s  %s  %s\n", t.State, t.AgentID, truncate(previewOneLine(t.Input), 50))
+		state := strings.ToLower(strings.ReplaceAll(string(t.State), "_", " "))
+		fmt.Fprintf(&b, "%s  %s  %s\n", state, t.AgentID, truncate(previewOneLine(t.Input), 50))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -451,9 +455,8 @@ func RenderFooter(o Options, mode core.AutonomyMode, ctxPercent int, cost float6
 	if cost > 0 {
 		parts = append(parts, fmt.Sprintf("$%.2f", cost))
 	}
-	if agents > 0 {
-		parts = append(parts, fmt.Sprintf("← %d agents", agents))
-	}
+	// The reference always shows the peer count, so do the same.
+	parts = append(parts, fmt.Sprintf("← %d agents", agents))
 	line := "  " + strings.Join(parts, " · ")
 	if o.Plain {
 		return "  " + chip + "\n" + line + "\n"

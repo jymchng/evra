@@ -35,23 +35,6 @@ func (m *model) execCommand(name string) tea.Cmd {
 			}
 			return strings.TrimRight(b.String(), "\n"), nil
 		})
-	case "/tasks":
-		m.commandStart = time.Now()
-		return m.listCommand("tasks", func(ctx context.Context) (string, error) {
-			tasks, err := m.opts.Client.ListTasks(ctx, nil)
-			if err != nil {
-				return "", err
-			}
-			if len(tasks) == 0 {
-				return "no tasks", nil
-			}
-			var b strings.Builder
-			for _, t := range tasks {
-				fmt.Fprintf(&b, "%s  %s  %s", t.ID, t.State, truncate(t.Input, 50))
-				b.WriteString("\n")
-			}
-			return strings.TrimRight(b.String(), "\n"), nil
-		})
 	case "/sessions":
 		m.commandStart = time.Now()
 		return m.listCommand("sessions", func(ctx context.Context) (string, error) {

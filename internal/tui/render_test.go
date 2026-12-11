@@ -296,8 +296,8 @@ func TestFooterAgentsBadge(t *testing.T) {
 		t.Fatalf("missing badge: %q", with)
 	}
 	without := RenderFooter(plainOpts(), core.ModeAutonomous, 0, 0, 0, false)
-	if strings.Contains(without, "agents") {
-		t.Fatalf("zero agents should render no badge: %q", without)
+	if !strings.Contains(without, "← 0 agents") {
+		t.Fatalf("the reference always shows the peer count: %q", without)
 	}
 }
 
@@ -333,11 +333,15 @@ func TestRenderSubagents(t *testing.T) {
 		{ID: "tsk_1", State: core.TaskCompleted, Input: "analyse x"},
 		{ID: "tsk_2", State: core.TaskRunning, Input: "compare y"},
 	})
-	if !strings.Contains(got, "COMPLETED") || !strings.Contains(got, "analyse x") {
+	if !strings.Contains(got, "completed") || !strings.Contains(got, "analyse x") {
 		t.Fatalf("missing child row:\n%s", got)
 	}
-	if !strings.Contains(got, "RUNNING") {
+	if !strings.Contains(got, "running") {
 		t.Fatalf("missing running child:\n%s", got)
+	}
+	// Task ids must not leak into the operator-facing listing.
+	if strings.Contains(got, "tsk_") {
+		t.Fatalf("listing exposes task ids:\n%s", got)
 	}
 	if empty := RenderSubagents(nil); !strings.Contains(empty, "no subagents") {
 		t.Fatalf("empty case: %q", empty)
