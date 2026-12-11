@@ -102,12 +102,11 @@ All commands call the real API; none are decorative:
 | --- | --- |
 | `/help` | Show keyboard shortcuts. |
 | `/agents` | List registered agents. |
-| `/tasks` | List recent tasks. |
 | `/sessions` | List live sessions. |
 | `/watch` | Stream events for a task id. |
 | `/mode` | Cycle the autonomy mode (same as shift+tab). |
 | `/clear` | Clear the visible transcript and restore the header. |
-| `/subagents` | List the current task's child tasks (spawned subagents). |
+| `/subagents` | List the subagents this session spawned (agent, state, brief). |
 | `/quit` | Exit evra. |
 
 ## Working-state animation

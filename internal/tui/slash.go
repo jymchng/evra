@@ -19,7 +19,6 @@ type slashCommand struct {
 var slashCommands = []slashCommand{
 	{Name: "/help", Description: "Show keyboard shortcuts and usage"},
 	{Name: "/agents", Description: "List registered agents"},
-	{Name: "/tasks", Description: "List recent tasks"},
 	{Name: "/sessions", Description: "List live sessions"},
 	{Name: "/subagents", Description: "List the current task's subagents"},
 	{Name: "/watch", Description: "Stream events for a task id"},
