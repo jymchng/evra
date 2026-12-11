@@ -1,0 +1,45 @@
+ ▐▛███▛█   EVRA v0.1.0-dev
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/claude-1002/s/892644927811/scratchpad/live/ws
+
+❯ Use the task tool twice in ONE response with wait=false: agent_id "scout" description "Survey workspace" input "run: sleep 20; ls"; agent_id "reader"
+  description "Read a.txt slowly" input "run: sleep 25; cat a.txt". Then say Launched.
+
+● Agent(Survey workspace)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Read a.txt slowly)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+Thought for 11s, 2 tool calls
+
+● Launched.
+
+✻ Brewed for 11s · 5.5k tokens · $0.02
+
+● Agent "Survey workspace" finished · 23s
+
+● Agent "Read a.txt slowly" finished · 29s
+
+● Agent "Survey workspace" was resumed by the user
+
+● Agent "Survey workspace" finished · 39s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Agents
+  No live sessions
+  ↑/↓ to select · enter to view · esc to close
+

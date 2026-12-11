@@ -93,6 +93,14 @@ another agent (`internal/runtime/tools_task.go`). The tool calls the injected
 
 ### Mechanics
 
+0. **Options and announcements.** The tool's optional `description` and its
+   `wait` flag travel to the delegator on the context
+   (`runtime.WithDelegationOptions`), keeping the `Delegator` interface
+   unchanged. The delegator labels the child task (`metadata.description`,
+   `metadata.background`) and records `subagent.started` /
+   `subagent.finished` on the **parent** task, which clients use to drive the
+   agent panel (see `docs/api.md`).
+
 1. **Resolution.** `Delegate(ctx, agentRef, input)` resolves `agentRef` as an
    agent id first, then as a unique name. If neither matches, a child agent is
    **spawned on the fly**: a clone of the parent agent with the same model,

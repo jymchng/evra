@@ -63,6 +63,11 @@ An agent definition states identity and boundaries only — never a workflow.
 | `GET` | `/v1/tasks/{task_id}/artifacts` | Artifacts produced by the task. |
 | `GET` | `/v1/tasks/{task_id}/subagents` | Child tasks spawned by this task, or `404` if unknown. |
 
+The `task` tool takes `agent_id`, `input`, an optional `description` (a 3-5
+word label shown to the operator) and an optional `wait` (default `true`). A
+background spawn (`wait: false`) reports `Backgrounded agent (↓ to manage · …)`
+as its tool result summary; a waited-on child reports `Done`.
+
 `/v1/tasks/{task_id}/subagents` returns every task whose `parent_task_id` is
 the given task — the children an agent created through the `task` tool. A task
 with no children returns `{"subagents":[]}`.
@@ -114,7 +119,28 @@ A task in `WAITING_FOR_APPROVAL` resumes on approval and fails on denial.
 
 `task.accepted`, `task.started`, `turn.start`, `model.delta`, `tool.start`,
 `tool.end`, `memory.updated`, `artifact.created`, `approval.required`,
-`task.checkpoint`, `task.completed`, `task.failed`, `task.cancelled`.
+`task.checkpoint`, `task.completed`, `task.failed`, `task.cancelled`,
+`subagent.started`, `subagent.finished`.
+
+### Subagent lifecycle events
+
+When a task delegates through the `task` tool, the **parent** task's stream
+reports each child, so clients can show it without polling:
+
+```text
+subagent.started   {"child_task_id":"tsk_c","agent_id":"agt_c","agent_name":"researcher",
+                    "description":"Survey the code","background":true,"depth":1}
+subagent.finished  {"child_task_id":"tsk_c","agent_id":"agt_c","agent_name":"researcher",
+                    "description":"Survey the code","background":true,
+                    "state":"COMPLETED","elapsed_ms":21034,"error":"…only on failure"}
+```
+
+`background` is true when the parent did not wait (`"wait": false`). A
+background child may finish after the parent task's stream has closed; its
+`subagent.finished` is still recorded and visible through
+`GET /v1/tasks/{task_id}/events`. The child task itself carries
+`metadata.delegated="true"`, plus `metadata.description` and
+`metadata.background="true"` when set.
 
 ## Example: full lifecycle over curl
 

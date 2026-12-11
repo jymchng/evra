@@ -1,0 +1,492 @@
+package tui
+
+// Agent UX: the agent panel under the footer, the in-place agent view, the
+// /tasks dialog and the agent hub. The interaction model follows the observed
+// Claude Code behaviour recorded in research/claude-code-agent-ux:
+//
+//   - A panel below the status line lists `main` plus every live subagent.
+//     ● marks the agent whose transcript is on screen, ◯ the others.
+//   - ↓ on an empty prompt focuses the panel; ↑/↓ select, enter views,
+//     x stops (or dismisses a finished row), esc returns focus to the prompt.
+//   - Viewing an agent swaps the transcript area for that agent's session,
+//     titles the prompt rule with its description and sends typed text to it.
+//   - Background completions are announced in the main transcript.
+//
+// Every value shown is read from the Agent API: tasks, their events and the
+// child sessions' transcripts. Nothing here is decorative.
+
+// Agent state: the subagent entry model, the API poll loop that keeps it
+// current, and the lifecycle transitions announced in the main transcript.
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/jymchng/evra/internal/client"
+	"github.com/jymchng/evra/internal/core"
+)
+
+const (
+	// agentPollInterval paces API polling while agents are live. It is slow
+	// enough to stay cheap and fast enough that the panel feels live.
+	agentPollInterval = 1200 * time.Millisecond
+	// maxPanelAgents caps the agent rows shown at once; the rest scroll with
+	// the selection and are summarised as "… +N more".
+	maxPanelAgents = 6
+	// lingerFailed is how long failed or stopped rows stay in the panel.
+	lingerFailed = 30 * time.Second
+	// recentWindow keeps finished agents in /tasks' "Completed" group and
+	// keeps the "/tasks to see subagents" hint in the footer.
+	recentWindow = 30 * time.Second
+	// maxTreeDepth bounds the recursive child walk (matches the server's
+	// delegation depth cap).
+	maxTreeDepth = 4
+)
+
+// subagentEntry is one delegated child task as the TUI knows it.
+type subagentEntry struct {
+	TaskID       string
+	ParentTaskID string
+	AgentID      string
+	Name         string
+	SessionID    string
+	State        core.TaskState
+	Brief        string // description, or the first line of the input
+	Input        string
+	Error        string
+	Background   bool
+	Depth        int // 0 = direct child of a main-conversation turn
+	Descendants  int
+	Created      time.Time
+	Started      time.Time
+	Finished     time.Time
+
+	// Live activity, accumulated from the child's event stream.
+	Activity string
+	Tokens   int64
+	ToolUses int
+	lastSeq  int64
+	seqTask  string
+
+	// Resumed is the task id of a follow-up the operator sent from the agent
+	// view; while set, the row is live again.
+	Resumed    string
+	ResumedAt  time.Time
+	resumeDone bool
+	Dismissed  bool
+}
+
+func (e subagentEntry) live() bool { return !e.State.Terminal() || e.Resumed != "" }
+
+// activeTask is the task whose events describe the agent right now.
+func (e subagentEntry) activeTask() string {
+	if e.Resumed != "" {
+		return e.Resumed
+	}
+	return e.TaskID
+}
+
+// elapsed is the wall time the agent has run (or ran).
+func (e subagentEntry) elapsed(now time.Time) time.Duration {
+	start := e.Started
+	// A resumed agent times its current follow-up, not its first run.
+	if !e.ResumedAt.IsZero() && (e.Resumed != "" || e.Finished.After(e.ResumedAt)) {
+		start = e.ResumedAt
+	}
+	if start.IsZero() {
+		start = e.Created
+	}
+	if start.IsZero() {
+		return 0
+	}
+	end := now
+	if !e.live() && !e.Finished.IsZero() {
+		end = e.Finished
+	}
+	if end.Before(start) {
+		return 0
+	}
+	return end.Sub(start)
+}
+
+// label is what a panel row says the agent is doing.
+func (e subagentEntry) label() string {
+	l := e.Brief
+	if e.live() && e.Activity != "" {
+		l = e.Activity
+	}
+	if e.State == core.TaskFailed && e.Error != "" && !e.live() {
+		l = "Failed: " + previewOneLine(e.Error)
+	}
+	if e.State == core.TaskCancelled && !e.live() {
+		l = "Stopped · " + e.Brief
+	}
+	if e.Descendants > 0 {
+		l += fmt.Sprintf(" (+%d)", e.Descendants)
+	}
+	return l
+}
+
+func (e subagentEntry) displayName() string {
+	if e.Name != "" {
+		return e.Name
+	}
+	return e.AgentID
+}
+
+// entryFromTask builds an entry from an API task.
+func entryFromTask(t *core.Task, depth int) subagentEntry {
+	e := subagentEntry{
+		TaskID:       t.ID,
+		ParentTaskID: t.ParentTaskID,
+		AgentID:      t.AgentID,
+		SessionID:    t.SessionID,
+		State:        t.State,
+		Input:        t.Input,
+		Brief:        previewOneLine(t.Input),
+		Error:        t.Error,
+		Depth:        depth,
+		Created:      t.CreatedAt,
+	}
+	if d := t.Metadata["description"]; d != "" {
+		e.Brief = d
+	}
+	e.Background = t.Metadata["background"] == "true"
+	if t.StartedAt != nil {
+		e.Started = *t.StartedAt
+	}
+	if t.FinishedAt != nil {
+		e.Finished = *t.FinishedAt
+	}
+	return e
+}
+
+// carry copies client-side state from the previous snapshot of an entry.
+func (e *subagentEntry) carry(p subagentEntry) {
+	e.Activity, e.Tokens, e.ToolUses = p.Activity, p.Tokens, p.ToolUses
+	e.lastSeq, e.seqTask = p.lastSeq, p.seqTask
+	e.Resumed, e.ResumedAt, e.Dismissed = p.Resumed, p.ResumedAt, p.Dismissed
+	if e.Name == "" {
+		e.Name = p.Name
+	}
+	if p.Background {
+		e.Background = true
+	}
+}
+
+// absorbEvents folds a child's events into its live activity.
+func (e *subagentEntry) absorbEvents(task string, evs []*core.Event) {
+	if e.seqTask != task {
+		e.seqTask, e.lastSeq = task, 0
+	}
+	for _, ev := range evs {
+		if ev.Seq > e.lastSeq {
+			e.lastSeq = ev.Seq
+		}
+		switch ev.Type {
+		case "tool.start":
+			name, _ := ev.Data["tool"].(string)
+			e.ToolUses++
+			act := toolDisplayName(name)
+			if p := toolPreview(name, ev.Data); p != "" {
+				act += "(" + p + ")"
+			}
+			e.Activity = act
+		case "model.delta":
+			// Keep the last activity; streaming text is not an activity.
+		}
+		if n, ok := ev.Data["used_tokens"].(float64); ok && int64(n) > e.Tokens {
+			e.Tokens = int64(n)
+		}
+		if n, ok := ev.Data["tokens"].(float64); ok && int64(n) > e.Tokens {
+			e.Tokens = int64(n)
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Loading and polling
+
+// subagentsLoadedMsg carries a fresh snapshot of the agent tree.
+type subagentsLoadedMsg struct {
+	entries []subagentEntry
+	names   map[string]string
+	err     error
+}
+
+// agentPollMsg paces the poll loop.
+type agentPollMsg struct{}
+
+func agentPollTick() tea.Cmd {
+	return tea.Tick(agentPollInterval, func(time.Time) tea.Msg { return agentPollMsg{} })
+}
+
+// rootTaskIDs are the main-conversation tasks whose children are tracked.
+func (m model) rootTaskIDs() []string {
+	roots := append([]string{}, m.rootTasks...)
+	if len(roots) == 0 {
+		if m.taskID != "" {
+			roots = append(roots, m.taskID)
+		} else if m.lastTaskID != "" {
+			roots = append(roots, m.lastTaskID)
+		}
+	}
+	if len(roots) > 6 {
+		roots = roots[len(roots)-6:]
+	}
+	return roots
+}
+
+// loadSubagents fetches the agent tree under the tracked roots. It runs off
+// the UI goroutine on snapshots, so it never touches model state.
+func (m *model) loadSubagents() tea.Cmd {
+	c := m.opts.Client
+	roots := m.rootTaskIDs()
+	if c == nil || len(roots) == 0 || m.loading {
+		return nil
+	}
+	m.loading = true
+	prev := make(map[string]subagentEntry, len(m.subagents))
+	for _, e := range m.subagents {
+		prev[e.TaskID] = e
+	}
+	names := make(map[string]string, len(m.agentNames))
+	for k, v := range m.agentNames {
+		names[k] = v
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		entries, err := fetchAgentTree(ctx, c, roots, prev, names)
+		return subagentsLoadedMsg{entries: entries, names: names, err: err}
+	}
+}
+
+// fetchAgentTree walks the delegation tree depth-first so nested children
+// follow their parent, and refreshes live activity from each child's events.
+func fetchAgentTree(ctx context.Context, c *client.Client, roots []string, prev map[string]subagentEntry, names map[string]string) ([]subagentEntry, error) {
+	var out []subagentEntry
+	var firstErr error
+	var walk func(parent string, depth int)
+	walk = func(parent string, depth int) {
+		if depth >= maxTreeDepth {
+			return
+		}
+		kids, err := c.Subagents(ctx, parent)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			return
+		}
+		for _, t := range kids {
+			e := entryFromTask(t, depth)
+			if p, ok := prev[t.ID]; ok {
+				e.carry(p)
+			}
+			if n, ok := names[t.AgentID]; ok {
+				e.Name = n
+			} else if ag, err := c.GetAgent(ctx, t.AgentID); err == nil {
+				names[t.AgentID] = ag.Name
+				e.Name = ag.Name
+			}
+			if e.Resumed != "" {
+				if rt, err := c.GetTask(ctx, e.Resumed); err == nil {
+					e.State = rt.State
+					if rt.State.Terminal() {
+						e.Resumed, e.resumeDone = "", true
+						if rt.FinishedAt != nil {
+							e.Finished = *rt.FinishedAt
+						}
+						e.Error = rt.Error
+					} else {
+						e.Finished = time.Time{}
+					}
+				}
+			}
+			// Live agents are scanned every poll; finished ones once, so the
+			// token count is known without re-reading their history.
+			task := e.activeTask()
+			if e.live() || e.lastSeq == 0 || e.seqTask != task {
+				after := e.lastSeq
+				if e.seqTask != task {
+					after = 0
+				}
+				if evs, err := c.Events(ctx, task, after); err == nil {
+					e.absorbEvents(task, evs)
+				}
+			}
+			idx := len(out)
+			out = append(out, e)
+			walk(t.ID, depth+1)
+			out[idx].Descendants = len(out) - idx - 1
+		}
+	}
+	for _, r := range roots {
+		walk(r, 0)
+	}
+	return out, firstErr
+}
+
+// ensurePolling starts the poll loop if it is not already running.
+func (m *model) ensurePolling() tea.Cmd {
+	if m.polling {
+		return nil
+	}
+	m.polling = true
+	return agentPollTick()
+}
+
+// needsPolling reports whether anything on screen can still change.
+func (m model) needsPolling() bool {
+	if m.running || m.viewKey != "" || m.overlay != nil {
+		return true
+	}
+	for _, e := range m.subagents {
+		if e.live() {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeSubagents applies a snapshot, announcing agents that finished. A stale
+// snapshot (issued before a newer one landed) never regresses live activity.
+func (m *model) mergeSubagents(fresh []subagentEntry) {
+	now := time.Now()
+	index := make(map[string]int, len(m.subagents))
+	for i, e := range m.subagents {
+		index[e.TaskID] = i
+	}
+	seen := make(map[string]bool, len(fresh))
+	merged := make([]subagentEntry, 0, len(fresh)+len(m.subagents))
+	for _, e := range fresh {
+		seen[e.TaskID] = true
+		if i, ok := index[e.TaskID]; ok {
+			old := m.subagents[i]
+			if old.seqTask == e.seqTask && old.lastSeq > e.lastSeq {
+				e.Activity, e.Tokens, e.ToolUses = old.Activity, old.Tokens, old.ToolUses
+				e.lastSeq = old.lastSeq
+			}
+			// A follow-up sent after this snapshot was requested stays live.
+			if old.Resumed != "" && e.Resumed == "" && !e.resumeDone {
+				e.Resumed, e.ResumedAt, e.State, e.Finished = old.Resumed, old.ResumedAt, old.State, time.Time{}
+			}
+			e.Dismissed = e.Dismissed || old.Dismissed
+			if old.Background {
+				e.Background = true
+			}
+			m.noteTransition(old, e, now)
+		}
+		e.resumeDone = false
+		merged = append(merged, e)
+	}
+	// Keep entries the snapshot did not cover (older roots, event-only rows).
+	for _, e := range m.subagents {
+		if !seen[e.TaskID] {
+			merged = append(merged, e)
+		}
+	}
+	m.subagents = merged
+	m.clampPanel()
+}
+
+// noteTransition announces an agent that just reached a terminal state. Like
+// the reference, background agents (and anything the operator stopped or
+// resumed, or that finishes while main is idle) get a line in the main
+// transcript; a foreground child is already reported by its ⎿ result line.
+func (m *model) noteTransition(old, cur subagentEntry, now time.Time) {
+	if !old.live() || cur.live() {
+		return
+	}
+	stopped := m.stopRequested[cur.TaskID]
+	if !(cur.Background || !m.running || old.Resumed != "" || stopped) {
+		return
+	}
+	delete(m.stopRequested, cur.TaskID)
+	m.lastFinish = now
+	m.history = append(m.history, renderAgentNotice(m.styles, cur, now))
+}
+
+// renderAgentNotice renders the reference's completion line:
+// `● Agent "Count words" finished · 22s`.
+func renderAgentNotice(st styles, e subagentEntry, now time.Time) string {
+	name := fmt.Sprintf("Agent %q", e.Brief)
+	dur := shortDuration(e.elapsed(now))
+	switch e.State {
+	case core.TaskFailed:
+		msg := name + " failed"
+		detail := " · " + dur
+		if e.Error != "" {
+			detail += " · " + truncate(previewOneLine(e.Error), 60)
+		}
+		return st.red.Render("●") + " " + msg + st.dim.Render(detail) + "\n\n"
+	case core.TaskCancelled:
+		return st.yellow.Render("●") + " " + name + " was stopped" + st.dim.Render(" · "+dur) + "\n\n"
+	default:
+		return st.green.Render("●") + " " + name + " finished" + st.dim.Render(" · "+dur) + "\n\n"
+	}
+}
+
+// applySubagentEvent reacts to the parent stream's subagent.* events, so a
+// spawn shows in the panel before the next poll.
+func (m *model) applySubagentEvent(ev *core.Event) {
+	id, _ := ev.Data["child_task_id"].(string)
+	if id == "" {
+		return
+	}
+	i := -1
+	for k, e := range m.subagents {
+		if e.TaskID == id {
+			i = k
+			break
+		}
+	}
+	switch ev.Type {
+	case "subagent.started":
+		if i >= 0 {
+			return
+		}
+		e := subagentEntry{TaskID: id, ParentTaskID: ev.TaskID, State: core.TaskRunning, Created: ev.At, Started: ev.At}
+		e.AgentID, _ = ev.Data["agent_id"].(string)
+		e.Name, _ = ev.Data["agent_name"].(string)
+		e.Brief, _ = ev.Data["description"].(string)
+		e.Background, _ = ev.Data["background"].(bool)
+		if d, ok := ev.Data["depth"].(float64); ok && d > 1 {
+			e.Depth = int(d) - 1
+		}
+		if e.Brief == "" {
+			e.Brief = e.displayName()
+		}
+		if e.Name != "" && e.AgentID != "" {
+			m.agentNames[e.AgentID] = e.Name
+		}
+		m.subagents = append(m.subagents, e)
+	case "subagent.finished":
+		if i < 0 {
+			return
+		}
+		old := m.subagents[i]
+		cur := old
+		if s, _ := ev.Data["state"].(string); s != "" {
+			cur.State = core.TaskState(s)
+		} else {
+			cur.State = core.TaskCompleted
+		}
+		if msg, _ := ev.Data["error"].(string); msg != "" {
+			cur.Error = msg
+		}
+		cur.Finished = ev.At
+		if ms, ok := ev.Data["elapsed_ms"].(float64); ok && !cur.Started.IsZero() {
+			cur.Finished = cur.Started.Add(time.Duration(ms) * time.Millisecond)
+		}
+		if cur.Resumed != "" {
+			return // the follow-up's own task decides
+		}
+		m.subagents[i] = cur
+		m.noteTransition(old, cur, time.Now())
+	}
+}

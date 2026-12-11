@@ -288,7 +288,8 @@ func TestPlainInputFrameStripsANSI(t *testing.T) {
 }
 
 // TestFooterAgentsBadge matches the reference: a live agent count renders as
-// "← N agents", and zero agents render nothing.
+// "← N agents" ("← 1 agent" singular), and with nothing else running the
+// reference reads "← for agents" (captured in cc-22-agents-hub.txt).
 func TestFooterAgentsBadge(t *testing.T) {
 	t.Parallel()
 	with := RenderFooter(plainOpts(), core.ModeAutonomous, 0, 0, 3, false)
@@ -296,8 +297,11 @@ func TestFooterAgentsBadge(t *testing.T) {
 		t.Fatalf("missing badge: %q", with)
 	}
 	without := RenderFooter(plainOpts(), core.ModeAutonomous, 0, 0, 0, false)
-	if !strings.Contains(without, "← 0 agents") {
-		t.Fatalf("the reference always shows the peer count: %q", without)
+	if !strings.Contains(without, "← for agents") {
+		t.Fatalf("zero peers should read \"← for agents\": %q", without)
+	}
+	if one := RenderFooter(plainOpts(), core.ModeAutonomous, 0, 0, 1, false); !strings.Contains(one, "← 1 agent") || strings.Contains(one, "1 agents") {
+		t.Fatalf("singular badge: %q", one)
 	}
 }
 

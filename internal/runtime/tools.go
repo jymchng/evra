@@ -21,6 +21,29 @@ type Delegator interface {
 	Delegate(ctx context.Context, agentID, input string) (string, error)
 }
 
+// DelegationOptions describes how a delegation was requested. They travel on
+// the context so the Delegator interface stays stable: infrastructure reads
+// them to label the child task and announce it on the parent's event stream.
+type DelegationOptions struct {
+	// Description is the short (3-5 word) label the model gave the subtask.
+	Description string
+	// Background is true when the parent did not wait for the child.
+	Background bool
+}
+
+type delegationOptionsKey struct{}
+
+// WithDelegationOptions returns a context carrying opts.
+func WithDelegationOptions(ctx context.Context, opts DelegationOptions) context.Context {
+	return context.WithValue(ctx, delegationOptionsKey{}, opts)
+}
+
+// DelegationOptionsFrom returns the options stored on ctx, if any.
+func DelegationOptionsFrom(ctx context.Context) DelegationOptions {
+	opts, _ := ctx.Value(delegationOptionsKey{}).(DelegationOptions)
+	return opts
+}
+
 // toolResult is the decoded JSON object a tool returns to the model. Every
 // tool answers with a JSON object, never a bare scalar.
 type toolResult struct {

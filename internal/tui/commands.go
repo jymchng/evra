@@ -71,6 +71,11 @@ func (m *model) execCommand(name string) tea.Cmd {
 			}
 			return RenderSubagents(subs), nil
 		})
+	case "/tasks":
+		// The background-agent sheet; enter views an agent in place.
+		m.tasks = &tasksDialog{}
+		m.panelFocus = false
+		return tea.Batch(m.loadSubagents(), m.ensurePolling())
 	case "/mode":
 		m.opts.Mode = nextMode(m.opts.Mode)
 		m.applyMode()

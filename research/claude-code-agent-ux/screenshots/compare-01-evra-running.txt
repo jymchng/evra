@@ -1,0 +1,44 @@
+ ▐▛███▛█   EVRA v0.1.0-dev
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/claude-1002/s/892644927811/scratchpad/live/ws
+
+❯ Use the task tool twice in ONE response with wait=false: description "Survey files" agent_id
+  surveyor input "run: sleep 15; ls"; description "Read a.txt" agent_id reader input "run: sleep
+  18; cat a.txt". Report both when done.
+
+● Agent(Survey files)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Read a.txt)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Survey files)
+
+· Noodling… (15s)
+  ⎿  Tip: Say "fan out subagents" to run work in parallel
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+───────────────────────────────────────────────────────────────────────────────────────────────────
+  [AUTONOMOUS]
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ctx 0% · ← 4 agents · ↓ to manage
+  ● main
+  ◯ surveyor  Bash(sleep 15; ls)                                                               13s
+  ◯ reader  Bash(sleep 18; cat a.txt)                                                          10s
+  ◯ surveyor  Bash(sleep 15; ls)                                                                6s
+

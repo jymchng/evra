@@ -698,11 +698,12 @@ func resultSummary(tool string, out toolResult) string {
 		}
 		return fmt.Sprintf("Command exited with code %d", code)
 	case "task", "delegate":
-		id, _ := out.Data["agent_id"].(string)
-		if id != "" {
-			return "Subagent " + id + " completed"
+		// Mirrors the reference: a background spawn reports
+		// "Backgrounded agent (↓ to manage …)"; a waited-on child reports Done.
+		if status, _ := out.Data["status"].(string); status == "dispatched" {
+			return "Backgrounded agent (↓ to manage · ctrl+o to view)"
 		}
-		return "Subagent completed"
+		return "Done"
 	}
 	return "Completed"
 }
