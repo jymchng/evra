@@ -71,6 +71,13 @@ type Settings struct {
 	// DaemonIdleMinutes stops the per-user daemon after this many minutes
 	// with no client and no running task (0 = default 60, -1 = never).
 	DaemonIdleMinutes int `json:"daemonIdleMinutes,omitempty"`
+	// AutoCompact summarises a conversation when its context reaches
+	// AutoCompactTokens, as Claude Code does (default on). /autocompact
+	// toggles it.
+	AutoCompact *bool `json:"autoCompact,omitempty"`
+	// AutoCompactTokens is the context size that triggers auto-compaction
+	// (default 400000).
+	AutoCompactTokens int `json:"autoCompactTokens,omitempty"`
 
 	// Comment is ignored; it lets a file document itself.
 	Comment string `json:"$comment,omitempty"`
@@ -256,6 +263,12 @@ func (s *Settings) merge(o *Settings) {
 	}
 	if o.DaemonIdleMinutes != 0 {
 		s.DaemonIdleMinutes = o.DaemonIdleMinutes
+	}
+	if o.AutoCompact != nil {
+		s.AutoCompact = o.AutoCompact
+	}
+	if o.AutoCompactTokens != 0 {
+		s.AutoCompactTokens = o.AutoCompactTokens
 	}
 	for k, v := range o.Env {
 		if s.Env == nil {

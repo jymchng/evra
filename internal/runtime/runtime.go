@@ -56,6 +56,10 @@ type Config struct {
 
 	Workspace      string // absolute workspace root
 	TranscriptPath string // editable working-memory file (transcript.json)
+	// AutoCompactTokens compacts the transcript (see Compact) before a turn
+	// whose context has reached this many tokens; 0 disables it. A request
+	// the provider rejects as too long is compacted and retried either way.
+	AutoCompactTokens int
 	Prompt         string // the task input
 	Execution      core.ExecutionConfig
 

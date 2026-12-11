@@ -154,6 +154,9 @@ type runState struct {
 	callerCtx context.Context
 	turn      int
 	lastStep  string
+	// contextTokens is the size of the last request plus its reply: the
+	// context the next turn starts from.
+	contextTokens int
 }
 
 // Run executes the Freehand loop for one task.
@@ -220,6 +223,8 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		return nil, fmt.Errorf("runtime: save transcript: %w", err)
 	}
 
+	st.contextTokens = EstimateTokens(tr.Size())
+
 	result := &Result{}
 	finalize := func(err error) (*Result, error) {
 		result.Turns = st.meter.Turns()
@@ -266,6 +271,11 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			"budget": resourcesMap(st.meter.Snapshot(now())),
 		})
 
+		if th := cfg.AutoCompactTokens; th > 0 && st.contextTokens >= th {
+			// A failed compaction is reported and the turn goes ahead: the
+			// provider may still accept the request.
+			_ = e.compactRun(runCtx, st, CompactAuto)
+		}
 		system := e.systemPrompt(&cfg, st, now())
 		if len(system) > effectiveMaxInputBytes(exec) {
 			// Emergency guard for tiny contexts; the model normally prunes its
@@ -286,6 +296,14 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			Temperature: e.temperature,
 		}
 		resp, err := cfg.Provider.Complete(runCtx, req)
+		if err != nil && isContextOverflow(err) && runCtx.Err() == nil {
+			// Too long for the model: compact once and retry the turn.
+			if cerr := e.compactRun(runCtx, st, CompactOverflow); cerr == nil {
+				req.System = e.systemPrompt(&cfg, st, now())
+				req.Messages = transcriptMessages(tr)
+				resp, err = cfg.Provider.Complete(runCtx, req)
+			}
+		}
 		if err != nil {
 			if berr := e.interruption(runCtx, st); berr != nil {
 				return finalize(berr)
@@ -307,6 +325,16 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			e.failRun(st, err, "budget_exceeded")
 			return finalize(err)
 		}
+
+		if n := int(resp.Usage.InputTokens + resp.Usage.CacheRead + resp.Usage.OutputTokens); n > 0 {
+			st.contextTokens = n
+		} else {
+			st.contextTokens = EstimateTokens(len(req.System) + tr.Size() + len(resp.Message.Content))
+		}
+		e.emit(&cfg, "context.usage", map[string]any{
+			"context_tokens":     st.contextTokens,
+			"autocompact_tokens": cfg.AutoCompactTokens,
+		})
 
 		text := resp.Message.Content
 		e.emitDeltas(&cfg, text, st.turn)
@@ -834,4 +862,22 @@ func agentModel(cfg *Config) string {
 		return ""
 	}
 	return cfg.Agent.Model
+}
+
+// compactRun compacts the run's transcript and reports it as events.
+func (e *EngineImpl) compactRun(ctx context.Context, st *runState, trigger CompactTrigger) error {
+	e.emit(st.cfg, "context.compacting", map[string]any{"trigger": string(trigger), "context_tokens": st.contextTokens})
+	res, err := Compact(ctx, st.cfg.Provider, agentModel(st.cfg), st.tr, trigger, "")
+	if err != nil {
+		e.emit(st.cfg, "context.compact_failed", map[string]any{"trigger": string(trigger), "error": err.Error()})
+		return err
+	}
+	st.contextTokens = res.TokensAfter
+	e.emit(st.cfg, "context.compacted", map[string]any{
+		"trigger":            string(trigger),
+		"tokens_before":      res.TokensBefore,
+		"tokens_after":       res.TokensAfter,
+		"autocompact_tokens": st.cfg.AutoCompactTokens,
+	})
+	return nil
 }
