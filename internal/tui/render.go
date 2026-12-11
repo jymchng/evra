@@ -264,17 +264,70 @@ func RenderAssistant(o Options, text string, width int) string {
 	return b.String()
 }
 
-// RenderTool renders a tool call line.
+// toolPreview extracts a short argument preview from a tool.start event so the
+// conversation line reads "Write(main.py)" or "Bash(go test ./...)".
+func toolPreview(tool string, data map[string]any) string {
+	for _, key := range previewKeys[tool] {
+		if v, ok := data[key].(string); ok && v != "" {
+			return truncate(previewOneLine(v), 60)
+		}
+	}
+	return ""
+}
+
+// previewKeys lists the argument keys worth showing per tool, in order. The
+// runtime packs the primary argument into "command" (see commandPreview in the
+// runtime loop), so that key is the universal fallback.
+var previewKeys = map[string][]string{
+	"bash":       {"command"},
+	"write":      {"path", "command"},
+	"edit":       {"path", "command"},
+	"read":       {"path", "command"},
+	"transcript": {"action", "command"},
+	"task":       {"agent_id", "command"},
+}
+
+// previewOneLine collapses a multi-line value to its first line.
+func previewOneLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	return s
+}
+
+// RenderTool renders a tool call as part of the conversation flow, matching
+// the captured reference: an accent bullet, the tool name and an argument
+// preview, e.g. "● Write(main.py)".
 func RenderTool(o Options, name, preview string) string {
 	st := newStyles(o.Plain)
-	line := "⏺ " + name
+	call := name
 	if preview != "" {
-		line += "  " + preview
+		call += "(" + preview + ")"
 	}
 	if o.Plain {
-		return line + "\n"
+		return "● " + call + "\n"
 	}
-	return st.cyan.Render(line) + "\n"
+	return st.accent.Render("● ") + st.bold.Render(call) + "\n"
+}
+
+// RenderToolResult renders a tool result line under its call, with the ⎿
+// connector used by the reference. Detail lines (if any) get a deeper indent.
+func RenderToolResult(o Options, line string, detail []string) string {
+	st := newStyles(o.Plain)
+	var b strings.Builder
+	if o.Plain {
+		b.WriteString("  ⎿  " + line + "\n")
+	} else {
+		b.WriteString("  " + st.dim.Render("⎿ ") + " " + st.dim.Render(line) + "\n")
+	}
+	for _, d := range detail {
+		if o.Plain {
+			b.WriteString("      " + d + "\n")
+		} else {
+			b.WriteString("      " + st.dim.Render(d) + "\n")
+		}
+	}
+	return b.String()
 }
 
 // RenderCost renders the dim per-turn summary line.
@@ -287,8 +340,9 @@ func RenderCost(o Options, verb string, elapsed time.Duration, tokens int64, cos
 	return "\n" + st.dim.Render(line) + "\n\n"
 }
 
-// RenderInputFrame renders the two rules and the prompt line.
-func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode) string {
+// RenderInputFrame renders the two rules and the prompt line. While a turn is
+// running the footer gains the "esc to interrupt" hint, matching the reference.
+func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode, running bool) string {
 	st := newStyles(o.Plain)
 	if width <= 0 {
 		width = 80
@@ -301,19 +355,41 @@ func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode
 		rule := strings.Repeat("─", width)
 		b.WriteString(st.dim.Render(rule) + "\n" + st.accent.Render("❯ ") + input + "\n" + st.dim.Render(rule) + "\n")
 	}
-	b.WriteString(RenderFooter(o, mode, 0, 0, 0))
+	b.WriteString(RenderFooter(o, mode, 0, 0, 0, running))
 	return b.String()
 }
 
-// RenderFooter renders the mode chip and status footer.
-func RenderFooter(o Options, mode core.AutonomyMode, ctxPercent int, cost float64, agents int) string {
+// RenderFooter renders the mode chip and status footer. When running, the
+// interrupt hint appears exactly as in the reference:
+// "... (shift+tab to cycle) · esc to interrupt".
+func RenderFooter(o Options, mode core.AutonomyMode, ctxPercent int, cost float64, agents int, running bool) string {
 	st := newStyles(o.Plain)
 	if mode == "" {
 		mode = core.ModeAutonomous
 	}
 	chip := "[" + strings.ToUpper(string(mode)) + "]"
-	line := fmt.Sprintf("  ⏵⏵ auto mode on (shift+tab to cycle) · ctx %d%% · $%.2f · %d agents",
-		ctxPercent, cost, agents)
+	// The reference pairs each mode with its own status glyph: auto is running
+	// (⏵⏵), guided and adaptive are paused (⏸) awaiting the operator.
+	glyph := "⏵⏵"
+	modeWord := "auto"
+	switch mode {
+	case core.ModeGuided:
+		glyph, modeWord = "⏸", "guided"
+	case core.ModeAdaptive:
+		glyph, modeWord = "⏸", "adaptive"
+	case core.ModeAutonomous:
+		glyph, modeWord = "⏵⏵", "auto"
+	}
+	parts := []string{fmt.Sprintf("%s %s mode on (shift+tab to cycle)", glyph, modeWord)}
+	if running {
+		parts = append(parts, "esc to interrupt")
+	}
+	parts = append(parts, fmt.Sprintf("ctx %d%%", ctxPercent))
+	if cost > 0 {
+		parts = append(parts, fmt.Sprintf("$%.2f", cost))
+	}
+	parts = append(parts, fmt.Sprintf("%d agents", agents))
+	line := "  " + strings.Join(parts, " · ")
 	if o.Plain {
 		return "  " + chip + "\n" + line + "\n"
 	}
@@ -326,13 +402,12 @@ func RenderEvent(o Options, ev *core.Event) string {
 	switch ev.Type {
 	case "tool.start":
 		tool, _ := ev.Data["tool"].(string)
-		cmd, _ := ev.Data["command"].(string)
-		return RenderTool(o, tool, truncate(cmd, 80))
+		return RenderTool(o, tool, toolPreview(tool, ev.Data))
+	case "tool.end":
+		return ""
 	case "model.delta":
 		text, _ := ev.Data["text"].(string)
 		return text
-	case "tool.end":
-		return ""
 	case "task.completed":
 		return st.green.Render("✓ completed") + "\n"
 	case "task.failed":

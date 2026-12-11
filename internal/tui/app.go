@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -67,35 +66,43 @@ type model struct {
 	err        error
 	showHelp   bool
 
-	spinner spinner.Model
+	// Slash command menu state.
+	menuOpen     bool
+	menuSel      int
+	commandStart time.Time
+
+	// Animation state: the glyph advances on a timer while the display verb
+	// persists for a few seconds, matching the captured reference.
+	animFrame int
+	verb      string
+	verbStart time.Time
+	tip       string
+	tipStart  time.Time
+	lastFrame time.Time
 }
 
 // newModel builds the initial model.
 func newModel(o Options) model {
 	ti := textinput.New()
-	ti.Placeholder = `Try "summarise this repository"`
+	ti.Placeholder = `Try "how does <filepath> work?"`
 	ti.Prompt = "❯ "
 	ti.Focus()
 	ti.CharLimit = 8192
 
-	sp := spinner.New()
-	sp.Spinner = spinner.Spinner{Frames: SpinnerFrames, FPS: 100 * time.Millisecond}
-
 	plain := o.Plain || plainForced(o.Out)
 	m := model{
-		opts:    o,
-		styles:  newStyles(plain),
-		plain:   plain,
-		input:   ti,
-		spinner: sp,
-		turn:    -1,
+		opts:   o,
+		styles: newStyles(plain),
+		plain:  plain,
+		input:  ti,
+		turn:   -1,
 	}
 	m.history = append(m.history, RenderHeader(o, 80))
 	return m
 }
 
 // Init implements tea.Model.
-func (m model) Init() tea.Cmd { return tea.Batch(textinput.Blink, m.spinner.Tick) }
+func (m model) Init() tea.Cmd { return tea.Batch(textinput.Blink, m.animTick()) }
 
 // Update implements tea.Model.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -127,23 +134,56 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+l":
 			m.history = m.history[:0]
 			m.scroll = 0
+		case "tab":
+			// Tab completes the highlighted slash command.
+			if m.menuOpen {
+				if cmd, ok := selectedSlash(m.input.Value(), m.menuSel); ok {
+					m.input.SetValue(cmd.Name)
+					return m, nil
+				}
+			}
 		case "shift+tab":
 			m.opts.Mode = nextMode(m.opts.Mode)
 			m.applyMode()
-		case "esc":
-			m.showHelp = false
 		case "?":
 			if m.input.Value() == "" {
 				m.showHelp = !m.showHelp
 				return m, nil
 			}
+		case "esc":
+			if m.menuOpen {
+				m.menuOpen = false
+				return m, nil
+			}
+			m.showHelp = false
 		case "up":
+			if m.menuOpen {
+				if m.menuSel > 0 {
+					m.menuSel--
+				}
+				return m, nil
+			}
 			m.scroll++
 		case "down":
+			if m.menuOpen {
+				if m.menuSel < len(filterSlash(m.input.Value()))-1 {
+					m.menuSel++
+				}
+				return m, nil
+			}
 			if m.scroll > 0 {
 				m.scroll--
 			}
 		case "enter":
+			if m.menuOpen {
+				if cmd, ok := selectedSlash(m.input.Value(), m.menuSel); ok {
+					m.menuOpen = false
+					m.input.Reset()
+					return m, m.execCommand(cmd.Name)
+				}
+				m.menuOpen = false
+				return m, nil
+			}
 			text := strings.TrimSpace(m.input.Value())
 			if text == "" || m.running {
 				return m, nil
@@ -155,13 +195,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.submit(text)
 		}
 
-	case spinner.TickMsg:
+	case animTickMsg:
 		if !m.running {
 			return m, nil
 		}
-		var cmd tea.Cmd
-		m.spinner, cmd = m.spinner.Update(msg)
-		return m, cmd
+		m.advanceAnimation(time.Now())
+		return m, m.animTick()
 
 	case turnStartedMsg:
 		m.taskID = msg.taskID
@@ -179,6 +218,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.finishTurn(msg.final, msg.res, msg.err)
 		return m, nil
 
+	case commandResultMsg:
+		m.running = false
+		if msg.err != nil {
+			m.history = append(m.history, m.styles.red.Render("  ✗ "+msg.err.Error())+"\n\n")
+			return m, nil
+		}
+		elapsed := time.Since(m.commandStart).Round(time.Second)
+		m.history = append(m.history,
+			RenderStatusSummary(m.opts, "Ran", elapsed, msg.label)+
+				RenderAssistant(m.opts, msg.text, m.contentWidth()))
+		return m, nil
+
 	case streamEndMsg:
 		if m.running {
 			m.finishTurn(nil, nil, msg.err)
@@ -194,6 +245,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
+	// The command menu opens on the first "/" and tracks the input while open.
+	if k, ok := msg.(tea.KeyMsg); ok && k.String() == "/" && strings.TrimSpace(m.input.Value()) == "/" {
+		m.menuOpen = true
+		m.menuSel = 0
+	} else if m.menuOpen && !strings.HasPrefix(m.input.Value(), "/") {
+		m.menuOpen = false
+	} else if m.menuOpen {
+		// Keep the selection in range as the list filters.
+		if n := len(filterSlash(m.input.Value())); n > 0 && m.menuSel >= n {
+			m.menuSel = n - 1
+		}
+	}
 	return m, cmd
 }
 
@@ -453,7 +516,13 @@ func (m model) View() string {
 	var b strings.Builder
 	b.WriteString(m.bodyView())
 	b.WriteString("\n")
-	b.WriteString(RenderInputFrame(m.opts, m.input.Value(), m.contentWidth(), m.opts.Mode))
+	// The command menu renders above the upper rule, as in the reference.
+	if m.menuOpen {
+		if menu := slashMenu(m.input.Value(), m.menuSel, m.contentWidth(), m.styles); menu != "" {
+			b.WriteString(menu)
+		}
+	}
+	b.WriteString(RenderInputFrame(m.opts, m.input.Value(), m.contentWidth(), m.opts.Mode, m.running))
 	return b.String()
 }
 
@@ -484,10 +553,19 @@ func (m model) bodyView() string {
 	return strings.Join(lines[start:end], "\n")
 }
 
-// liveView renders the in-progress spinner and any streamed answer.
+// liveView renders the working state: the animated glyph + verb, a rotating
+// tip line, and any streamed answer below.
 func (m model) liveView() string {
+	st := m.styles
 	var b strings.Builder
-	b.WriteString("\n  " + m.spinner.View() + " Thinking…\n")
+	glyph := m.spinnerGlyph()
+	if m.plain {
+		b.WriteString("\n  " + glyph + " " + m.verb + "…\n")
+		b.WriteString("    " + m.tip + "\n")
+	} else {
+		b.WriteString("\n  " + st.accent.Render(glyph) + st.dim.Render(" "+m.verb+"…") + "\n")
+		b.WriteString("    " + st.dim.Render(m.tip) + "\n")
+	}
 	if m.answer != "" {
 		b.WriteString(RenderAssistant(m.opts, m.answer, m.contentWidth()))
 	}
