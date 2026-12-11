@@ -86,8 +86,9 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 			return "", out.err
 		}
 		// A child whose run reported no error can still have been recorded as
-		// FAILED (for example a failure raised outside the loop). Surface the
-		// persisted error rather than handing the parent an empty answer.
+		// FAILED when a post-run step (e.g. the completion transition) failed.
+		// Surface the persisted error rather than handing the parent an empty
+		// answer.
 		if stored, serr := d.exec.srv.Store.GetTask(ctx, childTask.ID); serr == nil && stored.State == core.TaskFailed {
 			if stored.Error != "" {
 				return "", fmt.Errorf("child task %s failed: %s", childTask.ID, stored.Error)
