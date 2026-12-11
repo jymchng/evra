@@ -40,6 +40,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`ask_user_question`**, Claude Code's AskUserQuestion: the agent asks 1-4
+  multiple-choice questions (free text always allowed) and waits. The TUI
+  shows Claude Code's dialog (tabs, checkboxes, review, `Type something
+  else`); Esc declines and ends the turn. Offered only to interactive
+  clients' tasks (`metadata.interactive`), never to subagents. API:
+  `POST /v1/approvals/{id}/answer`, events `question.asked` /
+  `question.answered`, approvals of `kind` `question`.
 - **Skills**, as in Claude Code. `SKILL.md` directories under
   `~/.onlybash/skills`, `~/.claude/skills`, `<project>/.onlybash/skills` and
   `<project>/.claude/skills` are offered to the model through a `skill` tool

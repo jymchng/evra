@@ -1,0 +1,42 @@
+┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬   OnlyBash v0.1.0-dev
+│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤  codex-auto-review
+└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴   /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/askproj
+
+❯ Use the ask_user_question tool once with two questions: header "Library" (React, Vue, Svelte) and header
+  "Features" multiSelect (Auth, Search, Dark mode). Then summarise my answers in one line.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Library ✔   Features ✔   Submit
+
+  Library:   React
+  Features:  Auth, Dark mode
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+

@@ -116,6 +116,9 @@ type ApprovalStore interface {
 	CreateApproval(ctx context.Context, a *core.Approval) error
 	GetApproval(ctx context.Context, id string) (*core.Approval, error)
 	DecideApproval(ctx context.Context, id, decision, by string, at time.Time) error
+	// AnswerApproval records the user's answers to a question approval and
+	// marks it approved.
+	AnswerApproval(ctx context.Context, id string, answers map[string]string, by string, at time.Time) error
 	ListApprovals(ctx context.Context, taskID, state string) ([]*core.Approval, error)
 }
 

@@ -793,6 +793,38 @@ func (p *Postgres) DecideApproval(ctx context.Context, id, decision, by string, 
 	return tx.Commit(ctx)
 }
 
+// AnswerApproval records answers to a question approval.
+func (p *Postgres) AnswerApproval(ctx context.Context, id string, answers map[string]string, by string, at time.Time) error {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("answer approval: begin: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var data []byte
+	if err := tx.QueryRow(ctx, `SELECT data FROM approvals WHERE id=$1 FOR UPDATE`, id).Scan(&data); err != nil {
+		return notFoundOr("approval "+id, err)
+	}
+	var a core.Approval
+	if err := json.Unmarshal(data, &a); err != nil {
+		return fmt.Errorf("answer approval %s: decode: %w", id, err)
+	}
+	a.State = core.ApprovalApproved
+	a.DecidedBy = by
+	decidedAt := at
+	a.DecidedAt = &decidedAt
+	a.Answers = answers
+	next, err := json.Marshal(&a)
+	if err != nil {
+		return fmt.Errorf("answer approval: encode: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE approvals SET state=$1, data=$2 WHERE id=$3`, core.ApprovalApproved, next, id); err != nil {
+		return fmt.Errorf("answer approval: update: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
 // ListApprovals returns approvals matching task and state, oldest first.
 func (p *Postgres) ListApprovals(ctx context.Context, taskID, state string) ([]*core.Approval, error) {
 	rows, err := p.pool.Query(ctx,

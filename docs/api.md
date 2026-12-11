@@ -166,8 +166,31 @@ POST /v1/agents/research-agent/tasks
 | --- | --- | --- |
 | `GET` | `/v1/approvals` | List approvals (`?task_id=&state=`). |
 | `POST` | `/v1/approvals/{approval_id}/decision` | `{"decision":"approved","by":"user"}`. |
+| `POST` | `/v1/approvals/{approval_id}/answer` | Answer a question: `{"answers":{"<question>":"<answer>"},"by":"user"}`. |
 
 A task in `WAITING_FOR_APPROVAL` resumes on approval and fails on denial.
+
+### Questions (`ask_user_question`)
+
+A task submitted with `metadata.interactive = "true"` (the TUI sets it; a
+delegated child never has it) gets the `ask_user_question` tool, Claude Code's
+AskUserQuestion: 1-4 questions, each with a `header` (≤ 12 characters), 2-4
+`options` (`label`, `description`) and `multiSelect`. When the agent asks, the
+server records an approval with `"kind":"question"` and the `questions`, moves
+the task to `WAITING_FOR_APPROVAL`, and emits:
+
+```text
+question.asked     {"approval_id":"apr_…","questions":[{"question":"Which library?","header":"Library",
+                    "options":[{"label":"React","description":"…"}],"multiSelect":false}]}
+question.answered  {"approval_id":"apr_…","answers":{"Which library?":"React"}}   or  {"declined":true}
+```
+
+`POST /v1/approvals/{id}/answer` answers every question (an answer may be an
+option's label, several labels joined with ", ", or the user's own words);
+a missing answer is `400`, an approval already decided `409`. Declining is the
+`denied` decision. The model reads `User has answered your questions:
+"Which library?"="React". You can now continue with the user's answers in
+mind.`, or a "declined" error.
 
 ## Artifacts
 

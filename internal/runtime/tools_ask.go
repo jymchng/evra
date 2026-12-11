@@ -1,0 +1,140 @@
+package runtime
+
+// ask_user_question is Claude Code's AskUserQuestion: the model asks the
+// user one to four multiple-choice questions and waits for the answers. The
+// user can always answer in their own words instead of picking an option.
+// The tool exists only when the run has someone to ask (Config.Ask): an
+// interactive client, never a delegated subagent.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
+)
+
+// AskFunc asks the user questions and returns the answers keyed by question
+// text. It returns ErrDeclined when the user dismisses the questions.
+type AskFunc func(ctx context.Context, questions []core.Question) (map[string]string, error)
+
+// ErrDeclined reports that the user dismissed the questions.
+var ErrDeclined = errors.New("the user declined to answer the questions")
+
+// Limits, as in Claude Code's schema.
+const (
+	maxQuestions    = 4
+	minOptions      = 2
+	maxOptions      = 4
+	maxHeaderLength = 12
+)
+
+func (e *EngineImpl) askTool(cfg *Config) tool {
+	option := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"label":       stringSchema("The choice as the user sees it: 1-5 words."),
+			"description": stringSchema("What the choice means or implies."),
+		},
+		"required": []string{"label", "description"},
+	}
+	question := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"question":    stringSchema("The complete question, ending with a question mark."),
+			"header":      stringSchema(fmt.Sprintf("A very short label shown as a tab (at most %d characters), e.g. \"Library\".", maxHeaderLength)),
+			"options":     map[string]any{"type": "array", "minItems": minOptions, "maxItems": maxOptions, "items": option, "description": "The choices. The user can always type an answer of their own instead."},
+			"multiSelect": map[string]any{"type": "boolean", "description": "Allow several choices."},
+		},
+		"required": []string{"question", "header", "options", "multiSelect"},
+	}
+	return tool{
+		schema: model.ToolSchema{
+			Name: "ask_user_question",
+			Description: "Ask the user 1-4 multiple-choice questions and wait for their answers: preferences, " +
+				"requirements, ambiguous instructions or a decision between approaches. The user can always type an " +
+				"answer of their own instead of an option. Put a recommended option first with \"(Recommended)\" after its label.",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"questions": map[string]any{"type": "array", "minItems": 1, "maxItems": maxQuestions, "items": question},
+				},
+				"required": []string{"questions"},
+			},
+		},
+		exec: func(ctx context.Context, raw json.RawMessage) toolResult {
+			var args struct {
+				Questions []core.Question `json:"questions"`
+			}
+			if err := decodeArgs(raw, &args); err != nil {
+				return errorResult("%v", err)
+			}
+			if err := validateQuestions(args.Questions); err != nil {
+				return errorResult("%v", err)
+			}
+			answers, err := cfg.Ask(ctx, args.Questions)
+			if errors.Is(err, ErrDeclined) {
+				return errorResult("The user declined to answer your questions. Do not ask them again unless the user asks you to; continue with what you know, or stop and wait for the user.")
+			}
+			if err != nil {
+				return errorResult("asking the user failed: %v", err)
+			}
+			res := newResult()
+			res.Data["answers"] = answers
+			res.Data["content"] = AnswerText(args.Questions, answers)
+			return res
+		},
+	}
+}
+
+// AnswerText is the result the model reads, in Claude Code's words.
+func AnswerText(questions []core.Question, answers map[string]string) string {
+	parts := make([]string, 0, len(questions))
+	for _, q := range questions {
+		a, ok := answers[q.Question]
+		if !ok || a == "" {
+			a = "(no answer)"
+		}
+		parts = append(parts, fmt.Sprintf("%q=%q", q.Question, a))
+	}
+	return "User has answered your questions: " + strings.Join(parts, ", ") + ". You can now continue with the user's answers in mind."
+}
+
+// validateQuestions enforces the schema's limits, so a malformed call comes
+// back to the model instead of reaching the user.
+func validateQuestions(qs []core.Question) error {
+	if len(qs) == 0 || len(qs) > maxQuestions {
+		return fmt.Errorf("questions: want 1 to %d, got %d", maxQuestions, len(qs))
+	}
+	seen := map[string]bool{}
+	for i, q := range qs {
+		n := i + 1
+		if strings.TrimSpace(q.Question) == "" {
+			return fmt.Errorf("question %d: text is required", n)
+		}
+		if seen[q.Question] {
+			return fmt.Errorf("question %d: the same question twice", n)
+		}
+		seen[q.Question] = true
+		if h := strings.TrimSpace(q.Header); h == "" || len([]rune(h)) > maxHeaderLength {
+			return fmt.Errorf("question %d: header must be 1 to %d characters", n, maxHeaderLength)
+		}
+		if len(q.Options) < minOptions || len(q.Options) > maxOptions {
+			return fmt.Errorf("question %d: want %d to %d options, got %d", n, minOptions, maxOptions, len(q.Options))
+		}
+		labels := map[string]bool{}
+		for j, o := range q.Options {
+			if strings.TrimSpace(o.Label) == "" {
+				return fmt.Errorf("question %d, option %d: label is required", n, j+1)
+			}
+			if labels[o.Label] {
+				return fmt.Errorf("question %d: option %q twice", n, o.Label)
+			}
+			labels[o.Label] = true
+		}
+	}
+	return nil
+}

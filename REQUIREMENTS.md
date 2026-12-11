@@ -1,0 +1,67 @@
+# Requirements
+
+Every requirement the project owner has stated, collected from the working
+sessions (2026-12-10 → 2026-12-11). Status: ✅ done · 🚧 in progress · ⏳ queued.
+Newest additions are at the end of each section.
+
+## Product
+
+| # | Requirement | Status |
+| --- | --- | --- |
+| P1 | Implement the PRD in `extracted/` (Freehand paper summary, Agent API × Freehand synthesis, distributed agent session fabric) fully: Agent API, Freehand runtime, session fabric. | ✅ |
+| P2 | The Freehand philosophy is the product: no prescribed workflow in the runtime; limits live in budgets, sandboxes and approvals. | ✅ (standing rule) |
+| P3 | The agent can create subagents (`task` tool, delegation with a depth cap and concurrency). | ✅ |
+| P4 | Wire real OpenAI and Anthropic provider APIs (plus settings-driven providers, ChatGPT sign-in, `/model`). | ✅ |
+| P5 | Rename the project from EVRA to OnlyBash (binary `onlybash`). | ✅ |
+| P6 | Max output tokens 128,000, configurable like Claude Code (`maxOutputTokens` / `ONLYBASH_MAX_OUTPUT_TOKENS`). | ✅ |
+| P7 | Prompt caching like Claude Code, for every provider (`cache_control` etc.). | ✅ |
+| P8 | Conversation compaction: `/compact` and `/autocompact`. | ✅ |
+| P9 | Skills and MCP servers, studied from Claude Code and configured the same way (`SKILL.md`, `.mcp.json`, `mcpServers`, scopes, approval). | ✅ v0.8.22 |
+| P10 | Claude Code's ask-user tool (AskUserQuestion) in OnlyBash. | ✅ |
+| P11 | Claude Code's `/goal` in OnlyBash. | ⏳ |
+
+## Terminal UI
+
+| # | Requirement | Status |
+| --- | --- | --- |
+| T1 | The TUI looks and feels like Claude Code: study the real app (`claude` in tmux, via localhost:4000 / gpt-6-luna; unbundling allowed); do not guess. | ✅ (standing rule) |
+| T2 | Study and reproduce the animations (spinner, verbs, tips). | ✅ |
+| T3 | Record all findings (`research/claude-code-agent-ux/`). | ✅ (standing rule) |
+| T4 | The input cursor must be visible. | ✅ |
+| T5 | Tool-call rendering like Claude Code (not "ugly"). | ✅ |
+| T6 | `@mentions` (agents and files). | ✅ |
+| T7 | The footer lists subagents; clicking one opens its transcript. `←` reaches the agent hub. | ✅ |
+| T8 | The TUI opens the alternate screen. | ✅ |
+| T9 | Interface text in formal title case ("Beautify, title case, formal"). | ✅ |
+| T10 | Subagent UX aligned with Claude Code (agent panel, agent view, hub, notices). | ✅ |
+| T11 | Remove `/subagents`, `/agents`, `/sessions`, `/tasks`, `/watch`, `/mode`. | ✅ |
+| T12 | `/autocompact` overlay (slider), studied from Claude Code. | ✅ |
+| T13 | UI follows standards: Bash rows show the clipped command, real output, and Claude Code's turn summary ("listed 1 directory, ran 3 shell commands"). | ✅ v0.8.21 |
+| T14 | `! <bash command>` shell mode. | ✅ v0.8.21 |
+| T15 | Agent rows are event-driven: the session emits events, the TUI ingests and renders them (`● Agent(…)` → `Done (N tool uses · Xk tokens · Ns)`). | ✅ v0.8.21 |
+| T16 | `/skills` behaves like Claude Code's (not a dump of every skill). | ⏳ |
+| T17 | The subagent transcript view looks exactly like the main (foreground) conversation. | ⏳ |
+| T18 | `Bash(…)` can run in the background: the user presses ctrl+b, or the agent spawns it in the background; the footer shows `<N> background task(s)` / `<P> shell(s)` while any run. Study Claude Code and emulate it exactly. | ⏳ |
+
+## Documentation
+
+| # | Requirement | Status |
+| --- | --- | --- |
+| D1 | `docs/`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `README.md`, `CHANGELOG.md`. | ✅ |
+| D2 | Write down the minimal features in the docs. | ✅ |
+| D3 | A document of every tool OnlyBash has and every command. | ⏳ |
+| D4 | Note all requirements in `REQUIREMENTS.md` (this file). | ✅ |
+
+## Process
+
+| # | Requirement | Status |
+| --- | --- | --- |
+| R1 | GitHub repository public under `jymchng`; delete the zip once unzipped. | ✅ |
+| R2 | Branch strategy: work on branches (subagents in their own worktrees), commit and push regularly, merge into `dev`, then `main`; the full CI runs on `main`; when it passes a `vA.B.C` tag is cut, and the tag's release CI publishes the binaries on GitHub. | ✅ (standing rule) |
+| R3 | Bump the **patch** version for releases. | ✅ (standing rule) |
+| R4 | Do not run the full test suite locally (machine overloaded): targeted tests locally, CI runs everything. | ✅ (standing rule) |
+| R5 | At most one subagent at a time; do the work directly. | ✅ (standing rule) |
+| R6 | Never commit the `.txt` session transcripts; commit everything else. | ✅ (standing rule) |
+| R7 | Cut a new release after changes; install the build locally when asked. | ✅ (standing rule) |
+| R8 | Evidence (screenshots via tmux, e.g. building a FastAPI URL shortener in a tmp directory) goes in `evidence/`. | ✅ |
+| R9 | Save all screenshots: every tmux capture taken while studying Claude Code (`research/claude-code-agent-ux/screenshots/`) or verifying OnlyBash (`evidence/`) is kept in the repository. | ✅ (standing rule) |

@@ -1,0 +1,137 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/jymchng/onlybash/internal/core"
+)
+
+func questionEvent(qs ...map[string]any) *core.Event {
+	list := make([]any, len(qs))
+	for i, q := range qs {
+		list[i] = q
+	}
+	return &core.Event{Type: "question.asked", TaskID: "tsk_1", Data: map[string]any{"approval_id": "apr_1", "questions": list}}
+}
+
+func q(question, header string, multi bool, labels ...string) map[string]any {
+	opts := make([]any, len(labels))
+	for i, l := range labels {
+		opts[i] = map[string]any{"label": l, "description": l + " desc"}
+	}
+	return map[string]any{"question": question, "header": header, "multiSelect": multi, "options": opts}
+}
+
+func pressKeys(t *testing.T, m model, keys ...tea.KeyMsg) model {
+	t.Helper()
+	for _, k := range keys {
+		mm, _ := m.Update(k)
+		m = mm.(model)
+	}
+	return m
+}
+
+var (
+	kDown  = tea.KeyMsg{Type: tea.KeyDown}
+	kRight = tea.KeyMsg{Type: tea.KeyRight}
+	kEnter = tea.KeyMsg{Type: tea.KeyEnter}
+	kSpace = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
+	kEsc   = tea.KeyMsg{Type: tea.KeyEsc}
+)
+
+func TestSingleQuestionFreeText(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	m.width, m.height = 100, 40
+	mm, _ := m.handleEvent(questionEvent(q("What should the project be called?", "Name", false, "Alpha", "Beta")))
+	m = mm.(model)
+	if m.question == nil {
+		t.Fatal("dialog did not open")
+	}
+	v := m.View()
+	for _, w := range []string{"Ask · Name", "What should the project be called?", "❯ 1. Alpha", "Alpha desc", "3. Type something else", "enter to submit · esc to cancel"} {
+		if !strings.Contains(v, w) {
+			t.Fatalf("missing %q in:\n%s", w, v)
+		}
+	}
+	m = pressKeys(t, m, kDown, kDown, kEnter) // Enter on empty free text waits
+	if m.question == nil {
+		t.Fatal("submitted an empty answer")
+	}
+	m = pressKeys(t, m, keyRunes("Gam"), keyRunes("ma"))
+	if !strings.Contains(m.View(), "3. Gamma") {
+		t.Fatalf("typed text not shown:\n%s", m.View())
+	}
+	m = pressKeys(t, m, kEnter)
+	if m.question != nil {
+		t.Fatal("dialog still open")
+	}
+	if h := strings.Join(m.history, ""); !strings.Contains(h, "● Answered OnlyBash's questions:\n  ⎿  · What should the project be called? → Gamma") {
+		t.Fatalf("transcript:\n%s", h)
+	}
+}
+
+func TestMultiQuestionReviewAndMultiSelect(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	m.width, m.height = 100, 40
+	mm, _ := m.handleEvent(questionEvent(
+		q("Which UI library should we use?", "Library", false, "React", "Vue", "Svelte"),
+		q("Which features do you want?", "Features", true, "Auth", "Search", "Dark mode"),
+	))
+	m = mm.(model)
+	if v := m.View(); !strings.Contains(v, "Ask  Library   Features   Submit") || !strings.Contains(v, "←/→ to switch · enter to select") {
+		t.Fatalf("tab bar:\n%s", v)
+	}
+	m = pressKeys(t, m, kEnter) // React, then the Features tab
+	v := m.View()
+	if !strings.Contains(v, "Library ✔") || !strings.Contains(v, "1. [ ] Auth") || !strings.Contains(v, "Next") || !strings.Contains(v, "space to toggle") {
+		t.Fatalf("features tab:\n%s", v)
+	}
+	m = pressKeys(t, m, kSpace, kDown, kDown, kSpace)
+	if v := m.View(); !strings.Contains(v, "[✔] Auth") || !strings.Contains(v, "[✔] Dark mode") || !strings.Contains(v, "[ ] Search") {
+		t.Fatalf("toggles:\n%s", v)
+	}
+	m = pressKeys(t, m, kDown, kDown, kEnter) // Next → review
+	v = m.View()
+	if !strings.Contains(v, "Library:   React") || !strings.Contains(v, "Features:  Auth, Dark mode") || !strings.Contains(v, "❯ 1. Submit answers") {
+		t.Fatalf("review:\n%s", v)
+	}
+	m = pressKeys(t, m, kEnter)
+	h := strings.Join(m.history, "")
+	if !strings.Contains(h, "· Which UI library should we use? → React\n     · Which features do you want? → Auth, Dark mode") {
+		t.Fatalf("transcript:\n%s", h)
+	}
+}
+
+func TestDeclineQuestions(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	m.width, m.height = 100, 40
+	m.running = true
+	mm, _ := m.handleEvent(questionEvent(q("Pick a color?", "Color", false, "Red", "Blue")))
+	m = mm.(model)
+	m = pressKeys(t, m, kRight, kEsc)
+	if m.question != nil || m.running {
+		t.Fatal("esc did not close the dialog and end the turn")
+	}
+	if h := strings.Join(m.history, ""); !strings.Contains(h, "● Declined to answer OnlyBash's questions:\n  ⎿  · Pick a color? (Red / Blue)") {
+		t.Fatalf("transcript:\n%s", h)
+	}
+}
+
+func TestAskToolHasNoRow(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	m.width = 100
+	mm, _ := m.handleEvent(&core.Event{Type: "tool.start", Data: map[string]any{"tool": "ask_user_question", "tool_call_id": "c1"}})
+	m = mm.(model)
+	mm, _ = m.handleEvent(&core.Event{Type: "tool.end", Data: map[string]any{"tool": "ask_user_question", "tool_call_id": "c1", "summary": "User answered 1 question"}})
+	m = mm.(model)
+	if h := strings.Join(m.history, ""); strings.Contains(h, "Ask_user_question") || strings.Contains(h, "User answered") {
+		t.Fatalf("tool row rendered:\n%s", h)
+	}
+}

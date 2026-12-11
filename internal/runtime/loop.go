@@ -750,6 +750,10 @@ func resultSummary(tool string, out toolResult) string {
 			return "Backgrounded agent (↓ to manage · ctrl+o to view)"
 		}
 		return "Done"
+	case "ask_user_question":
+		if answers, ok := out.Data["answers"].(map[string]string); ok {
+			return fmt.Sprintf("User answered %d %s", len(answers), pluralWord(len(answers), "question", "questions"))
+		}
 	case "skill":
 		if f, _ := out.Data["file"].(string); f != "" {
 			return "Read " + f
