@@ -107,6 +107,8 @@ type TaskSubmit struct {
 	Input     string                `json:"input"`
 	Execution *core.ExecutionConfig `json:"execution,omitempty"`
 	Metadata  map[string]string     `json:"metadata,omitempty"`
+	// SessionID continues an existing session so the task sees its transcript.
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // TaskRef is the response to a task submission.

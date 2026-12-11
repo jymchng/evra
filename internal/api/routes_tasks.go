@@ -17,12 +17,16 @@ type taskSubmit struct {
 	Input     string                `json:"input"`
 	Execution *core.ExecutionConfig `json:"execution"`
 	Metadata  map[string]string     `json:"metadata"`
+	// SessionID continues an existing session so the task inherits its
+	// transcript (conversation memory). Empty starts a fresh session.
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // taskRef is the response to a task submission.
 type taskRef struct {
-	TaskID string         `json:"task_id"`
-	State  core.TaskState `json:"state"`
+	TaskID    string         `json:"task_id"`
+	State     core.TaskState `json:"state"`
+	SessionID string         `json:"session_id,omitempty"`
 }
 
 func (s *Server) mountTaskRoutes(r chi.Router) {
@@ -85,6 +89,20 @@ func (s *Server) submitTask(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:      now,
 		Version:        1,
 	}
+	// Continuing a session preserves the conversation transcript; validate it
+	// exists and belongs to this agent so a bad id fails fast.
+	if in.SessionID != "" {
+		sess, serr := s.deps.Store.GetSession(r.Context(), in.SessionID)
+		if serr != nil {
+			respondError(w, r, serr)
+			return
+		}
+		if sess.AgentID != agent.ID {
+			respondError(w, r, errUnprocessable("session belongs to a different agent"))
+			return
+		}
+		task.SessionID = sess.ID
+	}
 
 	if key != "" {
 		claimed, cerr := s.deps.Store.ClaimIdempotency(r.Context(), "task.submit:"+key, 24*time.Hour)
@@ -99,7 +117,7 @@ func (s *Server) submitTask(w http.ResponseWriter, r *http.Request) {
 				respondError(w, r, lerr)
 				return
 			}
-			writeJSON(w, http.StatusAccepted, taskRef{TaskID: existing.ID, State: existing.State})
+			writeJSON(w, http.StatusAccepted, taskRef{TaskID: existing.ID, State: existing.State, SessionID: existing.SessionID})
 			return
 		}
 	}
@@ -130,7 +148,7 @@ func (s *Server) submitTask(w http.ResponseWriter, r *http.Request) {
 		}(task.ID)
 	}
 
-	writeJSON(w, http.StatusAccepted, taskRef{TaskID: task.ID, State: task.State})
+	writeJSON(w, http.StatusAccepted, taskRef{TaskID: task.ID, State: task.State, SessionID: task.SessionID})
 }
 
 func (s *Server) findTaskByKey(ctx context.Context, key string) (*core.Task, error) {

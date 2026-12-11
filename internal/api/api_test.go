@@ -404,3 +404,74 @@ func TestSSEStream(t *testing.T) {
 		t.Fatalf("want 2 frames got %d: %q", n, rec.Body.String())
 	}
 }
+
+// TestTaskContinuesSession verifies a task can resume an existing session so
+// the conversation transcript is inherited.
+func TestTaskContinuesSession(t *testing.T) {
+	t.Parallel()
+	srv, mem := newTestAPI(t)
+	h := srv.Handler()
+	agent := createTestAgent(t, h, "memory-agent")
+
+	rec := doReq(t, h, "POST", "/v1/agents/"+agent.ID+"/sessions", map[string]any{}, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create session: %d", rec.Code)
+	}
+	var sess core.Session
+	decodeBody(t, rec, &sess)
+
+	rec = doReq(t, h, "POST", "/v1/agents/"+agent.ID+"/tasks", map[string]any{
+		"input": "second turn", "session_id": sess.ID,
+	}, nil)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("submit: %d %s", rec.Code, rec.Body.String())
+	}
+	var ref taskRef
+	decodeBody(t, rec, &ref)
+	// The response reports the session so clients can keep continuing it.
+	if ref.SessionID != sess.ID {
+		t.Fatalf("session_id = %q, want %q", ref.SessionID, sess.ID)
+	}
+
+	task, err := mem.GetTask(context.Background(), ref.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.SessionID != sess.ID {
+		t.Fatalf("task session = %q", task.SessionID)
+	}
+}
+
+// TestTaskRejectsForeignSession stops one agent from reading another's memory.
+func TestTaskRejectsForeignSession(t *testing.T) {
+	t.Parallel()
+	srv, _ := newTestAPI(t)
+	h := srv.Handler()
+	a1 := createTestAgent(t, h, "agent-one")
+	a2 := createTestAgent(t, h, "agent-two")
+
+	rec := doReq(t, h, "POST", "/v1/agents/"+a1.ID+"/sessions", map[string]any{}, nil)
+	var sess core.Session
+	decodeBody(t, rec, &sess)
+
+	rec = doReq(t, h, "POST", "/v1/agents/"+a2.ID+"/tasks", map[string]any{
+		"input": "x", "session_id": sess.ID,
+	}, nil)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("want 422 got %d", rec.Code)
+	}
+}
+
+// TestTaskUnknownSession404 fails fast on a bad session id.
+func TestTaskUnknownSession404(t *testing.T) {
+	t.Parallel()
+	srv, _ := newTestAPI(t)
+	h := srv.Handler()
+	agent := createTestAgent(t, h, "agent-x")
+	rec := doReq(t, h, "POST", "/v1/agents/"+agent.ID+"/tasks", map[string]any{
+		"input": "x", "session_id": "ses_missing",
+	}, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("want 404 got %d", rec.Code)
+	}
+}
