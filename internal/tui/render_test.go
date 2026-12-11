@@ -43,9 +43,16 @@ func TestRenderHeaderStyledHasLogo(t *testing.T) {
 	t.Parallel()
 	o := plainOpts()
 	o.Plain = false
-	got := RenderHeader(o, 80)
-	if !strings.Contains(got, "╔╗") || strings.Contains(got, "▐▛███▛█") {
-		t.Fatalf("missing logo:\n%s", got)
+	got := stripANSI(RenderHeader(o, 80))
+	if !strings.Contains(got, "╚██████╔╝██║ ╚████║") || !strings.Contains(got, "── THE BASH-POWERED WORKSPACE ──") || strings.Contains(got, "▐▛███▛█") {
+		t.Fatalf("missing banner:\n%s", got)
+	}
+	if !strings.Contains(got, "OnlyBash v0.1.0 · claude-sonnet-5-5\n/home/user/project\n") {
+		t.Fatalf("facts:\n%s", got)
+	}
+	// Narrow windows keep the small wordmark.
+	if narrow := RenderHeader(o, 50); !strings.Contains(narrow, "╔╗") || strings.Contains(narrow, "██████") {
+		t.Fatalf("narrow:\n%s", narrow)
 	}
 }
 

@@ -35,9 +35,11 @@ local model via tmux.
 
 ## Elements
 
-**Header block.** ASCII logo in the accent colour, product name and version,
-then one dim line of session facts (model, mode, runtime, workspace), then a
-blank line. In shown once at the top of a session, never repeated.
+**Header block.** The block-letter ONLYBASH banner in the accent colour, the
+dim tagline `── THE BASH-POWERED WORKSPACE ──` centred beneath it, then
+`OnlyBash vX.Y.Z · model` and the folder, then a blank line (under 68
+columns: the small box-drawing wordmark with the facts beside it). It is
+shown once at the top of a session, never repeated.
 
 **User prompt line.** `❯` in the accent colour followed by the submitted text.
 The live input box reuses the same glyph.

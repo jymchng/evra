@@ -41,8 +41,8 @@ Newest additions are at the end of each section.
 | T14 | `! <bash command>` shell mode. | ✅ v0.8.21 |
 | T15 | Agent rows are event-driven: the session emits events, the TUI ingests and renders them (`● Agent(…)` → `Done (N tool uses · Xk tokens · Ns)`). | ✅ v0.8.21 |
 | T16 | `/skills` behaves like Claude Code's (not a dump of every skill). | ✅ |
-| T17 | The subagent transcript view looks exactly like the main (foreground) conversation. | ⏳ |
-| T19 | The start-up banner is the block-letter ONLYBASH logo with the tagline "── THE BASH-POWERED WORKSPACE ──". | ⏳ |
+| T17 | The subagent transcript view looks exactly like the main (foreground) conversation. | ✅ |
+| T19 | The start-up banner is the block-letter ONLYBASH logo with the tagline "── THE BASH-POWERED WORKSPACE ──". | ✅ |
 | T20 | Tool-call blocks are not cramped: one blank line between every `●` block (tool rows, agent rows, answers), as Claude Code, enforced by the layout rather than by each renderer. | ✅ |
 | T21 | Agents hub: ctrl+r renames a session; Space gives an immediate reply. Study Claude Code and align. | ⏳ |
 | T22 | `/goal`, `/usage`, `/status` and `/mcp` behave as Claude Code's (studied in tmux first). | ⏳ |
