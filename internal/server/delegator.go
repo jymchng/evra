@@ -51,6 +51,9 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 	// parent for traceability.
 	opts := runtime.DelegationOptionsFrom(ctx)
 	meta := map[string]string{"delegated": "true"}
+	if dir := d.parent.Metadata[ProjectDirKey]; dir != "" {
+		meta[ProjectDirKey] = dir // the child works on the same project
+	}
 	if opts.Description != "" {
 		meta["description"] = opts.Description
 	}

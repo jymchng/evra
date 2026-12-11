@@ -35,12 +35,17 @@ type Server struct {
 	httpServer *http.Server
 	closers    []func() error
 	executor   *Executor
+	ext        *extensions
 }
 
 // Options control assembly, mainly for tests.
 type Options struct {
 	// Version is reported by the API.
 	Version string
+	// LocalProjects honours the project_dir a client sends with a task, so
+	// runs get that project's skills and MCP servers. Only the per-user
+	// daemon sets it: a shared server must not read paths callers name.
+	LocalProjects bool
 	// Store overrides the configured store (tests).
 	Store store.Store
 	// Fabric overrides the configured fabric (tests).
@@ -116,6 +121,9 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 		Provider: cfg.Provider,
 	})
 	s.API = apiSrv
+	s.ext = newExtensions(opts.Version, opts.LocalProjects)
+	s.closers = append(s.closers, s.ext.close)
+	apiSrv.SetExtensions(s.ext)
 	exec := s.NewExecutor()
 	s.executor = exec
 	apiSrv.SetTaskExecutor(exec.Run)

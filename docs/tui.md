@@ -58,6 +58,15 @@ more (`… +N lines` past that), stderr in red; `(No output)` for silence and
 child's last three tool calls (`+N more tool uses`), then
 `⎿  Done (4 tool uses · 34.5k tokens · 1m02s)`, `Error: …` or `Stopped`.
 
+**Skills and MCP.** `/skills` lists the project's skills, `/mcp` its MCP
+servers (`✔ connected · N tools`, `✘ failed: …`, `needs approval · /mcp approve
+NAME`); `/mcp approve|deny NAME` records the decision for a project server. At
+start-up a dim line such as `1 MCP server failed · /mcp` points at servers that
+need attention. MCP calls render as `● server - tool (MCP)(key: "value")` with
+the first line of their result; skill loads as `● Skill(name)` /
+`⎿  Successfully loaded skill`. The client sends its working directory as
+`metadata.project_dir` with every task (see `docs/skills-and-mcp.md`).
+
 **Shell mode.** `!` on an empty prompt turns the prompt glyph into a magenta
 `!` and the footer into `! for shell mode` (`Backspace` on the empty prompt or
 `Esc` leaves it). Enter runs the line in the user's `$SHELL`, in the client's
@@ -120,6 +129,7 @@ fallback, no box drawing).
 | `/` | Open the slash-command menu (filters as you type). |
 | `@` | Open the mention menu: agents by name/id, workspace files by path. Enter completes. |
 | `!` (empty prompt) | Shell mode: Enter runs the line in your shell and shares the output with the model. |
+| `/<skill> [args]` | Run a skill; every user-invocable skill is in the `/` menu (`(project)` / `(user)` after its description). A space after the name closes the menu, so Enter submits. |
 | `?` | Toggle shortcut help. |
 
 ## Agents

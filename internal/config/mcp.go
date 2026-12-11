@@ -1,0 +1,166 @@
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+
+	"github.com/jymchng/onlybash/internal/mcp"
+)
+
+// appendNew appends the values not already in list.
+func appendNew(list []string, vals ...string) []string {
+	for _, v := range vals {
+		found := false
+		for _, x := range list {
+			if x == v {
+				found = true
+				break
+			}
+		}
+		if !found {
+			list = append(list, v)
+		}
+	}
+	return list
+}
+
+// projectSettingsPaths are a project's shared and local settings files.
+func projectSettingsPaths(projectDir string) (shared, local string) {
+	dir := filepath.Join(projectDir, ProjectDir)
+	return filepath.Join(dir, SettingsFile), filepath.Join(dir, LocalSettingsFile)
+}
+
+// MCPEntries returns the MCP servers configured for projectDir ("" = none),
+// with Claude Code's scopes and precedence (local > project > user):
+//
+//	user     mcpServers in ~/.onlybash/settings.json and the managed file
+//	project  <project>/.mcp.json, plus mcpServers in <project>/.onlybash/settings.json
+//	local    mcpServers in <project>/.onlybash/settings.local.json
+//
+// Project servers start only when approved by the user, local or managed
+// settings (enableAllProjectMcpServers / enabledMcpjsonServers); the
+// project's shared settings.json cannot approve them.
+func MCPEntries(projectDir string) ([]mcp.Entry, error) {
+	user, err := readSettings(SettingsPath())
+	if err != nil {
+		return nil, err
+	}
+	managed, err := readSettings(ManagedSettingsPath())
+	if err != nil {
+		return nil, err
+	}
+	trusted := &Settings{}
+	trusted.merge(user)
+	project := map[string]mcp.ServerConfig{}
+	local := map[string]mcp.ServerConfig{}
+	source := ""
+	if projectDir != "" {
+		sharedPath, localPath := projectSettingsPaths(projectDir)
+		shared, err := readSettings(sharedPath)
+		if err != nil {
+			return nil, err
+		}
+		loc, err := readSettings(localPath)
+		if err != nil {
+			return nil, err
+		}
+		trusted.merge(loc)
+		for k, v := range shared.MCPServers {
+			project[k] = v
+		}
+		file, err := mcp.ReadProjectFile(projectDir)
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range file {
+			project[k] = v // .mcp.json wins over the shared settings file
+		}
+		local = loc.MCPServers
+		source = filepath.Join(projectDir, mcp.ProjectFile)
+	}
+	trusted.merge(managed)
+	userServers := map[string]mcp.ServerConfig{}
+	for k, v := range user.MCPServers {
+		userServers[k] = v
+	}
+	for k, v := range managed.MCPServers {
+		userServers[k] = v
+	}
+	approval := mcp.Approval{
+		EnableAll: trusted.EnableAllProjectMcpServers != nil && *trusted.EnableAllProjectMcpServers,
+		Enabled:   trusted.EnabledMcpjsonServers,
+		Disabled:  trusted.DisabledMcpjsonServers,
+	}
+	return mcp.Merge(local, project, userServers, approval, source), nil
+}
+
+// SetMCPServer adds (cfg non-nil) or removes an MCP server in a scope:
+// user writes ~/.onlybash/settings.json, local writes the project's
+// settings.local.json, project writes the project's .mcp.json.
+func SetMCPServer(scope mcp.Scope, projectDir, name string, cfg *mcp.ServerConfig) error {
+	if !mcp.ValidName(name) {
+		return fmt.Errorf("invalid server name %q (letters, digits, - and _; no __)", name)
+	}
+	if cfg != nil {
+		if err := cfg.Validate(); err != nil {
+			return err
+		}
+	}
+	value := ""
+	if cfg != nil {
+		b, err := json.Marshal(cfg)
+		if err != nil {
+			return err
+		}
+		value = string(b)
+	}
+	switch scope {
+	case mcp.ScopeUser:
+		return setSettingAt(SettingsPath(), "mcpServers."+name, value)
+	case mcp.ScopeLocal:
+		_, local := projectSettingsPaths(projectDir)
+		return setSettingAt(local, "mcpServers."+name, value)
+	case mcp.ScopeProject:
+		return mcp.WriteProjectFile(projectDir, name, cfg)
+	}
+	return fmt.Errorf("unknown scope %q (want user, project or local)", scope)
+}
+
+// ApproveProjectMCP records the user's decision on a project server in the
+// project's settings.local.json (personal, not committed), as Claude Code
+// does: approve adds it to enabledMcpjsonServers, refuse to
+// disabledMcpjsonServers.
+func ApproveProjectMCP(projectDir, name string, approve bool) error {
+	_, path := projectSettingsPaths(projectDir)
+	cur, err := readSettings(path)
+	if err != nil {
+		return err
+	}
+	remove := func(list []string) []string {
+		var out []string
+		for _, x := range list {
+			if x != name {
+				out = append(out, x)
+			}
+		}
+		return out
+	}
+	enabled, disabled := remove(cur.EnabledMcpjsonServers), remove(cur.DisabledMcpjsonServers)
+	if approve {
+		enabled = append(enabled, name)
+	} else {
+		disabled = append(disabled, name)
+	}
+	enc := func(l []string) string {
+		if len(l) == 0 {
+			return ""
+		}
+		b, _ := json.Marshal(l)
+		return string(b)
+	}
+	if err := setSettingAt(path, "enabledMcpjsonServers", enc(enabled)); err != nil {
+		return err
+	}
+	return setSettingAt(path, "disabledMcpjsonServers", enc(disabled))
+}

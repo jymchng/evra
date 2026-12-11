@@ -97,6 +97,8 @@ Commands:
   session    Manage sessions (create, list, get, close, transcript)
   auth       Sign in (ChatGPT OAuth) and manage API keys
   config     Show or change settings (~/.onlybash/settings.json) and list providers
+  mcp        Add, list and approve MCP servers (as "claude mcp")
+  skills     List the skills agents can use (SKILL.md, shared with Claude Code)
   status     Show the per-user daemon (pid, version, uptime)
   restart    Restart the daemon (picks up a new binary, settings or credentials)
   stop       Stop the daemon

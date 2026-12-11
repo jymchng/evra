@@ -12,6 +12,10 @@ import (
 type slashCommand struct {
 	Name        string
 	Description string
+	// Skill marks a skill's command (sent to the model as the turn).
+	Skill bool
+	// Hint is a skill's argument hint; selecting it fills the prompt.
+	Hint string
 }
 
 // slashCommands is the command surface exposed by the client. Commands are
@@ -21,6 +25,8 @@ var slashCommands = []slashCommand{
 	{Name: "/model", Description: "Choose a Provider and Model"},
 	{Name: "/compact", Description: "Summarise the Conversation to Free Context"},
 	{Name: "/autocompact", Description: "Set How Full the Context Gets Before Auto-Summarizing"},
+	{Name: "/mcp", Description: "Show MCP Servers; /mcp approve|deny NAME for Project Servers"},
+	{Name: "/skills", Description: "List the Skills Agents Can Use Here"},
 	{Name: "/clear", Description: "Clear the Visible Transcript"},
 	{Name: "/quit", Description: "Exit OnlyBash"},
 }
@@ -28,8 +34,8 @@ var slashCommands = []slashCommand{
 // slashMenu renders the filtered command list above the input rule, matching
 // the captured reference: the selected row carries the ❯ cursor, others are
 // indented, and the description sits in a second column.
-func slashMenu(filter string, selected int, width int, st styles) string {
-	matches := filterSlash(filter)
+func slashMenu(filter string, selected int, width int, st styles, extra ...slashCommand) string {
+	matches := filterSlash(filter, extra...)
 	if len(matches) == 0 {
 		return ""
 	}
@@ -84,13 +90,17 @@ func slashMenu(filter string, selected int, width int, st styles) string {
 
 // filterSlash returns commands whose name contains the filter (case
 // insensitive). An empty filter returns everything.
-func filterSlash(filter string) []slashCommand {
+func filterSlash(filter string, extra ...slashCommand) []slashCommand {
+	all := slashCommands
+	if len(extra) > 0 {
+		all = append(append([]slashCommand{}, slashCommands...), extra...)
+	}
 	f := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(filter, "/")))
 	if f == "" {
-		return slashCommands
+		return all
 	}
 	var out []slashCommand
-	for _, c := range slashCommands {
+	for _, c := range all {
 		if strings.Contains(strings.ToLower(c.Name), f) {
 			out = append(out, c)
 		}
@@ -100,8 +110,8 @@ func filterSlash(filter string) []slashCommand {
 
 // selectedSlash returns the command under the menu cursor, or ok=false when
 // nothing matches.
-func selectedSlash(filter string, selected int) (slashCommand, bool) {
-	matches := filterSlash(filter)
+func selectedSlash(filter string, selected int, extra ...slashCommand) (slashCommand, bool) {
+	matches := filterSlash(filter, extra...)
 	if selected < 0 || selected >= len(matches) {
 		return slashCommand{}, false
 	}
@@ -111,13 +121,13 @@ func selectedSlash(filter string, selected int) (slashCommand, bool) {
 // parseSlashLine splits typed input such as "/compact focus on the API" into
 // a known command and its arguments. ok is false for anything else, so a
 // prompt that merely starts with "/" still goes to the model.
-func parseSlashLine(text string) (name, args string, ok bool) {
+func parseSlashLine(text string, extra ...slashCommand) (name, args string, ok bool) {
 	text = strings.TrimSpace(text)
 	if !strings.HasPrefix(text, "/") {
 		return "", "", false
 	}
 	name, args, _ = strings.Cut(text, " ")
-	for _, c := range slashCommands {
+	for _, c := range append(append([]slashCommand{}, slashCommands...), extra...) {
 		if c.Name == name {
 			return name, strings.TrimSpace(args), true
 		}

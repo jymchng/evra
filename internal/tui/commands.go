@@ -34,6 +34,10 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 		}
 		m.autocompactCommand(args)
 		return nil
+	case "/mcp":
+		return m.mcpCommand(args)
+	case "/skills":
+		return m.loadSkills(true)
 	case "/clear":
 		m.history = m.history[:0]
 		m.scroll = 0
@@ -42,6 +46,11 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 	case "/quit":
 		return tea.Quit
 	default:
+		for _, c := range m.skillCmds {
+			if c.Name == name {
+				return m.runSkill(name, args)
+			}
+		}
 		m.history = append(m.history, m.styles.red.Render("  unknown command "+name)+"\n\n")
 		return nil
 	}

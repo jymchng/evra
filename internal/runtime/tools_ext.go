@@ -1,0 +1,197 @@
+package runtime
+
+// Skills and external (MCP) tools, as Claude Code offers them.
+//
+// Skills: the skill tool's description lists every skill's name and
+// description; the model loads a skill's instructions (and any file beside
+// them) only when it decides the skill is relevant. Nothing in the runtime
+// says when to use one: that stays the model's call. A user prompt of the
+// form "/<skill> [arguments]" is expanded to the skill's instructions, as
+// typing a skill's slash command does in Claude Code.
+//
+// External tools are offered under their own names (mcp__server__tool) with
+// the server's schema. A call goes through the approval gate when the
+// policy is "always"; the user configured the server, which is consent for
+// the "sensitive" default.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/skills"
+)
+
+// ExternalTool is a tool implemented outside the runtime, such as an MCP
+// server's.
+type ExternalTool struct {
+	Schema model.ToolSchema
+	// Server names its provider (e.g. the MCP server), for events.
+	Server string
+	// Call runs the tool. text is the result for the model; isError marks
+	// a failure the tool reported. err is a transport failure.
+	Call func(ctx context.Context, args json.RawMessage) (text string, isError bool, err error)
+}
+
+// maxSkillListing bounds the skill list in the tool description, so many
+// skills cannot crowd out the context (Claude Code budgets this too).
+const maxSkillListing = 16000
+
+// skillTool loads skills on demand.
+func (e *EngineImpl) skillTool(cfg *Config) (tool, bool) {
+	var listed []skills.Skill
+	for _, s := range cfg.Skills {
+		if s.ModelInvocable {
+			listed = append(listed, s)
+		}
+	}
+	if len(listed) == 0 {
+		return tool{}, false
+	}
+	var b strings.Builder
+	b.WriteString("Load a skill: packaged instructions (and optional scripts and reference files) for a kind of task. ")
+	b.WriteString("Call it with a skill's name to receive its instructions, the directory it lives in and the files beside it; call it again with \"file\" to read one of those files. ")
+	b.WriteString("Available skills:\n")
+	for i, s := range listed {
+		line := fmt.Sprintf("- %s: %s\n", s.Name, strings.Join(strings.Fields(s.Description), " "))
+		if b.Len()+len(line) > maxSkillListing {
+			fmt.Fprintf(&b, "- … %d more (call with any name to list them all)\n", len(listed)-i)
+			break
+		}
+		b.WriteString(line)
+	}
+	return tool{
+		schema: model.ToolSchema{
+			Name:        "skill",
+			Description: strings.TrimRight(b.String(), "\n"),
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"name": stringSchema("The skill's name, as listed."),
+					"file": stringSchema("Optional: a file inside the skill's directory to read instead of its instructions, e.g. reference.md."),
+					"args": stringSchema("Optional arguments for the skill; replaces $ARGUMENTS in its instructions."),
+				},
+				"required": []string{"name"},
+			},
+		},
+		exec: func(ctx context.Context, raw json.RawMessage) toolResult {
+			var args struct {
+				Name string `json:"name"`
+				File string `json:"file,omitempty"`
+				Args string `json:"args,omitempty"`
+			}
+			if err := decodeArgs(raw, &args); err != nil {
+				return errorResult("%v", err)
+			}
+			sk, ok := skills.Find(listed, strings.TrimPrefix(strings.TrimSpace(args.Name), "/"))
+			if !ok {
+				names := make([]string, len(listed))
+				for i, s := range listed {
+					names[i] = s.Name
+				}
+				sort.Strings(names)
+				return errorResult("no skill %q (available: %s)", args.Name, strings.Join(names, ", "))
+			}
+			res := newResult()
+			res.Data["name"] = sk.Name
+			res.Data["dir"] = sk.Dir
+			if args.File != "" {
+				text, err := sk.ReadFile(args.File)
+				if err != nil {
+					return errorResult("%v", err)
+				}
+				content, dropped := truncateOutput(text, e.toolOutputBudget(cfg), "file")
+				res.Data["file"] = args.File
+				res.Data["content"] = content
+				if dropped > 0 {
+					res.Data["truncated_bytes"] = dropped
+				}
+				return res
+			}
+			body, err := sk.Body()
+			if err != nil {
+				return errorResult("%v", err)
+			}
+			content, dropped := truncateOutput(skills.Expand(body, args.Args), e.toolOutputBudget(cfg), "instructions")
+			res.Data["instructions"] = content
+			if dropped > 0 {
+				res.Data["truncated_bytes"] = dropped
+			}
+			if files := sk.Files(); len(files) > 0 {
+				res.Data["files"] = files
+			}
+			if len(sk.AllowedTools) > 0 {
+				res.Data["allowed_tools"] = sk.AllowedTools
+			}
+			return res
+		},
+	}, true
+}
+
+// externalTool adapts an ExternalTool to the registry.
+func (e *EngineImpl) externalTool(cfg *Config, x ExternalTool) tool {
+	return tool{
+		schema: x.Schema,
+		exec: func(ctx context.Context, raw json.RawMessage) toolResult {
+			if requiresApproval(e.approvalPolicy(cfg), false) {
+				if err := e.gate(ctx, cfg, x.Schema.Name, string(raw)); err != nil {
+					return errorResult("%v", err)
+				}
+			}
+			text, isError, err := x.Call(ctx, raw)
+			if err != nil {
+				return errorResult("%s: %v", x.Schema.Name, err)
+			}
+			content, dropped := truncateOutput(text, e.toolOutputBudget(cfg), "content")
+			res := newResult()
+			if isError {
+				res = errorResult("%s", content)
+			} else {
+				res.Data["content"] = content
+			}
+			res.Data["server"] = x.Server
+			if dropped > 0 {
+				res.Data["truncated_bytes"] = dropped
+			}
+			return res
+		},
+	}
+}
+
+// userPrompt is the task input as the model receives it: a "/<skill>
+// [args]" line becomes the skill's instructions, tagged as Claude Code tags
+// a skill command; anything else is passed through unchanged.
+func userPrompt(cfg *Config) string {
+	p := cfg.Prompt
+	line := strings.TrimSpace(p)
+	if !strings.HasPrefix(line, "/") || len(cfg.Skills) == 0 {
+		return p
+	}
+	name, args, _ := strings.Cut(line[1:], " ")
+	if i := strings.IndexByte(name, '\n'); i >= 0 {
+		name, args = name[:i], name[i+1:]+" "+args
+	}
+	sk, ok := skills.Find(cfg.Skills, name)
+	if !ok || !sk.UserInvocable {
+		return p
+	}
+	body, err := sk.Body()
+	if err != nil {
+		return p
+	}
+	args = strings.TrimSpace(args)
+	var b strings.Builder
+	fmt.Fprintf(&b, "<command-name>/%s</command-name>\n", sk.Name)
+	if args != "" {
+		fmt.Fprintf(&b, "<command-args>%s</command-args>\n", args)
+	}
+	fmt.Fprintf(&b, "The user invoked the %q skill (directory: %s). Its instructions:\n\n", sk.Name, sk.Dir)
+	b.WriteString(skills.Expand(body, args))
+	if files := sk.Files(); len(files) > 0 {
+		fmt.Fprintf(&b, "\n\nFiles in the skill's directory (read them with the skill tool's \"file\" argument): %s", strings.Join(files, ", "))
+	}
+	return b.String()
+}

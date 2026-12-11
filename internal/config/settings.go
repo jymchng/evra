@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+
+	"github.com/jymchng/onlybash/internal/mcp"
 )
 
 // Settings files, modelled on Claude Code's settings.json hierarchy. From
@@ -87,6 +89,20 @@ type Settings struct {
 	// PromptCacheTTL is the cache lifetime where a provider lets the caller
 	// choose: "5m" (default) or "1h" (writes cost more, reads last longer).
 	PromptCacheTTL string `json:"promptCacheTTL,omitempty"`
+
+	// MCPServers configures Model Context Protocol servers, in Claude
+	// Code's format (see internal/mcp). In the user file and a project's
+	// settings.local.json they start without asking; in a project's shared
+	// settings.json they are project servers and need approval, like
+	// .mcp.json's.
+	MCPServers map[string]mcp.ServerConfig `json:"mcpServers,omitempty"`
+	// EnableAllProjectMcpServers approves every project (.mcp.json) server;
+	// EnabledMcpjsonServers / DisabledMcpjsonServers approve or refuse them
+	// by name. Honoured only outside a project's shared settings.json, so a
+	// repository cannot approve its own servers.
+	EnableAllProjectMcpServers *bool    `json:"enableAllProjectMcpServers,omitempty"`
+	EnabledMcpjsonServers      []string `json:"enabledMcpjsonServers,omitempty"`
+	DisabledMcpjsonServers     []string `json:"disabledMcpjsonServers,omitempty"`
 
 	// Comment is ignored; it lets a file document itself.
 	Comment string `json:"$comment,omitempty"`
@@ -292,6 +308,17 @@ func (s *Settings) merge(o *Settings) {
 	if o.PromptCacheTTL != "" {
 		s.PromptCacheTTL = o.PromptCacheTTL
 	}
+	for k, v := range o.MCPServers {
+		if s.MCPServers == nil {
+			s.MCPServers = map[string]mcp.ServerConfig{}
+		}
+		s.MCPServers[k] = v
+	}
+	if o.EnableAllProjectMcpServers != nil {
+		s.EnableAllProjectMcpServers = o.EnableAllProjectMcpServers
+	}
+	s.EnabledMcpjsonServers = appendNew(s.EnabledMcpjsonServers, o.EnabledMcpjsonServers...)
+	s.DisabledMcpjsonServers = appendNew(s.DisabledMcpjsonServers, o.DisabledMcpjsonServers...)
 	for k, v := range o.Env {
 		if s.Env == nil {
 			s.Env = map[string]string{}
@@ -412,8 +439,10 @@ func decodeSettings(data []byte, s *Settings) error {
 // value is parsed as JSON when it is a JSON literal (true, 3, ["a","b"],
 // {...}) and as a string otherwise; an empty value removes the key. The
 // result must still be valid settings, so typos are rejected.
-func SetSetting(key, value string) error {
-	path := SettingsPath()
+func SetSetting(key, value string) error { return setSettingAt(SettingsPath(), key, value) }
+
+// setSettingAt is SetSetting for any settings file.
+func setSettingAt(path, key, value string) error {
 	raw := map[string]any{}
 	if data, err := os.ReadFile(path); err == nil {
 		if err := json.Unmarshal(data, &raw); err != nil {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -216,7 +217,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 
 	tr.Append(TranscriptEntry{
 		Role:      model.RoleUser,
-		Content:   cfg.Prompt,
+		Content:   userPrompt(&cfg),
 		Timestamp: now(),
 	})
 	if err := tr.Save(); err != nil {
@@ -749,6 +750,19 @@ func resultSummary(tool string, out toolResult) string {
 			return "Backgrounded agent (↓ to manage · ctrl+o to view)"
 		}
 		return "Done"
+	case "skill":
+		if f, _ := out.Data["file"].(string); f != "" {
+			return "Read " + f
+		}
+		return "Successfully loaded skill"
+	}
+	if strings.HasPrefix(tool, "mcp__") {
+		// As Claude Code: the tool's own output, first line.
+		content, _ := out.Data["content"].(string)
+		if lines := outputLines(content); len(lines) > 0 {
+			return firstLine(lines[0], 200)
+		}
+		return "(No content)"
 	}
 	return "Completed"
 }
@@ -833,6 +847,14 @@ func commandPreview(tool, rawArgs string) string {
 	var args map[string]any
 	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
 		return ""
+	}
+	if strings.HasPrefix(tool, "mcp__") {
+		return argsPreview(args)
+	}
+	if tool == "skill" {
+		if n, _ := args["name"].(string); n != "" {
+			return n
+		}
 	}
 	for _, key := range []string{"command", "path", "action", "agent_id"} {
 		if v, ok := args[key].(string); ok && v != "" {
@@ -1005,4 +1027,24 @@ func outputLines(s string) []string {
 		lines[i] = l
 	}
 	return lines
+}
+
+// argsPreview renders tool arguments as Claude Code shows an MCP call's:
+// key: "value", key: 3 — sorted by key and bounded.
+func argsPreview(args map[string]any) string {
+	keys := make([]string, 0, len(args))
+	for k := range args {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		v, _ := json.Marshal(args[k])
+		parts = append(parts, k+": "+string(v))
+	}
+	s := strings.Join(parts, ", ")
+	if r := []rune(s); len(r) > 400 {
+		s = string(r[:400]) + "…"
+	}
+	return s
 }

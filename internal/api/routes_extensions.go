@@ -1,0 +1,52 @@
+package api
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/jymchng/onlybash/internal/mcp"
+	"github.com/jymchng/onlybash/internal/skills"
+)
+
+// SkillList is the GET /v1/skills response.
+type SkillList struct {
+	Skills []skills.Skill `json:"skills"`
+	// Problems names skills that could not be loaded (bad frontmatter…).
+	Problems []string `json:"problems,omitempty"`
+}
+
+// MCPList is the GET /v1/mcp response.
+type MCPList struct {
+	Servers []mcp.Status `json:"servers"`
+	// Error is set when the configuration could not be read.
+	Error string `json:"error,omitempty"`
+}
+
+// Extensions serves the skills and MCP servers a run would get for a
+// project directory ("" = none; honoured only where the server allows it).
+type Extensions interface {
+	Skills(ctx context.Context, projectDir string) SkillList
+	MCP(ctx context.Context, projectDir string) MCPList
+}
+
+// SetExtensions installs the source for GET /v1/skills and GET /v1/mcp.
+func (s *Server) SetExtensions(x Extensions) { s.extensions = x }
+
+func (s *Server) mountExtensionRoutes(r chi.Router) {
+	r.Get("/skills", func(w http.ResponseWriter, r *http.Request) {
+		out := SkillList{Skills: []skills.Skill{}}
+		if s.extensions != nil {
+			out = s.extensions.Skills(r.Context(), r.URL.Query().Get("project_dir"))
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
+	r.Get("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		out := MCPList{Servers: []mcp.Status{}}
+		if s.extensions != nil {
+			out = s.extensions.MCP(r.Context(), r.URL.Query().Get("project_dir"))
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
+}

@@ -40,6 +40,8 @@ type Server struct {
 	defaultModel func(ctx context.Context, provider string) string
 	// compact serves POST /v1/sessions/{id}/compact. Optional.
 	compact SessionCompactor
+	// extensions serves GET /v1/skills and GET /v1/mcp. Optional.
+	extensions Extensions
 }
 
 // TaskExecutor launches a task in a session. It must return promptly after

@@ -298,7 +298,11 @@ func toolPreviewN(tool string, data map[string]any, n int) string {
 			}
 		}
 	}
-	for _, key := range previewKeys[tool] {
+	keys := previewKeys[tool]
+	if strings.HasPrefix(tool, "mcp__") {
+		keys = []string{"command"} // the runtime's key: value preview
+	}
+	for _, key := range keys {
 		if v, ok := data[key].(string); ok && v != "" {
 			return truncate(previewOneLine(v), n)
 		}
@@ -316,6 +320,7 @@ var previewKeys = map[string][]string{
 	"read":       {"path", "command"},
 	"transcript": {"action", "command"},
 	"task":       {"agent_id", "command"},
+	"skill":      {"command"},
 }
 
 // previewOneLine collapses a multi-line value to its first line.
@@ -364,6 +369,14 @@ func toolDisplayName(name string) string {
 		return "Transcript"
 	case "finish":
 		return "Finish"
+	case "skill":
+		return "Skill"
+	}
+	// mcp__server__tool reads "server - tool (MCP)", as in Claude Code.
+	if rest, ok := strings.CutPrefix(name, "mcp__"); ok {
+		if server, tool, ok := strings.Cut(rest, "__"); ok {
+			return server + " - " + tool + " (MCP)"
+		}
 	}
 	if name == "" {
 		return "Tool"

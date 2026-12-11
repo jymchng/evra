@@ -277,12 +277,12 @@ func (m *model) startHubSession(text string) tea.Cmd {
 	if c == nil || m.opts.AgentID == "" {
 		return nil
 	}
-	agentID, mode := m.opts.AgentID, m.opts.Mode
+	agentID, mode, meta := m.opts.AgentID, m.opts.Mode, taskMetadata(m.opts)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if _, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
-			Input: text, Execution: &core.ExecutionConfig{Mode: mode},
+			Input: text, Execution: &core.ExecutionConfig{Mode: mode}, Metadata: meta,
 		}, ""); err != nil {
 			return agentActionMsg{what: "start", err: err}
 		}

@@ -482,14 +482,14 @@ func (m *model) stopAll() tea.Cmd {
 // sendToAgent continues the viewed agent's session with a follow-up, which
 // resumes it with its full history.
 func (m *model) sendToAgent(e subagentEntry, text string) tea.Cmd {
-	c := m.opts.Client
+	c, meta := m.opts.Client, taskMetadata(m.opts)
 	if c == nil || e.AgentID == "" {
 		return nil
 	}
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		ref, err := c.SubmitTask(ctx, e.AgentID, client.TaskSubmit{Input: text, SessionID: e.SessionID}, "")
+		ref, err := c.SubmitTask(ctx, e.AgentID, client.TaskSubmit{Input: text, SessionID: e.SessionID, Metadata: meta}, "")
 		if err != nil {
 			return agentActionMsg{key: e.TaskID, what: "send", err: err}
 		}

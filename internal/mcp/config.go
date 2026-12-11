@@ -1,0 +1,310 @@
+// Package mcp connects OnlyBash agents to Model Context Protocol servers, as
+// Claude Code does: each configured server's tools are offered to the model
+// as mcp__<server>__<tool>. Servers are configured in Claude Code's format,
+//
+//	{"mcpServers": {
+//	  "github": {"type": "http", "url": "https://api.githubcopilot.com/mcp/",
+//	             "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}"}},
+//	  "files":  {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+//	             "env": {"DEBUG": "${DEBUG:-0}"}}
+//	}}
+//
+// in a settings file (user and local scope) or a project's .mcp.json
+// (project scope, shared with Claude Code). Project servers start only once
+// approved, because a cloned repository must not be able to run commands on
+// its own: see Approved.
+//
+// The client speaks JSON-RPC 2.0 over stdio (newline-delimited) and over
+// Streamable HTTP (JSON or SSE responses, Mcp-Session-Id), standard library
+// only.
+package mcp
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// ProjectFile is the project-scope server file, as in Claude Code.
+const ProjectFile = ".mcp.json"
+
+// Transport types.
+const (
+	TypeStdio = "stdio"
+	TypeHTTP  = "http"
+	TypeSSE   = "sse"
+)
+
+// Scope says where a server is configured.
+type Scope string
+
+// Scopes, highest precedence first (as in Claude Code: local > project > user).
+const (
+	ScopeLocal   Scope = "local"
+	ScopeProject Scope = "project"
+	ScopeUser    Scope = "user"
+)
+
+// ServerConfig is one server entry.
+type ServerConfig struct {
+	// Type is stdio, http or sse; empty means stdio when Command is set and
+	// http when URL is.
+	Type    string            `json:"type,omitempty"`
+	Command string            `json:"command,omitempty"`
+	Args    []string          `json:"args,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+	URL     string            `json:"url,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+	// Disabled keeps an entry without starting it.
+	Disabled bool `json:"disabled,omitempty"`
+}
+
+// Transport resolves Type.
+func (c ServerConfig) Transport() string {
+	switch t := strings.ToLower(c.Type); t {
+	case "", "local":
+		if c.URL != "" && c.Command == "" {
+			return TypeHTTP
+		}
+		return TypeStdio
+	case "streamable-http", "streamablehttp", "streamable_http":
+		return TypeHTTP
+	default:
+		return t
+	}
+}
+
+// Validate reports a config that cannot start.
+func (c ServerConfig) Validate() error {
+	switch c.Transport() {
+	case TypeStdio:
+		if c.Command == "" {
+			return errors.New("stdio server needs a command")
+		}
+	case TypeHTTP, TypeSSE:
+		if c.URL == "" {
+			return fmt.Errorf("%s server needs a url", c.Transport())
+		}
+	default:
+		return fmt.Errorf("unknown transport %q (want stdio, http or sse)", c.Type)
+	}
+	return nil
+}
+
+// Expanded returns c with ${VAR} and ${VAR:-default} expanded from lookup
+// in the command, args, env values, URL and headers, as Claude Code expands
+// .mcp.json. A variable with no value and no default is an error, so a
+// missing token is reported rather than sent empty.
+func (c ServerConfig) Expanded(lookup func(string) (string, bool)) (ServerConfig, error) {
+	var missing []string
+	exp := func(s string) string {
+		return varRE.ReplaceAllStringFunc(s, func(m string) string {
+			sub := varRE.FindStringSubmatch(m)
+			if v, ok := lookup(sub[1]); ok && v != "" {
+				return v
+			}
+			if sub[2] != "" {
+				return sub[3]
+			}
+			missing = append(missing, sub[1])
+			return ""
+		})
+	}
+	out := c
+	out.Command, out.URL = exp(c.Command), exp(c.URL)
+	out.Args = make([]string, len(c.Args))
+	for i, a := range c.Args {
+		out.Args[i] = exp(a)
+	}
+	out.Env = expandMap(c.Env, exp)
+	out.Headers = expandMap(c.Headers, exp)
+	if len(missing) > 0 {
+		return out, fmt.Errorf("unset environment variable(s): %s", strings.Join(dedupe(missing), ", "))
+	}
+	return out, nil
+}
+
+var varRE = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)(:-([^}]*))?\}`)
+
+func expandMap(m map[string]string, exp func(string) string) map[string]string {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = exp(v)
+	}
+	return out
+}
+
+func dedupe(in []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range in {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Hash identifies a config, so a changed entry gets a fresh connection.
+func (c ServerConfig) Hash() string {
+	b, _ := json.Marshal(c)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:8])
+}
+
+// File is the {"mcpServers": {...}} document of .mcp.json.
+type File struct {
+	MCPServers map[string]ServerConfig `json:"mcpServers"`
+}
+
+// ReadProjectFile reads <dir>/.mcp.json; a missing file is no servers.
+func ReadProjectFile(dir string) (map[string]ServerConfig, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(filepath.Join(dir, ProjectFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var f File
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Join(dir, ProjectFile), err)
+	}
+	return f.MCPServers, nil
+}
+
+// WriteProjectFile adds (cfg non-nil) or removes a server in <dir>/.mcp.json,
+// keeping the other entries.
+func WriteProjectFile(dir, name string, cfg *ServerConfig) error {
+	path := filepath.Join(dir, ProjectFile)
+	doc := map[string]any{}
+	if data, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(data, &doc); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	servers, _ := doc["mcpServers"].(map[string]any)
+	if servers == nil {
+		servers = map[string]any{}
+	}
+	if cfg == nil {
+		if _, ok := servers[name]; !ok {
+			return fmt.Errorf("no MCP server %q in %s", name, path)
+		}
+		delete(servers, name)
+	} else {
+		servers[name] = cfg
+	}
+	doc["mcpServers"] = servers
+	data, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o644)
+}
+
+// Approval is the project-server consent policy from settings, named as in
+// Claude Code.
+type Approval struct {
+	EnableAll bool     // enableAllProjectMcpServers
+	Enabled   []string // enabledMcpjsonServers
+	Disabled  []string // disabledMcpjsonServers
+}
+
+// Approved reports whether a project server may start: not disabled, and
+// either all project servers are enabled or this one is listed.
+func (a Approval) Approved(name string) bool {
+	for _, n := range a.Disabled {
+		if n == name {
+			return false
+		}
+	}
+	if a.EnableAll {
+		return true
+	}
+	for _, n := range a.Enabled {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Entry is a configured server with its scope.
+type Entry struct {
+	Name   string       `json:"name"`
+	Scope  Scope        `json:"scope"`
+	Config ServerConfig `json:"config"`
+	// NeedsApproval is set for a project server not yet approved.
+	NeedsApproval bool `json:"needs_approval,omitempty"`
+	// Source is the file it came from.
+	Source string `json:"source,omitempty"`
+}
+
+// Merge combines the scopes: a name defined in a higher-precedence scope
+// hides the same name below it (local > project > user).
+func Merge(local, project, user map[string]ServerConfig, approval Approval, projectSource string) []Entry {
+	seen := map[string]bool{}
+	var out []Entry
+	add := func(m map[string]ServerConfig, sc Scope, source string) {
+		names := make([]string, 0, len(m))
+		for n := range m {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			if seen[n] {
+				continue
+			}
+			seen[n] = true
+			e := Entry{Name: n, Scope: sc, Config: m[n], Source: source}
+			if sc == ScopeProject && !approval.Approved(n) {
+				e.NeedsApproval = true
+			}
+			out = append(out, e)
+		}
+	}
+	add(local, ScopeLocal, "")
+	add(project, ScopeProject, projectSource)
+	add(user, ScopeUser, "")
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// ToolName is the model-facing name of a server's tool:
+// mcp__<server>__<tool>, restricted to [A-Za-z0-9_-] and 64 characters,
+// which every provider accepts.
+func ToolName(server, tool string) string {
+	n := "mcp__" + sanitize(server) + "__" + sanitize(tool)
+	if len(n) > 64 {
+		sum := sha256.Sum256([]byte(n))
+		n = n[:55] + "_" + hex.EncodeToString(sum[:4])
+	}
+	return n
+}
+
+var unsafeRE = regexp.MustCompile(`[^A-Za-z0-9_-]`)
+
+func sanitize(s string) string { return unsafeRE.ReplaceAllString(s, "_") }
+
+// ValidName reports whether name is usable as a server name.
+func ValidName(name string) bool {
+	return name != "" && len(name) <= 48 && !unsafeRE.MatchString(name) && !strings.Contains(name, "__")
+}

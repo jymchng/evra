@@ -12,6 +12,7 @@ import (
 	"github.com/jymchng/onlybash/internal/core"
 	"github.com/jymchng/onlybash/internal/model"
 	"github.com/jymchng/onlybash/internal/sandbox"
+	"github.com/jymchng/onlybash/internal/skills"
 )
 
 // Errors surfaced by the runtime.
@@ -66,8 +67,12 @@ type Config struct {
 	// PromptCache is the caching policy; an empty Key is filled with the
 	// session id so every turn of a conversation shares a cache.
 	PromptCache model.PromptCache
-	Prompt      string // the task input
-	Execution   core.ExecutionConfig
+	Prompt      string // the task input; "/<skill> args" invokes a skill
+	// Skills are the agent skills this run may load (see internal/skills).
+	Skills []skills.Skill
+	// ExternalTools are offered beside the built-in tools (MCP servers').
+	ExternalTools []ExternalTool
+	Execution     core.ExecutionConfig
 
 	Events      EventSink
 	Checkpoints CheckpointStore

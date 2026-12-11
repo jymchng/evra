@@ -1,0 +1,564 @@
+package mcp
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// ProtocolVersion is the MCP revision the client requests; the server may
+// answer with an earlier one it supports.
+const ProtocolVersion = "2025-06-18"
+
+// maxMessage bounds one JSON-RPC message read from a server.
+const maxMessage = 32 << 20
+
+// Tool is one tool a server offers.
+type Tool struct {
+	Name        string         `json:"name"`
+	Title       string         `json:"title,omitempty"`
+	Description string         `json:"description,omitempty"`
+	InputSchema map[string]any `json:"inputSchema,omitempty"`
+}
+
+// Content is one item of a tool result.
+type Content struct {
+	Type     string          `json:"type"`
+	Text     string          `json:"text,omitempty"`
+	MimeType string          `json:"mimeType,omitempty"`
+	Data     string          `json:"data,omitempty"`
+	Resource json.RawMessage `json:"resource,omitempty"`
+	URI      string          `json:"uri,omitempty"`
+	Name     string          `json:"name,omitempty"`
+}
+
+// CallResult is a tools/call result.
+type CallResult struct {
+	Content           []Content       `json:"content"`
+	StructuredContent json.RawMessage `json:"structuredContent,omitempty"`
+	IsError           bool            `json:"isError,omitempty"`
+}
+
+// Text renders the result for the model: text items verbatim, other items
+// summarised, structured content when there is no text.
+func (r CallResult) Text() string {
+	var parts []string
+	for _, c := range r.Content {
+		switch c.Type {
+		case "text":
+			parts = append(parts, c.Text)
+		case "image", "audio":
+			parts = append(parts, fmt.Sprintf("[%s %s, %d base64 bytes]", c.Type, c.MimeType, len(c.Data)))
+		case "resource":
+			var res struct {
+				URI  string `json:"uri"`
+				Text string `json:"text"`
+			}
+			_ = json.Unmarshal(c.Resource, &res)
+			if res.Text != "" {
+				parts = append(parts, res.Text)
+			} else {
+				parts = append(parts, "[resource "+res.URI+"]")
+			}
+		case "resource_link":
+			parts = append(parts, "[resource link "+c.URI+" "+c.Name+"]")
+		}
+	}
+	if len(parts) == 0 && len(r.StructuredContent) > 0 {
+		return string(r.StructuredContent)
+	}
+	return strings.Join(parts, "\n")
+}
+
+// rpcError is a JSON-RPC error object.
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *rpcError) Error() string { return fmt.Sprintf("MCP error %d: %s", e.Code, e.Message) }
+
+type message struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method,omitempty"`
+	Params  any             `json:"params,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+// transport carries JSON-RPC messages to one server.
+type transport interface {
+	// roundTrip sends a request and returns its response.
+	roundTrip(ctx context.Context, id int64, method string, params any) (json.RawMessage, error)
+	notify(ctx context.Context, method string, params any) error
+	close() error
+	// stderr is recent diagnostic output (stdio only).
+	stderr() string
+}
+
+// Client is a connection to one initialised MCP server.
+type Client struct {
+	t      transport
+	nextID atomic.Int64
+	// ServerName and ServerVersion come from the initialize result.
+	ServerName    string
+	ServerVersion string
+	// Instructions is the server's optional usage hint.
+	Instructions string
+}
+
+// Connect starts or dials a server and performs the initialize handshake.
+// dir is the working directory of a stdio server ("" = inherit).
+func Connect(ctx context.Context, cfg ServerConfig, dir, clientVersion string) (*Client, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	var t transport
+	var err error
+	switch cfg.Transport() {
+	case TypeStdio:
+		t, err = startStdio(cfg, dir)
+	case TypeHTTP:
+		t = newHTTP(cfg)
+	case TypeSSE:
+		return nil, errors.New(`the legacy SSE transport is not supported; use "type": "http" (Streamable HTTP)`)
+	}
+	if err != nil {
+		return nil, err
+	}
+	c := &Client{t: t}
+	var init struct {
+		ProtocolVersion string `json:"protocolVersion"`
+		ServerInfo      struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		} `json:"serverInfo"`
+		Instructions string `json:"instructions"`
+	}
+	params := map[string]any{
+		"protocolVersion": ProtocolVersion,
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]any{"name": "onlybash", "version": clientVersion},
+	}
+	if err := c.call(ctx, "initialize", params, &init); err != nil {
+		_ = t.close()
+		if s := t.stderr(); s != "" {
+			err = fmt.Errorf("%w (stderr: %s)", err, s)
+		}
+		return nil, fmt.Errorf("initialize: %w", err)
+	}
+	if h, ok := t.(*httpTransport); ok {
+		h.setProtocol(init.ProtocolVersion)
+	}
+	c.ServerName, c.ServerVersion, c.Instructions = init.ServerInfo.Name, init.ServerInfo.Version, init.Instructions
+	if err := t.notify(ctx, "notifications/initialized", nil); err != nil {
+		_ = t.close()
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *Client) call(ctx context.Context, method string, params, out any) error {
+	raw, err := c.t.roundTrip(ctx, c.nextID.Add(1), method, params)
+	if err != nil {
+		return err
+	}
+	if out == nil {
+		return nil
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("%s: decode result: %w", method, err)
+	}
+	return nil
+}
+
+// ListTools returns every tool, following pagination.
+func (c *Client) ListTools(ctx context.Context) ([]Tool, error) {
+	var all []Tool
+	cursor := ""
+	for page := 0; page < 100; page++ {
+		params := map[string]any{}
+		if cursor != "" {
+			params["cursor"] = cursor
+		}
+		var res struct {
+			Tools      []Tool `json:"tools"`
+			NextCursor string `json:"nextCursor"`
+		}
+		if err := c.call(ctx, "tools/list", params, &res); err != nil {
+			return nil, err
+		}
+		all = append(all, res.Tools...)
+		if res.NextCursor == "" {
+			break
+		}
+		cursor = res.NextCursor
+	}
+	return all, nil
+}
+
+// CallTool invokes a tool.
+func (c *Client) CallTool(ctx context.Context, name string, args json.RawMessage) (*CallResult, error) {
+	if len(args) == 0 {
+		args = json.RawMessage("{}")
+	}
+	var res CallResult
+	if err := c.call(ctx, "tools/call", map[string]any{"name": name, "arguments": args}, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// Close ends the connection (and a stdio server's process).
+func (c *Client) Close() error { return c.t.close() }
+
+// Stderr is a stdio server's recent stderr output.
+func (c *Client) Stderr() string { return c.t.stderr() }
+
+// ---- stdio ----
+
+type stdioTransport struct {
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	writeMu sync.Mutex
+
+	mu      sync.Mutex
+	pending map[string]chan message
+	done    chan struct{}
+	err     error
+
+	errBuf *tailBuffer
+}
+
+func startStdio(cfg ServerConfig, dir string) (*stdioTransport, error) {
+	cmd := exec.Command(cfg.Command, cfg.Args...)
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	for k, v := range cfg.Env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	setProcessGroup(cmd)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	t := &stdioTransport{cmd: cmd, stdin: stdin, pending: map[string]chan message{}, done: make(chan struct{}), errBuf: &tailBuffer{max: 4096}}
+	cmd.Stderr = t.errBuf
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("start %s: %w", cfg.Command, err)
+	}
+	go t.readLoop(stdout)
+	return t, nil
+}
+
+func (t *stdioTransport) readLoop(r io.Reader) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64<<10), maxMessage)
+	for sc.Scan() {
+		line := bytes.TrimSpace(sc.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		var m message
+		if json.Unmarshal(line, &m) != nil {
+			continue // servers sometimes log to stdout; skip non-JSON lines
+		}
+		t.dispatch(m)
+	}
+	err := sc.Err()
+	if err == nil {
+		err = errors.New("server closed its output")
+	}
+	_ = t.cmd.Wait()
+	t.mu.Lock()
+	if s := strings.TrimSpace(t.errBuf.String()); s != "" {
+		err = fmt.Errorf("%w (stderr: %s)", err, lastLine(s))
+	}
+	t.err = err
+	close(t.done)
+	t.mu.Unlock()
+}
+
+// dispatch routes a response to its waiter and answers server requests.
+func (t *stdioTransport) dispatch(m message) {
+	if m.Method != "" {
+		if len(m.ID) > 0 {
+			// A request from the server: answer ping, refuse the rest.
+			reply := message{JSONRPC: "2.0", ID: m.ID}
+			if m.Method == "ping" {
+				reply.Result = json.RawMessage("{}")
+			} else {
+				reply.Error = &rpcError{Code: -32601, Message: "method not supported by client: " + m.Method}
+			}
+			_ = t.write(reply)
+		}
+		return // notifications (logging, list_changed) are ignored
+	}
+	t.mu.Lock()
+	ch := t.pending[string(m.ID)]
+	delete(t.pending, string(m.ID))
+	t.mu.Unlock()
+	if ch != nil {
+		ch <- m
+	}
+}
+
+func (t *stdioTransport) write(m message) error {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	t.writeMu.Lock()
+	defer t.writeMu.Unlock()
+	_, err = t.stdin.Write(append(b, '\n'))
+	return err
+}
+
+func (t *stdioTransport) roundTrip(ctx context.Context, id int64, method string, params any) (json.RawMessage, error) {
+	key := fmt.Sprint(id)
+	ch := make(chan message, 1)
+	t.mu.Lock()
+	if t.err != nil {
+		err := t.err
+		t.mu.Unlock()
+		return nil, err
+	}
+	t.pending[key] = ch
+	t.mu.Unlock()
+	if err := t.write(message{JSONRPC: "2.0", ID: json.RawMessage(key), Method: method, Params: params}); err != nil {
+		return nil, err
+	}
+	select {
+	case m := <-ch:
+		if m.Error != nil {
+			return nil, m.Error
+		}
+		return m.Result, nil
+	case <-t.done:
+		return nil, t.err
+	case <-ctx.Done():
+		t.mu.Lock()
+		delete(t.pending, key)
+		t.mu.Unlock()
+		_ = t.write(message{JSONRPC: "2.0", Method: "notifications/cancelled", Params: map[string]any{"requestId": id, "reason": "cancelled"}})
+		return nil, ctx.Err()
+	}
+}
+
+func (t *stdioTransport) notify(_ context.Context, method string, params any) error {
+	return t.write(message{JSONRPC: "2.0", Method: method, Params: params})
+}
+
+func (t *stdioTransport) close() error {
+	_ = t.stdin.Close()
+	select {
+	case <-t.done:
+		return nil
+	case <-time.After(2 * time.Second):
+	}
+	killProcessGroup(t.cmd)
+	<-t.done
+	return nil
+}
+
+func (t *stdioTransport) stderr() string { return lastLine(strings.TrimSpace(t.errBuf.String())) }
+
+// tailBuffer keeps the last max bytes written to it.
+type tailBuffer struct {
+	mu  sync.Mutex
+	buf []byte
+	max int
+}
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf = append(b.buf, p...)
+	if len(b.buf) > b.max {
+		b.buf = b.buf[len(b.buf)-b.max:]
+	}
+	return len(p), nil
+}
+
+func (b *tailBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return string(b.buf)
+}
+
+func lastLine(s string) string {
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		s = s[i+1:]
+	}
+	if len(s) > 300 {
+		s = s[:300] + "…"
+	}
+	return s
+}
+
+// ---- Streamable HTTP ----
+
+type httpTransport struct {
+	url     string
+	headers map[string]string
+	client  *http.Client
+
+	mu       sync.Mutex
+	session  string
+	protocol string
+}
+
+func newHTTP(cfg ServerConfig) *httpTransport {
+	return &httpTransport{url: cfg.URL, headers: cfg.Headers, client: &http.Client{}}
+}
+
+func (t *httpTransport) setProtocol(v string) {
+	t.mu.Lock()
+	t.protocol = v
+	t.mu.Unlock()
+}
+
+func (t *httpTransport) post(ctx context.Context, m message) (*http.Response, error) {
+	body, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.url, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	for k, v := range t.headers {
+		req.Header.Set(k, v)
+	}
+	t.mu.Lock()
+	if t.session != "" {
+		req.Header.Set("Mcp-Session-Id", t.session)
+	}
+	if t.protocol != "" {
+		req.Header.Set("MCP-Protocol-Version", t.protocol)
+	}
+	t.mu.Unlock()
+	resp, err := t.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if s := resp.Header.Get("Mcp-Session-Id"); s != "" {
+		t.mu.Lock()
+		t.session = s
+		t.mu.Unlock()
+	}
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		resp.Body.Close()
+		msg := strings.TrimSpace(string(b))
+		if resp.StatusCode == http.StatusUnauthorized {
+			return nil, fmt.Errorf("HTTP 401 unauthorized: set the server's credentials in \"headers\" (%s)", msg)
+		}
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, msg)
+	}
+	return resp, nil
+}
+
+func (t *httpTransport) roundTrip(ctx context.Context, id int64, method string, params any) (json.RawMessage, error) {
+	key := fmt.Sprint(id)
+	resp, err := t.post(ctx, message{JSONRPC: "2.0", ID: json.RawMessage(key), Method: method, Params: params})
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	var m message
+	switch ct {
+	case "text/event-stream":
+		m, err = readSSEResponse(resp.Body, key)
+	default:
+		err = json.NewDecoder(io.LimitReader(resp.Body, maxMessage)).Decode(&m)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", method, err)
+	}
+	if m.Error != nil {
+		return nil, m.Error
+	}
+	return m.Result, nil
+}
+
+// readSSEResponse reads server-sent events until the response with id key.
+func readSSEResponse(r io.Reader, key string) (message, error) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64<<10), maxMessage)
+	var data strings.Builder
+	for sc.Scan() {
+		line := sc.Text()
+		if v, ok := strings.CutPrefix(line, "data:"); ok {
+			data.WriteString(strings.TrimPrefix(v, " "))
+			continue
+		}
+		if line != "" || data.Len() == 0 {
+			continue
+		}
+		var m message
+		err := json.Unmarshal([]byte(data.String()), &m)
+		data.Reset()
+		if err == nil && m.Method == "" && string(m.ID) == key {
+			return m, nil
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return message{}, err
+	}
+	return message{}, errors.New("event stream ended without a response")
+}
+
+func (t *httpTransport) notify(ctx context.Context, method string, params any) error {
+	resp, err := t.post(ctx, message{JSONRPC: "2.0", Method: method, Params: params})
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return nil
+}
+
+func (t *httpTransport) close() error {
+	t.mu.Lock()
+	session := t.session
+	t.mu.Unlock()
+	if session == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, t.url, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Mcp-Session-Id", session)
+	for k, v := range t.headers {
+		req.Header.Set(k, v)
+	}
+	if resp, err := t.client.Do(req); err == nil {
+		resp.Body.Close()
+	}
+	return nil
+}
+
+func (t *httpTransport) stderr() string { return "" }
