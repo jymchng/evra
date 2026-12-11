@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -345,10 +346,14 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			payload := capToolPayload(out.encode(), e.toolOutputBudget(&cfg))
 			e.emit(&cfg, "tool.end", map[string]any{
 				"tool_call_id": call.ID,
+				"tool":         call.Name,
 				"name":         call.Name,
 				"is_error":     out.IsError,
 				"duration_ms":  now().Sub(toolStart).Milliseconds(),
 				"turn":         st.turn,
+				// A short human-readable outcome powers the ⎿ result line in
+				// clients without shipping the whole payload.
+				"summary": resultSummary(call.Name, out),
 			})
 			if out.IsError {
 				toolErrored = true
@@ -653,6 +658,69 @@ func transcriptMessages(tr *Transcript) []model.Message {
 		msgs = append(msgs, msg)
 	}
 	return msgs
+}
+
+// resultSummary renders a one-line outcome for a tool call, mirroring the
+// reference's "Wrote 1 line to z.md" / "Read 1 file" result lines.
+func resultSummary(tool string, out toolResult) string {
+	if out.IsError {
+		if msg, ok := out.Data["error"].(string); ok && msg != "" {
+			return "Error: " + firstLine(msg, 120)
+		}
+		return "Failed"
+	}
+	switch strings.ToLower(tool) {
+	case "write", "write_file":
+		path, _ := out.Data["path"].(string)
+		if n, ok := out.Data["lines"].(int); ok {
+			return fmt.Sprintf("Wrote %d %s to %s", n, pluralWord(n, "line", "lines"), path)
+		}
+		if b, ok := out.Data["bytes"].(int); ok {
+			return fmt.Sprintf("Wrote %d bytes to %s", b, path)
+		}
+		return "Wrote " + path
+	case "read", "read_file", "view":
+		path, _ := out.Data["path"].(string)
+		if n, ok := out.Data["lines"].(int); ok {
+			return fmt.Sprintf("Read %d %s from %s", n, pluralWord(n, "line", "lines"), path)
+		}
+		return "Read " + path
+	case "edit", "str_replace":
+		path, _ := out.Data["path"].(string)
+		return "Updated " + path
+	case "bash", "shell", "exec", "command", "run":
+		code, _ := out.Data["exit_code"].(int)
+		if code == 0 {
+			return "Command completed"
+		}
+		return fmt.Sprintf("Command exited with code %d", code)
+	case "task", "delegate":
+		id, _ := out.Data["agent_id"].(string)
+		if id != "" {
+			return "Subagent " + id + " completed"
+		}
+		return "Subagent completed"
+	}
+	return "Done"
+}
+
+// pluralWord picks the singular or plural form for n.
+func pluralWord(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+// firstLine returns the first line of s, truncated to limit bytes.
+func firstLine(s string, limit int) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if len(s) > limit {
+		s = s[:limit] + "…"
+	}
+	return s
 }
 
 // completionPayload is the terminal event data. It carries the output and a

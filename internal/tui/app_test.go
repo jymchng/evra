@@ -84,7 +84,7 @@ func TestPlainRendererStreamsTurn(t *testing.T) {
 			t.Fatalf("plain output missing %q:\n%s", want, got)
 		}
 	}
-	if !strings.Contains(got, "● read_file") {
+	if !strings.Contains(got, "● Read") {
 		t.Fatalf("plain output missing tool line:\n%s", got)
 	}
 	if !strings.Contains(got, "Thought for") {
@@ -158,7 +158,7 @@ func TestUpdateStreamsEventsIntoTranscript(t *testing.T) {
 	if m.tools != 1 {
 		t.Fatalf("tools %d", m.tools)
 	}
-	if !strings.Contains(strings.Join(m.history, ""), "● bash") {
+	if !strings.Contains(strings.Join(m.history, ""), "● Bash") {
 		t.Fatalf("history %q", strings.Join(m.history, ""))
 	}
 
