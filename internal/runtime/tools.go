@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/envvar"
 	"github.com/jymchng/onlybash/internal/model"
 )
 
@@ -205,7 +207,11 @@ func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *too
 		r.register(e.exitPlanModeTool(cfg))
 	}
 	if !cfg.NoWeb {
-		r.register(e.webFetchTool(cfg))
+		// ONLYBASH_DISABLE_WEB_FETCH is Claude Code's
+		// CLAUDE_CODE_DISABLE_WEB_FETCH.
+		if !envvar.Truthy("ONLYBASH_DISABLE_WEB_FETCH") {
+			r.register(e.webFetchTool(cfg))
+		}
 		r.register(e.webSearchTool(cfg))
 	}
 	if cfg.Shells != nil {
@@ -249,6 +255,9 @@ func (e *EngineImpl) toolOutputBudget(cfg *Config) int {
 
 // defaultTimeout is the effective bash timeout.
 func defaultTimeout(cfg *Config) time.Duration {
+	if d, ok := envvar.Millis("BASH_DEFAULT_TIMEOUT_MS"); ok && d > 0 {
+		return d // Claude Code's variable
+	}
 	if cfg.DefaultTimeout > 0 {
 		return cfg.DefaultTimeout
 	}
@@ -409,5 +418,17 @@ func resolveWorkspacePath(ws *Workspace, cfg *Config, rel string) (string, error
 	if ws == nil {
 		return "", errors.New("workspace is not configured")
 	}
-	return ws.Resolve(rel)
+	abs, err := ws.Resolve(rel)
+	if err == nil || !filepath.IsAbs(rel) {
+		return abs, err
+	}
+	// permissions.additionalDirectories: more folders the file tools may use.
+	for _, dir := range cfg.ExtraDirs {
+		if r, rerr := filepath.Rel(dir, rel); rerr == nil && r != ".." && !strings.HasPrefix(r, "../") {
+			if p, perr := resolveInside(dir, r); perr == nil {
+				return p, nil
+			}
+		}
+	}
+	return abs, err
 }

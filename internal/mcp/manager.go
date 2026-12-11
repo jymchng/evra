@@ -46,7 +46,13 @@ type BoundTool struct {
 }
 
 // Call invokes the tool.
+// MCP_TOOL_TIMEOUT (milliseconds, Claude Code's variable) bounds each call.
 func (b BoundTool) Call(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+	if ms, err := strconv.Atoi(os.Getenv("MCP_TOOL_TIMEOUT")); err == nil && ms > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(ms)*time.Millisecond)
+		defer cancel()
+	}
 	return b.call(ctx, args)
 }
 

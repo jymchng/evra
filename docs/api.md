@@ -47,28 +47,39 @@ switches an agent; an empty provider means the server default.
 
 ```json
 {
-  "provider": "anthropic",
-  "model": "claude-sonnet-5-5",
+  "provider": "gw",
+  "model": "team-large",
   "providers": [
     {
-      "name": "anthropic", "title": "Anthropic", "active": true, "configured": true,
-      "key_env": ["ANTHROPIC_API_KEY"], "default_model": "claude-sonnet-5-5",
-      "models": ["claude-fable-5-2", "claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"],
+      "name": "gw", "title": "Team gateway", "active": true, "configured": true,
+      "key_env": ["GATEWAY_KEY"],
+      "models": ["team-large", "team-small"],
       "source": "live"
     },
     {
       "name": "chatgpt", "title": "ChatGPT subscription", "active": false, "configured": false,
-      "auth": "chatgpt-oauth", "models": ["gpt-5", "gpt-5-codex"], "source": "settings"
+      "auth": "chatgpt-oauth", "models": [], "source": "live",
+      "error": "sign in first: onlybash auth login chatgpt"
     }
   ]
 }
 ```
 
-`configured` is true when the provider has its key or sign-in. For a `local`
-server it also means the server answered. `source` is `live` when the list
-came from the provider's `{baseUrl}/models` (`discoverModels`), and `settings`
-when it came from the provider's `models`. Live lists are cached for 10
-minutes. `error` explains a failed discovery.
+OnlyBash builds in no model names. `configured` is true when the provider
+has its key or sign-in; for a `local` server it also means the server
+answered. `source` is `live` when the list came from the provider's
+`<baseUrl>/models` (`discoverModels`), in the provider's order, and
+`settings` when it came from the provider's `models` setting. Live lists
+are cached for 10 minutes; `ONLYBASH_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS`
+bounds each request (default 4000). `error` explains a failed discovery.
+`default_model` appears only when settings name one: otherwise a new agent
+gets the first model of `models`, and top-level `"model"` is that model.
+The settings' `availableModels` filters every list (exact ids, or prefixes
+ending in `*`).
+
+Run usage is priced from settings `modelPricing` (per provider, then top
+level) or from the prices a provider publishes in `/models`; a model
+without a price reports `cost_usd: 0`, and `max_budget_usd` does not bind.
 
 ## Skills and MCP servers
 
@@ -236,8 +247,9 @@ approvals, marked by the question's `kind`: `"permission"` (options `Yes`,
 ### Permission modes
 
 `execution.permission_mode` on a task (or a session's mode set with
-`PATCH /v1/sessions/{id}`) is Claude Code's permission mode. Empty is
-`auto`; anything else is `400`.
+`PATCH /v1/sessions/{id}`) is Claude Code's permission mode, by OnlyBash's
+or Claude Code's name (`default` is `manual`). Empty is the settings'
+`permissions.defaultMode`, else `auto`; anything else is `400`.
 
 | Mode | File edits | Commands | Web / MCP |
 | --- | --- | --- | --- |
@@ -245,7 +257,16 @@ approvals, marked by the question's `kind`: `"permission"` (options `Yes`,
 | `manual` | ask | ask unless read-only (`ls`, `git status`, `grep` …) | ask |
 | `acceptEdits` | run | ask unless read-only or `mkdir`/`touch`/`cp`/`mv` | ask |
 | `plan` | refused | read-only only | web runs, MCP asks |
+| `dontAsk` | refused | refused unless read-only | refused |
 | `bypassPermissions` | run | run | run |
+
+The settings' `permissions` rules apply on top of the mode, in every run: a
+`deny` rule refuses (bypass included) with the rule in the tool result, an
+`ask` rule prompts (except in bypass), an `allow` rule runs without a
+prompt (plan mode still refuses changes; in `dontAsk` it is the only way
+through). `Read(…)` rules apply to the `read` tool, which is otherwise free.
+`disableBypassPermissionsMode` / `disableAutoMode` (`"disable"`) run those
+modes as `manual`. See [configuration.md](configuration.md#permissions).
 
 "Ask" is a `question.asked` with `kind:"permission"`. "Don't ask again"
 lasts for the session: for edits it switches the session to `acceptEdits`;

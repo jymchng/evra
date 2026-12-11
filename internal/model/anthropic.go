@@ -25,9 +25,8 @@ func NewAnthropic(cfg ProviderConfig) (*Anthropic, error) {
 	if strings.TrimSpace(cfg.APIKey) == "" {
 		return nil, fmt.Errorf("anthropic: api key is required")
 	}
-	if strings.TrimSpace(cfg.Model) == "" {
-		cfg.Model = "claude-sonnet-5-5"
-	}
+	// No built-in model: it comes from settings, /model or the provider's
+	// own /models list (OnlyBash never hardcodes model details).
 	return &Anthropic{cfg: cfg}, nil
 }
 
@@ -106,10 +105,14 @@ type anthropicResponse struct {
 // Complete performs one Messages API turn.
 func (a *Anthropic) Complete(ctx context.Context, req Request) (*Response, error) {
 	body := a.buildRequest(req)
+	if body.Model == "" {
+		return nil, errNoModel(a.cfg.Name)
+	}
 	// Stream so large max_tokens are accepted and long replies are not cut
 	// off by a request timeout; the events are folded into one response.
 	body.Stream = true
 	payload, err := json.Marshal(body)
+	payload = withExtraBody(payload)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: encode request: %w", err)
 	}

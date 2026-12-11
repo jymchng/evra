@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/jymchng/onlybash/internal/envvar"
 	"github.com/jymchng/onlybash/internal/model"
 	"github.com/jymchng/onlybash/internal/sandbox"
 )
@@ -61,16 +63,23 @@ func (e *EngineImpl) bashTool(cfg *Config, ws *Workspace) tool {
 			if args.TimeoutSeconds > 0 {
 				timeout = time.Duration(args.TimeoutSeconds) * time.Second
 			}
+			if limit, ok := envvar.Millis("BASH_MAX_TIMEOUT_MS"); ok && limit > 0 && timeout > limit {
+				timeout = limit // the most the model may ask for (Claude Code's variable)
+			}
 			networkAllowed := cfg.Agent == nil || cfg.Agent.Sandbox.Network
 			if r := e.permit(ctx, cfg, permExec, "bash", args.Command, commandSensitive(args.Command, networkAllowed, ws.Workspace)); r != nil {
 				return *r
 			}
-			background := args.Background || args.RunInBackground
+			background := (args.Background || args.RunInBackground) && !envvar.Truthy("ONLYBASH_DISABLE_BACKGROUND_TASKS")
+			maxOut := int64(e.toolOutputBudget(cfg) * 4)
+			if n, ok := envvar.Int("BASH_MAX_OUTPUT_LENGTH"); ok && n > 0 {
+				maxOut = int64(n)
+			}
 			req := sandbox.ExecRequest{
-				Command:    args.Command,
+				Command:    shellCommand(args.Command),
 				Dir:        ws.Workspace,
 				Timeout:    timeout,
-				MaxOutput:  int64(e.toolOutputBudget(cfg) * 4),
+				MaxOutput:  maxOut,
 				Background: background,
 			}
 			if cfg.Shells != nil {
@@ -291,3 +300,19 @@ func tailBytes(s string, n int) string {
 	}
 	return s[len(s)-n:]
 }
+
+// shellCommand applies ONLYBASH_ENV_FILE (Claude Code's CLAUDE_ENV_FILE: a
+// script sourced before each command) and ONLYBASH_SHELL_PREFIX (Claude
+// Code's CLAUDE_CODE_SHELL_PREFIX: a wrapper that receives the command, for
+// auditing or logging).
+func shellCommand(cmd string) string {
+	if f := envvar.Get("ONLYBASH_ENV_FILE"); f != "" {
+		cmd = ". " + shellQuote(f) + "; " + cmd
+	}
+	if p := envvar.Get("ONLYBASH_SHELL_PREFIX"); p != "" {
+		cmd = p + " " + shellQuote(cmd)
+	}
+	return cmd
+}
+
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

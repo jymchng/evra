@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -76,10 +77,24 @@ func (r CallResult) Text() string {
 			parts = append(parts, "[resource link "+c.URI+" "+c.Name+"]")
 		}
 	}
+	out := strings.Join(parts, "\n")
 	if len(parts) == 0 && len(r.StructuredContent) > 0 {
-		return string(r.StructuredContent)
+		out = string(r.StructuredContent)
 	}
-	return strings.Join(parts, "\n")
+	return capOutput(out)
+}
+
+// capOutput applies MAX_MCP_OUTPUT_TOKENS (Claude Code's variable, default
+// 25000 tokens), counting about four characters a token.
+func capOutput(s string) string {
+	limit := 25000
+	if n, err := strconv.Atoi(os.Getenv("MAX_MCP_OUTPUT_TOKENS")); err == nil && n > 0 {
+		limit = n
+	}
+	if max := limit * 4; len(s) > max {
+		return s[:max] + fmt.Sprintf("\n[output truncated: over %d tokens (MAX_MCP_OUTPUT_TOKENS)]", limit)
+	}
+	return s
 }
 
 // rpcError is a JSON-RPC error object.

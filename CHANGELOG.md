@@ -8,6 +8,36 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`onlybash config init`** writes a starter `~/.onlybash/settings.json`,
+  only when there is none (mode 0600; `--print` shows it): good defaults,
+  Claude Code's `permissions` block, and commented, disabled example
+  providers (OpenAI-compatible gateway, local server, Anthropic-compatible
+  gateway) using `"discoverModels": true`. `"$comment"` may be a list of
+  lines, and may appear in `permissions`.
+- **Claude Code `settings.json` parity.** Every Claude Code key loads:
+  `apiKeyHelper` (top level), `availableModels`, `permissions` (`allow`,
+  `ask`, `deny` rules, `defaultMode`, `additionalDirectories`,
+  `disableBypassPermissionsMode`, `disableAutoMode`), and the aliases
+  `autoCompactEnabled`, `autoCompactWindow`, `promptCacheTtl`; keys for
+  features OnlyBash lacks are accepted and listed by `onlybash config`.
+  Permission rules are enforced by the runtime (deny wins, then ask, then
+  allow); new `dontAsk` mode; Claude Code's `default` mode name.
+- **Claude Code environment variables.** Generic names are read as is
+  (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_CUSTOM_HEADERS`,
+  `ANTHROPIC_BETAS`, `ANTHROPIC_MODEL`, `API_TIMEOUT_MS`,
+  `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`, `BASH_MAX_OUTPUT_LENGTH`,
+  `MCP_TOOL_TIMEOUT`, `MAX_MCP_OUTPUT_TOKENS`, `DISABLE_AUTO_COMPACT`,
+  `DISABLE_COMPACT`, `ENABLE_PROMPT_CACHING_1H`, `FORCE_PROMPT_CACHING_5M`,
+  `DISABLE_UPDATES`, `DEBUG` …); `CLAUDE_CODE_X`/`CLAUDE_X` are read as
+  `ONLYBASH_X` (`ONLYBASH_MAX_RETRIES`, `ONLYBASH_EXTRA_BODY`,
+  `ONLYBASH_SHELL`, `ONLYBASH_SHELL_PREFIX`, `ONLYBASH_ENV_FILE`,
+  `ONLYBASH_MAX_TURNS`, `ONLYBASH_SUBAGENT_MODEL`,
+  `ONLYBASH_MAX_SUBAGENT_SPAWN_DEPTH`, `ONLYBASH_CONFIG_DIR`, …).
+  `onlybash config env [--all]` and the generated `docs/env-vars.md` map
+  all 418 of Claude Code's variables.
+- **Prices from settings or the provider**: `modelPricing` (top level or per
+  provider, USD per million tokens) or the prices `/models` publishes
+  (OpenRouter style).
 - `scripts/cli-smoke.sh`: runs every CLI command once (settings, auth and
   MCP writes in a throwaway home) and prints PASS/FAIL per command.
 - **Permission modes**, Claude Code's, enforced by the runtime: `auto`,
@@ -78,6 +108,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **No built-in model details.** Model names, default models and prices
+  are gone from the binary and `providers.json`: `/model` lists each
+  provider's `<baseUrl>/models` in the provider's order, a new agent gets
+  the first one unless settings name a model, and an unpriced model shows
+  no cost. A request with no model fails with a message saying how to pick
+  one. `docs/configuration.md` is rewritten around adding providers.
 - The footer no longer shows `ctx N%` or the cost, as Claude Code's: a
   warning appears past 80% of the auto-compact window; `/usage` has both.
 

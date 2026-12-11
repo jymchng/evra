@@ -1,0 +1,169 @@
+package config
+
+// Claude Code compatibility: a settings.json written for Claude Code works
+// here unchanged. Every Claude Code key is accepted. Those OnlyBash
+// implements take effect (some under Claude Code's own name, as aliases of
+// an OnlyBash key); the rest are recorded as ignored and listed by
+// `onlybash config`. A key neither knows is still an error, so typos are
+// caught. Claude Code's environment variables are applied here too, as
+// the last layer over the files (see internal/envvar for the naming rule).
+
+import (
+	"bytes"
+	"encoding/json"
+	"sort"
+	"strings"
+
+	"github.com/jymchng/onlybash/internal/envvar"
+)
+
+// claudeCodeOnlyKeys are Claude Code settings OnlyBash accepts but does not
+// use: features it does not have (IDE, claude.ai, plugins, voice, OTel …)
+// or terminal UI details of Claude Code's own.
+var claudeCodeOnlyKeys = map[string]bool{}
+
+func init() {
+	for _, k := range strings.Fields(`advisorModel agent agentPushNotifEnabled allowAllClaudeAiMcps
+	allowClaudeInChromeWithManagedMcp allowedAdminConsoleOrgUUIDs allowedChannelPlugins allowedHttpHookUrls
+	allowedMcpServers allowedProviders allowManagedHooksOnly allowManagedMcpServersOnly
+	allowManagedPermissionRulesOnly alwaysThinkingEnabled askUserQuestionTimeout appendPlugins attribution
+	attributionProject attributionProjectPolicy autoConnectIde autoContinueAtUsageLimit autoInstallIdeExtension
+	autoMemoryDirectory autoMemoryEnabled autoMode autoScrollEnabled autoUpdatesChannel availableModelsMatch
+	awaySummaryEnabled awsAuthRefresh awsCredentialExport axScreenReader bashEditDiffEnabled bashOutputMaxChars
+	blockedMarketplaces browserExternalPageTools channelsEnabled claudeInChromeDefaultEnabled claudeMd
+	claudeMdExcludes cleanupPeriodDays companyAnnouncements copyFullResponse copyOnSelect crossSessionInbound
+	customHeadersHelper defaultShell defaultToAgentsView deniedMcpServers deniedModels desktopMcpServersListScope
+	desktopSessionCleanupPeriodDays dialogExpiry diffTool disableAgentView disableAllHooks disableArtifact
+	disableAutoMode disableBrowserExternalNavigation disableBundledSkills disableClaudeAiConnectors
+	disableCommandPluginSources disableDeepLinkRegistration disableDesktopLocalSessions disableDirectMcpSkills
+	disableMobileSimulatorTools disableRemoteControl disableRemotePreviewScripts disableSideloadFlags
+	disableSkillShellExecution disableWindowsBashCommandSplit disableWorkflows editorMode effortLevel
+	emojiCompletionEnabled enableArtifact enabledPlugins enableWorkflows enforceAnthropicSignIn
+	enforceAvailableModels externalEditorContext extraKnownMarketplaces fallbackModel fastMode
+	fastModePerSessionOptIn feedbackDrafts feedbackSurveyRate fileCheckpointingEnabled fileSuggestion
+	footerLinksRegexes forceLoginGatewayUrl forceLoginMethod forceLoginOrgUUID forceRemoteSettingsRefresh
+	gatewayInternalNetworks gcpAuthRefresh hooks httpHookAllowedEnvVars idleCompaction includeCoAuthoredBy
+	includeGitInstructions inputNeededNotifEnabled isolatePeerMachines keybindingFlavor language
+	leftArrowOpensAgents managedMcpServers managedSourcesBehavior maxEffortLevel maxProseWidth minimumVersion
+	modelOverrides modelPicker modelSettings otelHeadersHelper outputStyle parentSettingsBehavior
+	permissionExplainerEnabled plansDirectory pluginConfigs pluginSuggestionMarketplaces pluginTrustMessage
+	policyHelper precomputeCompactionEnabled preferredNotifChannel prefersReducedMotion prependPlugins
+	processWrapper promptSuggestionEnabled prStatusFooterEnabled prUrlTemplate remote remoteControlAtStartup
+	requiredMaximumVersion requiredMinimumVersion respectGitignore respondToBashCommands sandbox
+	showClearContextOnPlanAccept showThinkingSummaries showTurnDuration skillListingBudgetFraction
+	skillListingMaxDescChars skipAutoPermissionPrompt skipDangerousModePermissionPrompt skipWebFetchPreflight
+	spellcheck spinnerTipsEnabled spinnerTipsOverride spinnerVerbs sshConfigs sshHostAllowlist sshHostCommands
+	statusLine strictKnownMarketplaces strictPluginOnlyCustomization subagentPromptCacheTtl switchModelsOnFlag
+	syncClaudeAiPlugins syncClaudeAiSkills syntaxHighlightingDisabled taskOutputMaxChars teammateDefaultModel
+	teammateMode terminalProgressBarEnabled terminalTitleFromRename theme timeFormat timeZone tui ultracode
+	useAutoModeDuringPlan verbose viewMode vimInsertModeRemaps voice voiceEnabled wheelScrollAccelerationEnabled
+	workflowKeywordTriggerEnabled workflowSizeGuideline worktree wslInheritsWindowsSettings`) {
+		claudeCodeOnlyKeys[k] = true
+	}
+}
+
+// claudeCodeAliases are Claude Code key names for OnlyBash keys with the
+// same meaning.
+var claudeCodeAliases = map[string]string{
+	"autoCompactEnabled": "autoCompact",
+	"autoCompactWindow":  "autoCompactTokens",
+	"promptCacheTtl":     "promptCacheTTL",
+}
+
+// decodeSettings reads one settings file: Claude Code aliases become their
+// OnlyBash keys, Claude Code keys OnlyBash does not use are set aside in
+// s.Ignored, and anything else unknown is an error.
+func decodeSettings(data []byte, s *Settings) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	var ignored []string
+	for k, v := range raw {
+		if to, ok := claudeCodeAliases[k]; ok {
+			if _, both := raw[to]; !both {
+				raw[to] = v
+			}
+			delete(raw, k)
+			continue
+		}
+		if claudeCodeOnlyKeys[k] {
+			ignored = append(ignored, k)
+			delete(raw, k)
+		}
+	}
+	clean, err := json.Marshal(raw)
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(clean))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(s); err != nil {
+		return err
+	}
+	sort.Strings(ignored)
+	s.Ignored = ignored
+	return nil
+}
+
+// applyEnvLayer applies Claude Code's environment variables that are
+// settings in disguise, after every file: the environment wins.
+func (s *Settings) applyEnvLayer() {
+	if s.Providers == nil {
+		s.Providers = map[string]ProviderSettings{}
+	}
+	// The Anthropic API: ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN,
+	// ANTHROPIC_CUSTOM_HEADERS, ANTHROPIC_BETAS, ANTHROPIC_MODEL.
+	a := s.Providers["anthropic"]
+	if v := envvar.Get("ANTHROPIC_BASE_URL"); v != "" {
+		a.BaseURL = v
+	}
+	if v := envvar.Get("ANTHROPIC_AUTH_TOKEN"); v != "" {
+		// Sent as "Authorization: Bearer <token>", in place of x-api-key.
+		a.APIKey, a.AuthHeader = "Bearer "+v, "Authorization"
+	}
+	setHeader := func(name, value string) {
+		if a.Headers == nil {
+			a.Headers = map[string]string{}
+		}
+		a.Headers[name] = value
+	}
+	for _, line := range strings.Split(envvar.Get("ANTHROPIC_CUSTOM_HEADERS"), "\n") {
+		if name, value, ok := strings.Cut(line, ":"); ok && strings.TrimSpace(name) != "" {
+			setHeader(strings.TrimSpace(name), strings.TrimSpace(value))
+		}
+	}
+	if v := envvar.Get("ANTHROPIC_BETAS"); v != "" {
+		setHeader("anthropic-beta", v)
+	}
+	if _, v := envvar.First("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_MODEL"); v != "" {
+		a.Model = v
+		if key, _, ok := s.LookupProvider(firstNonEmpty(s.Provider, "anthropic")); ok && key == "anthropic" {
+			s.Model = v
+		}
+	}
+	if a.API != "" {
+		s.Providers["anthropic"] = a
+	}
+	// A gateway's /models fills the model list (Claude Code's
+	// CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY).
+	if envvar.Truthy("ONLYBASH_ENABLE_GATEWAY_MODEL_DISCOVERY") {
+		if key, p, ok := s.LookupProvider(firstNonEmpty(s.Provider, "anthropic")); ok {
+			on := true
+			p.DiscoverModels = &on
+			s.Providers[key] = p
+		}
+	}
+}
+
+// IgnoredKeys lists, per settings file, the Claude Code keys OnlyBash
+// accepted but does not use.
+func IgnoredKeys() map[string][]string {
+	out := map[string][]string{}
+	for _, p := range SettingsPaths() {
+		if st, err := readSettings(p); err == nil && len(st.Ignored) > 0 {
+			out[p] = st.Ignored
+		}
+	}
+	return out
+}

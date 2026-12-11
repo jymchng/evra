@@ -1,0 +1,298 @@
+package envvar
+
+import (
+	"sort"
+	"strings"
+)
+
+// Var is one environment variable OnlyBash reads.
+type Var struct {
+	// Name is what OnlyBash reads.
+	Name string
+	// ClaudeCode is Claude Code's name for the same variable ("" when it is
+	// OnlyBash's own).
+	ClaudeCode string
+	// Meaning is one line.
+	Meaning string
+}
+
+// Vars lists every variable OnlyBash reads, Claude Code's first.
+var Vars = []Var{
+	// Model providers and requests.
+	{"ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY", "API key for the anthropic provider"},
+	{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "anthropic provider: sent as Authorization: Bearer <token> instead of x-api-key"},
+	{"ANTHROPIC_BASE_URL", "ANTHROPIC_BASE_URL", "anthropic provider's base URL (a gateway or proxy)"},
+	{"ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_CUSTOM_HEADERS", "extra headers for the anthropic provider, one \"Name: value\" per line"},
+	{"ANTHROPIC_BETAS", "ANTHROPIC_BETAS", "anthropic-beta header value for the anthropic provider"},
+	{"ANTHROPIC_MODEL", "ANTHROPIC_MODEL", "model for the anthropic provider (the default model when it is active)"},
+	{"ANTHROPIC_DEFAULT_MODEL", "ANTHROPIC_DEFAULT_MODEL", "same as ANTHROPIC_MODEL, which wins"},
+	{"API_TIMEOUT_MS", "API_TIMEOUT_MS", "timeout of one model request in ms (default 300000)"},
+	{"ONLYBASH_MAX_RETRIES", "CLAUDE_CODE_MAX_RETRIES", "retries of a failed model request (default 2)"},
+	{"ONLYBASH_EXTRA_BODY", "CLAUDE_CODE_EXTRA_BODY", "JSON object merged into the top level of every model request body"},
+	{"ONLYBASH_MAX_OUTPUT_TOKENS", "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "output token cap per reply (default 128000; a model with a lower limit is retried at it)"},
+	{"ONLYBASH_ENABLE_GATEWAY_MODEL_DISCOVERY", "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", "turn on discoverModels for the active provider: /model lists <baseUrl>/models"},
+	{"ONLYBASH_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS", "CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS", "timeout of a <baseUrl>/models request in ms (default 4000)"},
+	{"ONLYBASH_API_KEY_HELPER_TTL_MS", "CLAUDE_CODE_API_KEY_HELPER_TTL_MS", "how long an apiKeyHelper result is reused, in ms (default 300000)"},
+	{"HTTP_PROXY", "HTTP_PROXY", "proxy for HTTP requests"},
+	{"HTTPS_PROXY", "HTTPS_PROXY", "proxy for HTTPS requests"},
+	{"NO_PROXY", "NO_PROXY", "hosts that bypass the proxy"},
+
+	// Prompt caching and compaction.
+	{"DISABLE_PROMPT_CACHING", "DISABLE_PROMPT_CACHING", "send no prompt-caching hints"},
+	{"ENABLE_PROMPT_CACHING_1H", "ENABLE_PROMPT_CACHING_1H", "ask for a 1-hour cache lifetime"},
+	{"FORCE_PROMPT_CACHING_5M", "FORCE_PROMPT_CACHING_5M", "force the 5-minute cache lifetime (wins over the others)"},
+	{"ONLYBASH_PROMPT_CACHE_TTL", "CLAUDE_CODE_PROMPT_CACHE_TTL", "cache lifetime, 5m or 1h"},
+	{"DISABLE_AUTO_COMPACT", "DISABLE_AUTO_COMPACT", "no automatic compaction (/compact still works)"},
+	{"DISABLE_COMPACT", "DISABLE_COMPACT", "no compaction at all, /compact included"},
+	{"ONLYBASH_AUTO_COMPACT_WINDOW", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", "context window compaction works against, in tokens (400k, 1m …)"},
+	{"ONLYBASH_AUTOCOMPACT_PCT_OVERRIDE", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "compact at this percentage of the window (1-100)"},
+
+	// Tools.
+	{"BASH_DEFAULT_TIMEOUT_MS", "BASH_DEFAULT_TIMEOUT_MS", "bash timeout when the model gives none (default 120000)"},
+	{"BASH_MAX_TIMEOUT_MS", "BASH_MAX_TIMEOUT_MS", "longest bash timeout the model may ask for"},
+	{"BASH_MAX_OUTPUT_LENGTH", "BASH_MAX_OUTPUT_LENGTH", "characters of bash output kept"},
+	{"ONLYBASH_SHELL", "CLAUDE_CODE_SHELL", "shell that runs bash commands (default /bin/sh)"},
+	{"ONLYBASH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", "wrapper command each bash command is passed to, for auditing"},
+	{"ONLYBASH_ENV_FILE", "CLAUDE_ENV_FILE", "shell script sourced before each bash command"},
+	{"ONLYBASH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "bash never runs in the background"},
+	{"ONLYBASH_DISABLE_WEB_FETCH", "CLAUDE_CODE_DISABLE_WEB_FETCH", "no web_fetch tool"},
+	{"ONLYBASH_WEBFETCH_CACHE_TTL_MS", "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS", "how long a fetched page is reused, in ms (default 900000)"},
+	{"MCP_TIMEOUT", "MCP_TIMEOUT", "MCP server startup timeout in ms (default 30000)"},
+	{"MCP_TOOL_TIMEOUT", "MCP_TOOL_TIMEOUT", "MCP tool call timeout in ms"},
+	{"MAX_MCP_OUTPUT_TOKENS", "MAX_MCP_OUTPUT_TOKENS", "MCP tool output cap in tokens (default 25000)"},
+
+	// Agents.
+	{"ONLYBASH_MAX_TURNS", "CLAUDE_CODE_MAX_TURNS", "cap on model turns per task"},
+	{"ONLYBASH_MAX_SUBAGENT_SPAWN_DEPTH", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", "subagent nesting allowed (default 4)"},
+	{"ONLYBASH_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "model for new subagents (default: the parent's)"},
+
+	// Files, updates, logs.
+	{"ONLYBASH_CONFIG_DIR", "CLAUDE_CONFIG_DIR", "per-user directory (default ~/.onlybash); ONLYBASH_HOME wins"},
+	{"DEBUG", "DEBUG", "debug logging (when ONLYBASH_LOG_LEVEL is unset)"},
+	{"DISABLE_AUTOUPDATER", "DISABLE_AUTOUPDATER", "no automatic updates (OnlyBash never updates by itself; accepted)"},
+	{"DISABLE_UPDATES", "DISABLE_UPDATES", "onlybash update refuses to install (--check still works)"},
+	{"DISABLE_TELEMETRY", "DISABLE_TELEMETRY", "no telemetry (OnlyBash sends none; accepted)"},
+	{"DO_NOT_TRACK", "DO_NOT_TRACK", "same as DISABLE_TELEMETRY"},
+	{"DISABLE_ERROR_REPORTING", "DISABLE_ERROR_REPORTING", "no error reporting (OnlyBash sends none; accepted)"},
+	{"DISABLE_COST_WARNINGS", "DISABLE_COST_WARNINGS", "no cost warnings (OnlyBash shows none; accepted)"},
+
+	// OnlyBash's own.
+	{"ONLYBASH_HOME", "", "per-user directory (default ~/.onlybash)"},
+	{"ONLYBASH_PROVIDER", "", "active provider (a key of providers, or an alias)"},
+	{"ONLYBASH_MODEL", "", "model for new agents"},
+	{"ONLYBASH_API_KEY", "", "key for the active provider"},
+	{"ONLYBASH_BASE_URL", "", "base URL for the active provider"},
+	{"ONLYBASH_SERVER", "", "OnlyBash API URL to use instead of the per-user daemon"},
+	{"ONLYBASH_API_TOKEN", "", "bearer token for the API"},
+	{"ONLYBASH_API_ADDR", "", "listen address of `onlybash server`"},
+	{"ONLYBASH_DATA_DIR", "", "where sessions and state are kept"},
+	{"ONLYBASH_MODE", "", "initial autonomy mode (guided|adaptive|autonomous)"},
+	{"ONLYBASH_EXECUTOR", "", "local or docker"},
+	{"ONLYBASH_SANDBOX_IMAGE", "", "docker executor image"},
+	{"ONLYBASH_SANDBOX_NETWORK", "", "docker executor network access"},
+	{"ONLYBASH_SANDBOX_CPUS", "", "docker executor CPUs"},
+	{"ONLYBASH_SANDBOX_MEMORY", "", "docker executor memory"},
+	{"ONLYBASH_TRANSPORT", "", "memory or nats"},
+	{"ONLYBASH_NATS_URL", "", "NATS URL"},
+	{"ONLYBASH_DB_URL", "", "Postgres URL (default: in memory)"},
+	{"ONLYBASH_LOG_LEVEL", "", "debug, info, warn or error"},
+	{"ONLYBASH_LOG_FORMAT", "", "json or text"},
+	{"ONLYBASH_LEASE_TTL", "", "session lease lifetime (default 30s)"},
+	{"ONLYBASH_MACHINE_ID", "", "machine id (default: hostname)"},
+	{"ONLYBASH_AUTOCOMPACT_TOKENS", "", "auto-compaction threshold in tokens (0 or off: none)"},
+	{"ONLYBASH_DISABLE_PROMPT_CACHING", "", "same as DISABLE_PROMPT_CACHING"},
+	{"ONLYBASH_MANAGED_SETTINGS", "", "path of the managed settings file"},
+}
+
+// ByClaudeCode maps Claude Code's names to the variable OnlyBash reads.
+func ByClaudeCode() map[string]Var {
+	out := map[string]Var{}
+	for _, v := range Vars {
+		if v.ClaudeCode != "" {
+			out[v.ClaudeCode] = v
+		}
+	}
+	return out
+}
+
+// notApplicable explains, by name prefix, why a Claude Code variable has no
+// OnlyBash counterpart. The longest matching prefix wins.
+var notApplicable = map[string]string{
+	"ANTHROPIC_BEDROCK":                  "Amazon Bedrock hosting is not offered (add a gateway as a provider)",
+	"AWS_":                               "Amazon Bedrock hosting is not offered",
+	"ANTHROPIC_AWS":                      "Claude Platform on AWS is not offered",
+	"ANTHROPIC_VERTEX":                   "Google Cloud hosting is not offered",
+	"ANTHROPIC_GOOGLE_CLOUD":             "Google Cloud hosting is not offered",
+	"VERTEX_REGION_":                     "Google Cloud hosting is not offered",
+	"ANTHROPIC_FOUNDRY":                  "Microsoft Foundry hosting is not offered",
+	"ANTHROPIC_DEFAULT_":                 "model tiers (opus/sonnet/haiku/fable aliases) are Claude-specific; OnlyBash lists models from the provider",
+	"ANTHROPIC_SMALL_FAST":               "no separate small model",
+	"ANTHROPIC_CUSTOM_MODEL_OPTION":      "the /model list comes from <baseUrl>/models (discoverModels) or settings",
+	"ANTHROPIC_FEDERATION":               "claude.ai organisation sign-in is not used",
+	"ANTHROPIC_ORGANIZATION":             "claude.ai organisation sign-in is not used",
+	"ANTHROPIC_WORKSPACE":                "claude.ai organisation sign-in is not used",
+	"ANTHROPIC_PROFILE":                  "claude.ai organisation sign-in is not used",
+	"OTEL_":                              "OnlyBash has no OpenTelemetry export",
+	"CLAUDE_CODE_OTEL":                   "OnlyBash has no OpenTelemetry export",
+	"CLAUDE_CODE_ENABLE_TELEMETRY":       "OnlyBash has no OpenTelemetry export",
+	"BETA_TRACING":                       "OnlyBash has no OpenTelemetry export",
+	"ENABLE_BETA_TRACING":                "OnlyBash has no OpenTelemetry export",
+	"CLAUDE_CODE_PLUGIN":                 "OnlyBash has no plugins (skills and MCP servers instead)",
+	"FORCE_AUTOUPDATE_PLUGINS":           "OnlyBash has no plugins",
+	"CLAUDE_CODE_SYNC_PLUGIN":            "OnlyBash has no plugins",
+	"CLAUDE_CODE_IDE":                    "no IDE integration",
+	"CLAUDE_CODE_AUTO_CONNECT_IDE":       "no IDE integration",
+	"CLAUDE_CODE_OAUTH":                  "claude.ai sign-in is not used (onlybash auth login)",
+	"CLAUDE_CODE_SYNC_SKILLS":            "claude.ai skills are not synced",
+	"ENABLE_CLAUDEAI_MCP_SERVERS":        "claude.ai connectors are not used",
+	"CLAUDE_CODE_USE_":                   "Bedrock/Vertex/Foundry/Mantle/PowerShell switches: choose a provider in settings instead",
+	"CLAUDE_CODE_SKIP_":                  "cloud-provider and Claude-account checks OnlyBash does not make",
+	"CLAUDE_CODE_ARTIFACT":               "no claude.ai artifacts",
+	"CLAUDE_CODE_REMOTE":                 "no cloud sessions",
+	"CLAUDE_REMOTE_CONTROL":              "no Remote Control",
+	"CLAUDE_CODE_DISABLE_":               "a Claude Code feature OnlyBash does not have, or terminal behaviour of its own UI",
+	"CLAUDE_CODE_ENABLE_":                "a Claude Code feature OnlyBash does not have",
+	"CLAUDE_CODE_EXPERIMENTAL":           "a Claude Code experiment",
+	"CLAUDE_CODE_FORCE_":                 "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_AX":                          "screen-reader tuning of Claude Code's own UI",
+	"CLAUDE_CODE_ACCESSIBILITY":          "screen-reader tuning of Claude Code's own UI",
+	"MCP_":                               "MCP connection batching, caching and OAuth of Claude Code's client",
+	"CLAUDE_CODE_MCP":                    "MCP connection details of Claude Code's client",
+	"CLAUDE_CODE_RESUME":                 "Agent SDK resume behaviour",
+	"CLAUDE_CODE_RETRY_WATCHDOG":         "retry watchdog for unattended Claude sessions (see ONLYBASH_MAX_RETRIES)",
+	"CLAUDE_CODE_OVERLOADED":             "Anthropic 529 backoff tuning (see ONLYBASH_MAX_RETRIES)",
+	"CLAUDE_CODE_WORKFLOW":               "no workflows",
+	"CLAUDE_CODE_SUBAGENT_":              "subagent settings OnlyBash does not have (see ONLYBASH_SUBAGENT_MODEL)",
+	"CLAUDE_CODE_GLOB":                   "OnlyBash searches with bash (rg, grep, find)",
+	"USE_BUILTIN_RIPGREP":                "OnlyBash searches with the system's tools",
+	"DISABLE_PROMPT_CACHING_":            "per Claude model family; use DISABLE_PROMPT_CACHING",
+	"DISABLE_":                           "hides a Claude Code command OnlyBash does not have",
+	"ENABLE_PROMPT_CACHING_1H_BEDROCK":   "deprecated in Claude Code",
+	"ENABLE_TOOL_SEARCH":                 "OnlyBash gives every MCP tool to the model",
+	"MAX_THINKING_TOKENS":                "extended thinking is not requested",
+	"MAX_STRUCTURED_OUTPUT_RETRIES":      "no --json-schema output",
+	"SLASH_COMMAND_TOOL_CHAR_BUDGET":     "skills are listed whole",
+	"TASK_MAX_OUTPUT_LENGTH":             "removed in Claude Code",
+	"IS_DEMO":                            "no demo mode",
+	"FORCE_HYPERLINK":                    "terminal behaviour of Claude Code's own UI",
+	"CLAUDECODE":                         "set by Claude Code for its own commands",
+	"CLAUDE_CODE_SESSION_ID":             "set by Claude Code for its own commands",
+	"CLAUDE_CODE_MESSAGING":              "set by Claude Code for its own commands",
+	"CLAUDE_JOB_DIR":                     "set by Claude Code for its own commands",
+	"CLAUDE_PID":                         "set by Claude Code for its own commands",
+	"CLAUDE_EFFORT":                      "set by Claude Code for its own commands",
+	"CLAUDE_CODE_CHILD_SESSION":          "set by Claude Code for its own commands",
+	"CLAUDE_CODE_BRIDGE_SESSION_ID":      "set by Claude Code for its own commands",
+	"CLAUDE_AGENT_SDK":                   "Agent SDK behaviour",
+	"CCR_":                               "Claude Code internals",
+	"CLAUDE_ENABLE_":                     "streaming watchdogs of Claude Code's client (see API_TIMEOUT_MS)",
+	"CLAUDE_STREAM":                      "streaming watchdogs of Claude Code's client (see API_TIMEOUT_MS)",
+	"CLAUDE_BYTE_STREAM":                 "streaming watchdogs of Claude Code's client (see API_TIMEOUT_MS)",
+	"API_FORCE_IDLE_TIMEOUT":             "streaming watchdogs of Claude Code's client (see API_TIMEOUT_MS)",
+	"CLAUDE_CODE_CONNECT_TIMEOUT_MS":     "a no-op in Claude Code",
+	"CLAUDE_CODE_EFFORT_LEVEL":           "effort levels are Claude-specific",
+	"CLAUDE_CODE_ALWAYS_ENABLE_EFFORT":   "effort levels are Claude-specific",
+	"CLAUDE_CODE_MAX_CONTEXT_TOKENS":     "the context bar measures against the auto-compact window (ONLYBASH_AUTO_COMPACT_WINDOW)",
+	"CLAUDE_CODE_MAX_WEB_SEARCHES":       "web searches are not capped per session",
+	"CLAUDE_CODE_WEB_SEARCH":             "web searches are not capped per session",
+	"CLAUDE_CODE_WEBFETCH_DEADLINE_MS":   "web_fetch has a fixed 30 s timeout",
+	"CLAUDE_CODE_WEBFETCH_SILENCE_MS":    "web_fetch has a fixed 30 s timeout",
+	"CLAUDE_CODE_MAX_CONCURRENT":         "subagents are not capped",
+	"CLAUDE_CODE_MAX_SUBAGENTS":          "removed in Claude Code",
+	"CLAUDE_CODE_MAX_MCP_DESCRIPTION":    "MCP descriptions are sent whole",
+	"CLAUDE_CODE_FILE_READ_MAX":          "the read tool is capped by the run's max_tool_output",
+	"CLAUDE_CODE_TOOL_MEMORY":            "use the docker executor's ONLYBASH_SANDBOX_MEMORY",
+	"CLAUDE_BASH_MAINTAIN_PROJECT":       "each bash call starts in the project folder",
+	"CLAUDE_CODE_BASH_EDIT_DIFF":         "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_CLIENT_":                "mutual TLS is not offered",
+	"CLAUDE_CODE_CERT_STORE":             "Go uses the system certificate store",
+	"CLAUDE_CODE_DEBUG":                  "see ONLYBASH_LOG_LEVEL and `onlybash logs`",
+	"CLAUDE_CODE_PROCESS_WRAPPER":        "see ONLYBASH_SHELL_PREFIX",
+	"CLAUDE_CODE_TMPDIR":                 "Go uses TMPDIR",
+	"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB":   "agents run with the user's environment",
+	"CLAUDE_CODE_SKIP_PROMPT_HISTORY":    "transcripts are always kept",
+	"CLAUDE_CODE_GOAL_CHECKIN":           "/goal checks after every turn",
+	"CLAUDE_CODE_AUTO_MODE":              "auto mode uses OnlyBash's own risk checks",
+	"CLAUDE_CODE_SUBAGENT_MODEL_FORCE":   "see ONLYBASH_SUBAGENT_MODEL",
+	"CLAUDE_CODE_SUBAGENT_PROMPT_CACHE":  "one cache lifetime for all requests",
+	"CLAUDE_CODE_EMIT_SESSION_STATE":     "Agent SDK behaviour",
+	"CLAUDE_CODE_FORWARD_SUBAGENT_TEXT":  "Agent SDK behaviour",
+	"CLAUDE_CODE_STARTUP_FAILURE":        "Agent SDK behaviour",
+	"CLAUDE_CODE_PRINT_BG_WAIT":          "Agent SDK behaviour",
+	"CLAUDE_CODE_TRANSCRIPT_LOCAL_GC":    "Agent SDK behaviour",
+	"CLAUDE_CODE_PROJECT_DIR_NAME":       "sessions are kept under ONLYBASH_DATA_DIR",
+	"CLAUDE_CODE_CONFIG_LOCK_WAIT":       "Claude Code internals",
+	"CLAUDE_CLIENT_PRESENCE_FILE":        "Claude Code internals",
+	"CLAUDE_CODE_AUTOMOUNT_ROOTS":        "Claude Code internals",
+	"CLAUDE_ASYNC_AGENT_STALL":           "Claude Code internals",
+	"CLAUDE_AUTO_BACKGROUND_TASKS":       "commands move to the background with ctrl+b or run_in_background",
+	"CLAUDE_CODE_BG_TASKS":               "background shells are reported in the footer",
+	"CLAUDE_CODE_ATTRIBUTION":            "OnlyBash adds no attribution headers",
+	"CLAUDE_CODE_CUSTOM_HEADERS_HELPER":  "headers are static (providers.NAME.headers)",
+	"CLAUDE_CODE_PROXY_RESOLVES_HOSTS":   "Go's proxy support resolves through the proxy already",
+	"CLAUDE_CODE_PROPAGATE_TRACEPARENT":  "no tracing",
+	"CLAUDE_CODE_PROVIDER_MANAGED":       "use managed-settings.json",
+	"CLAUDE_CODE_GATEWAY_HINT":           "OnlyBash sends no gateway hint headers",
+	"CLAUDE_CODE_GZIP_REQUEST":           "requests are not compressed",
+	"CLAUDE_CODE_NONSTREAMING":           "see ONLYBASH_MAX_RETRIES",
+	"CLAUDE_CODE_FORK_SUBAGENT":          "subagents start fresh",
+	"CLAUDE_CODE_TASK_LIST":              "no shared task lists",
+	"CLAUDE_CODE_LOOP":                   "no /loop",
+	"CLAUDE_CODE_IDLE_COMPACT":           "no idle compaction",
+	"CLAUDE_CODE_WORKER_CHECKIN":         "background agents report when they finish",
+	"CLAUDE_CODE_WARN_":                  "no resource warnings",
+	"CLAUDE_CODE_YOU_SHOULD_KNOW":        "Claude Code mods",
+	"CLAUDE_CODE_SIMPLE":                 "OnlyBash has one system prompt",
+	"CLAUDE_CODE_SAFE_MODE":              "no safe mode",
+	"CLAUDE_CODE_RESTRICTED":             "no restricted mode (use permissions)",
+	"CLAUDE_CODE_SCRIPT_CAPS":            "no script caps",
+	"CLAUDE_CODE_SEND_FEEDBACK":          "no feedback drafts",
+	"CLAUDE_CODE_SESSIONEND_HOOKS":       "no hooks",
+	"CLAUDE_CODE_STOP_HOOK":              "no hooks",
+	"CLAUDE_CODE_STRICT_INLINE":          "auto mode uses OnlyBash's own risk checks",
+	"CLAUDE_CODE_EVEN_MORE_DANGEROUSLY":  "bypass mode never asks",
+	"CLAUDE_CODE_EXIT_AFTER_STOP":        "Agent SDK behaviour",
+	"CLAUDE_CODE_FULL_SIGN_IN":           "claude.ai sign-in is not used",
+	"CLAUDE_CODE_GIT_BASH_PATH":          "see ONLYBASH_SHELL",
+	"CLAUDE_CODE_POWERSHELL":             "no PowerShell tool",
+	"CLAUDE_CODE_HIDE_CWD":               "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_NATIVE_CURSOR":          "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_NEW_INIT":               "no /init",
+	"CLAUDE_CODE_NONBLOCKING_STDOUT":     "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_NO_FLICKER":             "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_PACKAGE_MANAGER":        "update with onlybash update",
+	"CLAUDE_CODE_PERFORCE":               "no Perforce mode",
+	"CLAUDE_CODE_RESUME_HINT":            "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_SCROLL_SPEED":           "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_SYNTAX_HIGHLIGHT":       "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_TMUX_TRUECOLOR":         "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_USER_DIALOG":            "dialogs wait for the user",
+	"CLAUDE_CODE_ALT_SCREEN":             "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_BS_AS_CTRL":             "terminal behaviour of Claude Code's own UI",
+	"CLAUDE_CODE_ADDITIONAL_DIRECTORIES": "use permissions.additionalDirectories",
+	"CLAUDE_CODE_AWS":                    "Amazon Bedrock hosting is not offered",
+}
+
+// WhyNot explains why a Claude Code variable has no OnlyBash counterpart.
+func WhyNot(ccName string) string {
+	best := ""
+	for p := range notApplicable {
+		if strings.HasPrefix(ccName, p) && len(p) > len(best) {
+			best = p
+		}
+	}
+	if best == "" {
+		return "a Claude Code feature OnlyBash does not have"
+	}
+	return notApplicable[best]
+}
+
+// Names returns the variables' names, sorted.
+func Names() []string {
+	out := make([]string, len(Vars))
+	for i, v := range Vars {
+		out[i] = v.Name
+	}
+	sort.Strings(out)
+	return out
+}

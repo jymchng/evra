@@ -1,0 +1,74 @@
+$ onlybash config init
+wrote /tmp/obtest/obhome/settings.json
+
+Next:
+  onlybash config providers       see which providers are ready
+  $EDITOR /tmp/obtest/obhome/settings.json
+                                  add your own under "providers": fill in an example, delete its
+                                  "disabled" line; discoverModels lists <baseUrl>/models in /model
+  onlybash config set provider NAME
+
+$ onlybash config init   # again
+onlybash: settings file already exists: /tmp/obtest/obhome/settings.json (left unchanged; `onlybash config init --print` shows the template)
+exit=1
+
+# edited settings.json: my-local baseUrl -> http://127.0.0.1:9077/v1, deleted its "disabled" line
+
+$ onlybash config set provider my-local
+set provider in /tmp/obtest/obhome/settings.json
+
+$ onlybash config providers
+   PROVIDER           API        READY                            DEFAULT MODEL     TITLE
+   anthropic          anthropic  $ANTHROPIC_API_KEY               first of /models  Anthropic
+   azure              openai     needs baseUrl                    -                 Azure OpenAI
+   cerebras           openai     $CEREBRAS_API_KEY                first of /models  Cerebras
+   chatgpt            codex      onlybash auth login chatgpt      first of /models  ChatGPT subscription
+   commandcode        openai     $COMMANDCODE_API_KEY             first of /models  Command Code
+   deepseek           openai     $DEEPSEEK_API_KEY                first of /models  DeepSeek
+   fireworks          openai     $FIREWORKS_API_KEY               first of /models  Fireworks AI
+   gemini             openai     $GEMINI_API_KEY|$GOOGLE_API_KEY  first of /models  Google Gemini
+   groq               openai     $GROQ_API_KEY                    first of /models  Groq
+   llamacpp           openai     local server                     first of /models  llama.cpp server
+   lmstudio           openai     local server                     first of /models  LM Studio
+   mistral            openai     $MISTRAL_API_KEY                 first of /models  Mistral
+   moonshot           openai     $MOONSHOT_API_KEY                first of /models  Moonshot AI
+*  my-local           openai     local server                     first of /models  My local server
+   ollama             openai     local server                     first of /models  Ollama
+   openai             openai     $OPENAI_API_KEY                  first of /models  OpenAI
+   openai-compatible  openai     needs baseUrl                    first of /models  Any OpenAI-compatible endpoint (set baseUrl)
+   opencode           openai     $OPENCODE_API_KEY                first of /models  OpenCode Zen
+   openrouter         openai     $OPENROUTER_API_KEY              first of /models  OpenRouter
+   together           openai     $TOGETHER_API_KEY                first of /models  Together AI
+   vllm               openai     local server                     first of /models  vLLM
+   xai                openai     $XAI_API_KEY                     first of /models  xAI
+
+READY: yes = usable now; otherwise what is missing. Add or override providers under "providers" in settings.json
+(`onlybash config init` writes one with examples). /model lists each discovering provider's <baseUrl>/models.
+
+$ onlybash config
+settings        /tmp/obtest/obhome/settings.json
+provider        my-local  (api openai)
+model           -
+baseUrl         http://127.0.0.1:9077/v1
+apiKey          not required
+server          per-user daemon (onlybash status)
+mode            -
+dataDir         /tmp/obtest/obhome
+executor        local
+sandboxNetwork  false
+transport       memory
+log             info / json
+
+$ BASH_MAX_TIMEOUT_MS=60000 onlybash config env | head -12
+VARIABLE                                     CLAUDE CODE                                     SET           MEANING
+ANTHROPIC_API_KEY                            same                                            -             API key for the anthropic provider
+ANTHROPIC_AUTH_TOKEN                         same                                            -             anthropic provider: sent as Authorization: Bearer <token> instead of x-api-key
+ANTHROPIC_BASE_URL                           same                                            -             anthropic provider's base URL (a gateway or proxy)
+ANTHROPIC_CUSTOM_HEADERS                     same                                            -             extra headers for the anthropic provider, one "Name: value" per line
+ANTHROPIC_BETAS                              same                                            -             anthropic-beta header value for the anthropic provider
+ANTHROPIC_MODEL                              same                                            -             model for the anthropic provider (the default model when it is active)
+ANTHROPIC_DEFAULT_MODEL                      same                                            -             same as ANTHROPIC_MODEL, which wins
+API_TIMEOUT_MS                               same                                            -             timeout of one model request in ms (default 300000)
+ONLYBASH_MAX_RETRIES                         CLAUDE_CODE_MAX_RETRIES                         -             retries of a failed model request (default 2)
+ONLYBASH_EXTRA_BODY                          CLAUDE_CODE_EXTRA_BODY                          -             JSON object merged into the top level of every model request body
+ONLYBASH_MAX_OUTPUT_TOKENS                   CLAUDE_CODE_MAX_OUTPUT_TOKENS                   -             output token cap per reply (default 128000; a model with a lower limit is retried at it)

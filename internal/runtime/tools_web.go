@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jymchng/onlybash/internal/envvar"
 	"github.com/jymchng/onlybash/internal/model"
 )
 
@@ -157,7 +158,7 @@ func (e *EngineImpl) webFetchTool(cfg *Config) tool {
 // fetchPage gets a page (from the cache when fresh) as text.
 func fetchPage(ctx context.Context, w *WebConfig, target string) (webPage, error) {
 	webCache.Lock()
-	if p, ok := webCache.pages[target]; ok && time.Since(p.at) < webCacheTTL {
+	if p, ok := webCache.pages[target]; ok && time.Since(p.at) < webFetchCacheTTL() {
 		webCache.Unlock()
 		return p, nil
 	}
@@ -522,4 +523,13 @@ func filterDomains(in []SearchResult, allowed, blocked []string) []SearchResult 
 		out = append(out, r)
 	}
 	return out
+}
+
+// webFetchCacheTTL is ONLYBASH_WEBFETCH_CACHE_TTL_MS (Claude Code's
+// CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS), else 15 minutes.
+func webFetchCacheTTL() time.Duration {
+	if d, ok := envvar.Millis("ONLYBASH_WEBFETCH_CACHE_TTL_MS"); ok {
+		return d
+	}
+	return webCacheTTL
 }

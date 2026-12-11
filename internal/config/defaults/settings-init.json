@@ -1,0 +1,106 @@
+{
+  "$comment": [
+    "OnlyBash user settings, written by `onlybash config init`.",
+    "The format is Claude Code's settings.json: a file written for Claude Code loads",
+    "here too, and keys OnlyBash has no use for are listed by `onlybash config`.",
+    "Precedence (highest first): environment variables, managed-settings.json,",
+    "./.onlybash/settings.local.json, ./.onlybash/settings.json, this file, built-ins.",
+    "Guide: docs/configuration.md. Environment variables: `onlybash config env`.",
+    "",
+    "PROVIDERS. Built in: anthropic, openai, chatgpt (sign in with `onlybash auth login`),",
+    "openrouter, gemini, xai, mistral, deepseek, groq, together, fireworks, cerebras,",
+    "moonshot, opencode, commandcode, azure, ollama, lmstudio, vllm, llamacpp.",
+    "`onlybash config providers` shows which are ready. Choose one with \"provider\".",
+    "",
+    "MODELS ARE NEVER BUILT IN. With \"discoverModels\": true, OnlyBash asks the",
+    "provider for <baseUrl>/models and /model lists what it answers; the first",
+    "model in that answer is the default until you set \"model\" here or pick one",
+    "with /model. Prices come from \"modelPricing\" below, or from <baseUrl>/models",
+    "when the provider publishes them (OpenRouter does); without a price the cost",
+    "is not shown.",
+    "",
+    "Your own providers go under \"providers\". The three examples there are",
+    "\"disabled\": true so they stay out of the way: fill one in, delete its",
+    "\"disabled\" line, then set \"provider\" to its name."
+  ],
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+
+  "provider": "",
+  "model": "",
+
+  "env": {},
+
+  "permissions": {
+    "$comment": [
+      "defaultMode: the starting mode in the TUI. auto (OnlyBash's default: asks only",
+      "before risky actions), default or manual (asks before edits and commands),",
+      "acceptEdits, plan, dontAsk (refuses what manual would ask about), or",
+      "bypassPermissions. Rules: deny wins over ask, ask over allow. Forms:",
+      "Bash(npm run test *), Read(./.env), Edit(src/**), WebFetch(domain:example.com),",
+      "WebSearch, mcp__server, mcp__server__tool."
+    ],
+    "defaultMode": "auto",
+    "allow": [],
+    "ask": ["Bash(git push *)"],
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(./secrets/**)"]
+  },
+
+  "autoCompact": true,
+  "promptCaching": true,
+  "promptCacheTTL": "5m",
+
+  "providers": {
+    "my-gateway": {
+      "$comment": [
+        "An OpenAI-compatible gateway or provider (LiteLLM, Portkey, a company proxy,",
+        "any /v1/chat/completions API). Models are read from <baseUrl>/models,",
+        "here https://llm.example.com/v1/models, and the key is sent as",
+        "Authorization: Bearer <key>. Keep the key out of this file: apiKeyEnv names",
+        "the environment variable that holds it (or use apiKeyHelper, a command",
+        "that prints it). modelPricing sets prices (USD per million tokens) for",
+        "this provider's models when its /models does not publish them."
+      ],
+      "title": "My gateway",
+      "api": "openai",
+      "baseUrl": "https://llm.example.com/v1",
+      "apiKeyEnv": ["MY_GATEWAY_API_KEY"],
+      "discoverModels": true,
+      "modelPricing": {
+        "your-model-id": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 }
+      },
+      "disabled": true
+    },
+    "my-local": {
+      "$comment": [
+        "A model server on this machine that needs no key (llama.cpp, vLLM, Ollama,",
+        "LM Studio on a port of your choosing). /model lists <baseUrl>/models."
+      ],
+      "title": "My local server",
+      "api": "openai",
+      "baseUrl": "http://localhost:9000/v1",
+      "auth": "none",
+      "local": true,
+      "discoverModels": true,
+      "disabled": true
+    },
+    "my-anthropic-gateway": {
+      "$comment": [
+        "An Anthropic-compatible gateway (the Messages API, /v1/messages).",
+        "Models are read from <baseUrl>/v1/models. The key goes in x-api-key unless",
+        "authHeader names another header (the value is sent as is); headers adds",
+        "more. apiKeyHelper runs a command that prints the key, cached for",
+        "ONLYBASH_API_KEY_HELPER_TTL_MS (default 5 min)."
+      ],
+      "title": "My Anthropic gateway",
+      "api": "anthropic",
+      "baseUrl": "https://anthropic-gw.example.com",
+      "apiKeyHelper": "cat ~/.config/my-gateway/token",
+      "authHeader": "X-Gateway-Key",
+      "headers": { "X-Team": "my-team" },
+      "discoverModels": true,
+      "disabled": true
+    }
+  },
+
+  "modelPricing": {}
+}

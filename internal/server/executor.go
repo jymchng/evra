@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -199,7 +200,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Provider:       provider,
 		Executor:       executor,
 		Shells:         s.shells,
-		Pricing:        model.DefaultPricing(agent.Model),
+		Pricing:        s.pricingFor(ctx, agent.Provider, agent.Model),
 		DefaultTimeout: 120 * time.Second,
 		Workspace:      workdir,
 		StateDir:       ws,
@@ -216,11 +217,13 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Ask:               e.askUser(task, session, depth),
 		Messenger:         &messenger{exec: e, task: task, session: session},
 		Modes:             s.modes,
+		Rules:             permissionRules(),
 		ExternalTools:     runTools,
 		Checkpoints:       &checkpointAdapter{st: s.Store},
 		Approvals:         e.approvalGate(task),
 		Clock:             core.Now,
 	}
+	applyPermissionSettings(&cfg)
 
 	// Each run gets its own engine so a delegated child can execute while the
 	// parent is still inside engine.Run: a single shared engine would deadlock
@@ -694,4 +697,40 @@ func waitForAnswers(ctx context.Context, st store.Store, id string) (map[string]
 			}
 		}
 	}
+}
+
+// permissionRules reads the settings' permissions block for a run (read
+// each run, so an edit applies from the next turn).
+func permissionRules() *runtime.PermissionRules {
+	st, err := config.LoadSettings()
+	if err != nil || st.Permissions == nil {
+		return nil
+	}
+	p := st.Permissions
+	return &runtime.PermissionRules{Allow: p.Allow, Ask: p.Ask, Deny: p.Deny}
+}
+
+// applyPermissionSettings sets a run's default permission mode and the
+// modes settings forbid (permissions.defaultMode, disableBypassPermissionsMode,
+// disableAutoMode).
+func applyPermissionSettings(cfg *runtime.Config) {
+	st, err := config.LoadSettings()
+	if err != nil || st.Permissions == nil {
+		return
+	}
+	p := st.Permissions
+	if m, ok := core.ParsePermissionMode(p.DefaultMode); ok && m != "" {
+		cfg.DefaultPermission = m
+	}
+	cfg.NoBypass = p.DisableBypassPermissionsMode == "disable"
+	home, _ := os.UserHomeDir()
+	for _, d := range p.AdditionalDirectories {
+		if rest, ok := strings.CutPrefix(d, "~/"); ok && home != "" {
+			d = filepath.Join(home, rest)
+		}
+		if filepath.IsAbs(d) {
+			cfg.ExtraDirs = append(cfg.ExtraDirs, filepath.Clean(d))
+		}
+	}
+	cfg.NoAuto = p.DisableAutoMode == "disable"
 }

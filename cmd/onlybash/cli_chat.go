@@ -27,7 +27,15 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 	}
 	mode := fs.String("mode", defMode, "initial autonomy mode: guided|adaptive|autonomous")
 	workspace := fs.String("workspace", "", "workspace path shown in the header")
-	permMode := fs.String("permission-mode", "auto", "initial permission mode: auto|manual|acceptEdits|plan|bypassPermissions")
+	defPerm, noBypass := "auto", false
+	if st, err := config.LoadSettings(); err == nil && st.Permissions != nil {
+		// permissions.defaultMode and disableBypassPermissionsMode, as Claude Code.
+		if m, ok := core.ParsePermissionMode(st.Permissions.DefaultMode); ok && m != "" {
+			defPerm = string(m)
+		}
+		noBypass = st.Permissions.DisableBypassPermissionsMode == "disable"
+	}
+	permMode := fs.String("permission-mode", defPerm, "initial permission mode: auto|manual (or default)|acceptEdits|plan|dontAsk|bypassPermissions")
 	skipPerms := fs.Bool("dangerously-skip-permissions", false, "start in bypass-permissions mode and allow it in the shift+tab cycle: nothing asks before running")
 
 	code, ok, rest := parseFlags(fs, args, stderr)
@@ -41,12 +49,18 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return usageError(stderr, "chat: %v", err)
 	}
-	perm := core.PermissionMode(*permMode)
-	if !perm.Valid() {
-		return usageError(stderr, "chat: --permission-mode must be auto, manual, acceptEdits, plan or bypassPermissions")
+	perm, valid := core.ParsePermissionMode(*permMode)
+	if !valid {
+		return usageError(stderr, "chat: --permission-mode must be auto, manual, acceptEdits, plan, dontAsk or bypassPermissions")
 	}
 	if *skipPerms {
 		perm = core.PermBypass
+	}
+	if noBypass && perm == core.PermBypass {
+		return usageError(stderr, "chat: bypassPermissions is disabled by the settings (permissions.disableBypassPermissionsMode)")
+	}
+	if noBypass {
+		*skipPerms = false
 	}
 
 	ctx, cancel := signalContext()

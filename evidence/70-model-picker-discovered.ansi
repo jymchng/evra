@@ -1,0 +1,40 @@
+[38;5;205m ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+[39m                [38;5;241m── THE BASH-POWERED WORKSPACE ──[39m
+
+[1mOnlyBash v0.1.0-dev[0m[38;5;241m · acme-large-2[39m
+[38;5;241m/tmp/obtest/proj[39m
+
+
+
+
+
+[38;5;241m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m  [1mSelect model[0m  [38;5;241mcurrent: my-local · acme-large-2[39m
+  [38;5;205m⌕ [38;5;241mtype to filter providers and models[39m
+  [1mMy local server[0m[38;5;241m (default)[39m  [38;5;241mmy-local[39m  [38;5;42m● ready[38;5;241m · 3 models[39m
+  [38;5;205m❯ acme-large-2[38;5;42m ✔[39m
+    acme-small-1
+    acme-coder-3
+  [1mAnthropic[0m  [38;5;241manthropic[39m  [38;5;241m○ needs $ANTHROPIC_API_KEY[39m
+  [1mAzure OpenAI[0m  [38;5;241mazure[39m  [38;5;241m○ needs $AZURE_OPENAI_API_KEY[39m
+  [1mCerebras[0m  [38;5;241mcerebras[39m  [38;5;241m○ needs $CEREBRAS_API_KEY[39m
+  [1mChatGPT subscription[0m  [38;5;241mchatgpt[39m  [38;5;241m○ onlybash auth login chatgpt[39m
+  [1mCommand Code[0m  [38;5;241mcommandcode[39m  [38;5;241m○ needs $COMMANDCODE_API_KEY[39m
+  [1mDeepSeek[0m  [38;5;241mdeepseek[39m  [38;5;241m○ needs $DEEPSEEK_API_KEY[39m
+  [1mFireworks AI[0m  [38;5;241mfireworks[39m  [38;5;241m○ needs $FIREWORKS_API_KEY[39m
+  [1mGoogle Gemini[0m  [38;5;241mgemini[39m  [38;5;241m○ needs $GEMINI_API_KEY[39m
+  [1mGroq[0m  [38;5;241mgroq[39m  [38;5;241m○ needs $GROQ_API_KEY[39m
+  [1mllama.cpp server[0m  [38;5;241mllamacpp[39m  [38;5;241m○ not running[39m
+  [1mLM Studio[0m  [38;5;241mlmstudio[39m  [38;5;241m○ not running[39m
+  [1mMistral[0m  [38;5;241mmistral[39m  [38;5;241m○ needs $MISTRAL_API_KEY[39m
+  [1mMoonshot AI[0m  [38;5;241mmoonshot[39m  [38;5;241m○ needs $MOONSHOT_API_KEY[39m
+  [1mOllama[0m  [38;5;241mollama[39m  [38;5;241m○ not running[39m
+  [38;5;241m↓ 7 more[39m
+  [38;5;241m↑/↓ to select · enter to use · type to filter · esc to close[39m
+

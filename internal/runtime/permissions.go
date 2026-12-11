@@ -109,7 +109,19 @@ func permissionMode(cfg *Config) core.PermissionMode {
 	if cfg.Task != nil && cfg.Task.Execution.PermissionMode != "" {
 		return cfg.Task.Execution.PermissionMode
 	}
+	if cfg.DefaultPermission != "" {
+		return cfg.DefaultPermission
+	}
 	return core.PermAuto
+}
+
+// effectiveMode applies the settings that forbid a mode.
+func effectiveMode(cfg *Config) core.PermissionMode {
+	m := permissionMode(cfg)
+	if (m == core.PermBypass && cfg.NoBypass) || (m == core.PermAuto && cfg.NoAuto) {
+		return core.PermManual
+	}
+	return m
 }
 
 // setPermissionMode changes the session's mode and tells clients.
@@ -127,10 +139,20 @@ const rejectedText = "The user doesn't want to proceed with this tool use. The t
 // permit decides whether a tool call may run. It returns nil to go ahead,
 // or the result to hand the model instead.
 func (e *EngineImpl) permit(ctx context.Context, cfg *Config, class permClass, tool, detail string, sensitive bool) *toolResult {
-	mode := permissionMode(cfg)
-	switch mode {
-	case core.PermBypass:
+	mode := effectiveMode(cfg)
+	decision, rule := cfg.Rules.decide(tool, detail, cfg.Workspace)
+	switch {
+	case decision == ruleDeny:
+		r := errorResult("Permission to use %s has been denied by the rule %q in the settings. Do not try to get the same effect another way; tell the user what you needed.", tool, rule)
+		return &r
+	case mode == core.PermBypass:
 		return nil
+	case decision == ruleAsk:
+		return e.ask(ctx, cfg, class, tool, detail)
+	case decision == ruleAllow && (mode != core.PermPlan || (class != permEdit && class != permExec)):
+		return nil
+	}
+	switch mode {
 	case core.PermPlan:
 		switch class {
 		case permEdit:
@@ -156,7 +178,7 @@ func (e *EngineImpl) permit(ctx context.Context, cfg *Config, class permClass, t
 			}
 		}
 		return e.ask(ctx, cfg, class, tool, detail)
-	case core.PermManual:
+	case core.PermManual, core.PermDontAsk:
 		if class == permExec && readOnlyCommand(detail) {
 			return nil
 		}
@@ -194,6 +216,10 @@ func (e *EngineImpl) ask(ctx context.Context, cfg *Config, class permClass, tool
 	if class == permExec && commandAllowedBySegments(cfg.Modes, sessionID, detail) {
 		return nil
 	}
+	if effectiveMode(cfg) == core.PermDontAsk {
+		r := errorResult("This action needs permission and the session is in dontAsk mode, so it was refused. An allow rule in the settings (permissions.allow) can permit it; tell the user what you needed.")
+		return &r
+	}
 	if cfg.Ask == nil {
 		// Nobody here can answer: the approval gate decides, if any.
 		if cfg.Approvals != nil {
@@ -203,7 +229,7 @@ func (e *EngineImpl) ask(ctx context.Context, cfg *Config, class permClass, tool
 			}
 			return nil
 		}
-		r := errorResult("This action needs the user's permission (%s mode), and nobody can be asked here. Report what you need to do instead of doing it.", modeWord(permissionMode(cfg)))
+		r := errorResult("This action needs the user's permission (%s mode), and nobody can be asked here. Report what you need to do instead of doing it.", modeWord(effectiveMode(cfg)))
 		return &r
 	}
 	q, always := permissionQuestion(class, tool, detail, scope, cfg)
@@ -302,6 +328,8 @@ func modeWord(m core.PermissionMode) string {
 		return "plan"
 	case core.PermBypass:
 		return "bypass permissions"
+	case core.PermDontAsk:
+		return "don't ask"
 	}
 	return "auto"
 }
@@ -516,4 +544,19 @@ func simpleFileCommand(cmd string) bool {
 		}
 	}
 	return true
+}
+
+// permitRead applies deny and ask rules to file reads (Read(…) rules);
+// reads are otherwise free in every mode.
+func (e *EngineImpl) permitRead(ctx context.Context, cfg *Config, path string) *toolResult {
+	switch d, rule := cfg.Rules.decide("read", path, cfg.Workspace); d {
+	case ruleDeny:
+		r := errorResult("Reading %s has been denied by the rule %q in the settings.", path, rule)
+		return &r
+	case ruleAsk:
+		if effectiveMode(cfg) != core.PermBypass {
+			return e.ask(ctx, cfg, permExternal, "read", path)
+		}
+	}
+	return nil
 }

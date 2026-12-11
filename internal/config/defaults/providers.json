@@ -1,22 +1,19 @@
 {
-  "$comment": "Built-in provider definitions: the lowest settings layer. Any field can be overridden, and new providers added, under \"providers\" in ~/.onlybash/settings.json (or a project/managed settings file) with the same shape. api: openai (Chat Completions), anthropic (Messages) or codex (ChatGPT subscription). baseUrl follows the API's own convention: OpenAI-style roots include the version (/v1), Anthropic-style roots do not.",
+  "$comment": "Built-in provider definitions: the lowest settings layer. Any field can be overridden, and new providers added, under \"providers\" in ~/.onlybash/settings.json (or a project/managed settings file) with the same shape. api: openai (Chat Completions), anthropic (Messages) or codex (ChatGPT subscription). baseUrl follows the API's own convention: OpenAI-style roots include the version (/v1), Anthropic-style roots do not. No model names or model details live here: with discoverModels the list comes from {baseUrl}/models and its first entry is the default unless settings name a model.",
   "providers": {
     "anthropic": {
       "title": "Anthropic", "api": "anthropic", "aliases": ["claude"],
       "baseUrl": "https://api.anthropic.com", "apiKeyEnv": ["ANTHROPIC_API_KEY"],
-      "model": "claude-sonnet-5-5",
-      "models": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"],
       "discoverModels": true
     },
     "openai": {
       "title": "OpenAI", "api": "openai",
-      "baseUrl": "https://api.openai.com/v1", "apiKeyEnv": ["OPENAI_API_KEY"],
-      "model": "gpt-5", "models": ["gpt-5", "gpt-5-mini", "gpt-5-nano"], "discoverModels": true
+      "baseUrl": "https://api.openai.com/v1", "apiKeyEnv": ["OPENAI_API_KEY"], "discoverModels": true
     },
     "chatgpt": {
       "title": "ChatGPT subscription", "api": "codex", "auth": "chatgpt-oauth", "aliases": ["chatgpt-oauth", "codex"],
       "baseUrl": "https://chatgpt.com/backend-api/codex",
-      "$comment": "No default model: the catalogue depends on the ChatGPT plan (measured: a free account offers only codex-auto-review and refuses gpt-5), so the first model the account's /models lists is used.",
+      "$comment": "The catalogue depends on the ChatGPT plan, so it is always discovered.",
       "discoverModels": true
     },
     "opencode": {
@@ -29,33 +26,27 @@
     },
     "gemini": {
       "title": "Google Gemini", "api": "openai", "aliases": ["google"],
-      "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai", "apiKeyEnv": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
-      "model": "gemini-2.5-pro", "models": ["gemini-2.5-pro", "gemini-2.5-flash"], "discoverModels": true
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai", "apiKeyEnv": ["GEMINI_API_KEY", "GOOGLE_API_KEY"], "discoverModels": true
     },
     "xai": {
       "title": "xAI", "api": "openai", "aliases": ["grok"],
-      "baseUrl": "https://api.x.ai/v1", "apiKeyEnv": ["XAI_API_KEY"],
-      "model": "grok-4", "models": ["grok-4"], "discoverModels": true
+      "baseUrl": "https://api.x.ai/v1", "apiKeyEnv": ["XAI_API_KEY"], "discoverModels": true
     },
     "mistral": {
       "title": "Mistral", "api": "openai",
-      "baseUrl": "https://api.mistral.ai/v1", "apiKeyEnv": ["MISTRAL_API_KEY"],
-      "model": "mistral-large-latest", "models": ["mistral-large-latest", "codestral-latest"], "discoverModels": true
+      "baseUrl": "https://api.mistral.ai/v1", "apiKeyEnv": ["MISTRAL_API_KEY"], "discoverModels": true
     },
     "deepseek": {
       "title": "DeepSeek", "api": "openai",
-      "baseUrl": "https://api.deepseek.com/v1", "apiKeyEnv": ["DEEPSEEK_API_KEY"],
-      "model": "deepseek-chat", "models": ["deepseek-chat", "deepseek-reasoner"], "discoverModels": true
+      "baseUrl": "https://api.deepseek.com/v1", "apiKeyEnv": ["DEEPSEEK_API_KEY"], "discoverModels": true
     },
     "groq": {
       "title": "Groq", "api": "openai",
-      "baseUrl": "https://api.groq.com/openai/v1", "apiKeyEnv": ["GROQ_API_KEY"],
-      "model": "llama-3.3-70b-versatile", "discoverModels": true
+      "baseUrl": "https://api.groq.com/openai/v1", "apiKeyEnv": ["GROQ_API_KEY"], "discoverModels": true
     },
     "openrouter": {
       "title": "OpenRouter", "api": "openai",
-      "baseUrl": "https://openrouter.ai/api/v1", "apiKeyEnv": ["OPENROUTER_API_KEY"],
-      "model": "openrouter/auto", "discoverModels": true
+      "baseUrl": "https://openrouter.ai/api/v1", "apiKeyEnv": ["OPENROUTER_API_KEY"], "discoverModels": true
     },
     "together": {
       "title": "Together AI", "api": "openai",

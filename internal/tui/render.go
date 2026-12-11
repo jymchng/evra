@@ -464,7 +464,11 @@ func RenderToolResult(o Options, line string, detail []string) string {
 // RenderCost renders the dim per-turn summary line.
 func RenderCost(o Options, verb string, elapsed time.Duration, tokens int64, cost float64, shells ...int) string {
 	st := newStyles(o.Plain)
-	line := fmt.Sprintf("✻ %s for %s · %s tokens · $%.2f", verb, shortDuration(elapsed), humanTokens(tokens), cost)
+	line := fmt.Sprintf("✻ %s for %s · %s tokens", verb, shortDuration(elapsed), humanTokens(tokens))
+	if cost > 0 {
+		// Unpriced models (no modelPricing, no price in /models) show none.
+		line += fmt.Sprintf(" · $%.2f", cost)
+	}
 	if len(shells) > 0 && shells[0] > 0 {
 		line += " · " + plural(shells[0], "shell", "shells") + " still running"
 	}
@@ -672,6 +676,8 @@ func permLabel(p core.PermissionMode) (string, bool) {
 		return "⏸ plan mode on", true
 	case core.PermBypass:
 		return "⏵⏵ bypass permissions on", true
+	case core.PermDontAsk:
+		return "⏸ don't ask mode on (refuses what needs permission)", true
 	}
 	return "⏵⏵ auto mode on", true
 }

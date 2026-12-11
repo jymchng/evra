@@ -10,6 +10,7 @@ import (
 
 	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/envvar"
 	"github.com/jymchng/onlybash/internal/runtime"
 	"github.com/jymchng/onlybash/internal/store"
 )
@@ -30,8 +31,15 @@ type delegator struct {
 	depth  int
 }
 
-// maxDelegationDepth bounds recursive subagent creation.
-const maxDelegationDepth = 4
+// maxDelegationDepth bounds recursive subagent creation:
+// ONLYBASH_MAX_SUBAGENT_SPAWN_DEPTH (Claude Code's
+// CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH), else 4.
+var maxDelegationDepth = func() int {
+	if n, ok := envvar.Int("ONLYBASH_MAX_SUBAGENT_SPAWN_DEPTH"); ok && n > 0 {
+		return n
+	}
+	return 4
+}()
 
 var _ runtime.Delegator = (*delegator)(nil)
 
@@ -235,7 +243,7 @@ func (d *delegator) resolveChild(ctx context.Context, agentRef, input string) (*
 		ID:           core.NewID(core.PrefixAgent),
 		Name:         agentRef,
 		Description:  fmt.Sprintf("Subagent spawned by %s (%s)", parent.Name, d.parent.ID),
-		Model:        parent.Model,
+		Model:        subagentModel(parent.Model),
 		Provider:     parent.Provider,
 		Runtime:      core.RuntimeFreehand,
 		Capabilities: parent.Capabilities,
@@ -341,4 +349,13 @@ func withChildObserver(ctx context.Context, fn func(core.Event)) context.Context
 func childObserverFrom(ctx context.Context) func(core.Event) {
 	fn, _ := ctx.Value(childObserverKey{}).(func(core.Event))
 	return fn
+}
+
+// subagentModel is the model a new subagent gets: ONLYBASH_SUBAGENT_MODEL
+// (Claude Code's CLAUDE_CODE_SUBAGENT_MODEL), else its parent's.
+func subagentModel(parent string) string {
+	if m := envvar.Get("ONLYBASH_SUBAGENT_MODEL"); m != "" {
+		return m
+	}
+	return parent
 }

@@ -66,7 +66,7 @@ func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.
 	result, err := engine.Run(ctx, runtime.Config{
 		Provider:          provider,
 		Executor:          exec,
-		Pricing:           model.DefaultPricing(cfg.Model),
+		Pricing:           localPricing(ctx, cfg),
 		DefaultTimeout:    120 * time.Second,
 		Workspace:         ws,
 		TranscriptPath:    filepath.Join(ws, "memory", "transcript.json"),
@@ -84,4 +84,27 @@ func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.
 	}
 	fmt.Fprintln(stdout, result.Output)
 	return 0
+}
+
+// localPricing prices the run's model from settings, then from the
+// provider's /models list; unknown is zero (spend not counted).
+func localPricing(ctx context.Context, cfg *config.Config) model.Pricing {
+	if pr, ok := cfg.PricingFor(cfg.Provider, cfg.Model); ok {
+		return pr
+	}
+	if _, ps, ok := cfg.LookupProvider(cfg.Provider); !ok || !ps.Discover() {
+		return model.Pricing{}
+	}
+	lctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	infos, err := model.ListModelInfo(lctx, cfg.ProviderConfig())
+	if err != nil {
+		return model.Pricing{}
+	}
+	for _, m := range infos {
+		if m.ID == cfg.Model && m.Pricing != nil {
+			return *m.Pricing
+		}
+	}
+	return model.Pricing{}
 }

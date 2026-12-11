@@ -1,0 +1,196 @@
+# Top-level settings.json keys (settings-reference index). M = managed only, U = user, L = local, G = ~/.claude.json
+advisorModel
+agent
+agentPushNotifEnabled
+allowAllClaudeAiMcps M
+allowClaudeInChromeWithManagedMcp M
+allowedAdminConsoleOrgUUIDs M
+allowedChannelPlugins M
+allowedHttpHookUrls
+allowedMcpServers
+allowedProviders M
+allowManagedHooksOnly M
+allowManagedMcpServersOnly M
+allowManagedPermissionRulesOnly M
+alwaysThinkingEnabled
+apiKeyHelper
+askUserQuestionTimeout U/M
+appendPlugins U/M
+attribution
+attributionProject
+attributionProjectPolicy M
+autoCompactEnabled
+autoCompactWindow
+autoConnectIde G
+autoContinueAtUsageLimit U/M
+autoInstallIdeExtension G
+autoMemoryDirectory
+autoMemoryEnabled
+autoMode U/M
+autoScrollEnabled
+autoUpdatesChannel
+availableModels
+availableModelsMatch M
+awaySummaryEnabled
+awsAuthRefresh
+awsCredentialExport
+axScreenReader U/M
+bashEditDiffEnabled U/M
+bashOutputMaxChars
+blockedMarketplaces M
+browserExternalPageTools M
+channelsEnabled M
+claudeInChromeDefaultEnabled G
+claudeMd M
+claudeMdExcludes
+cleanupPeriodDays
+companyAnnouncements
+copyFullResponse G
+copyOnSelect G
+crossSessionInbound
+customHeadersHelper U/M
+defaultShell
+defaultToAgentsView G
+deniedMcpServers
+deniedModels M
+desktopMcpServersListScope M
+desktopSessionCleanupPeriodDays U/M
+dialogExpiry U/M
+diffTool G
+disableAgentView
+disableAllHooks
+disableArtifact (deprecated)
+disableAutoMode
+disableBrowserExternalNavigation M
+disableBundledSkills
+disableClaudeAiConnectors
+disableCommandPluginSources M
+disableDeepLinkRegistration
+disableDesktopLocalSessions M
+disableDirectMcpSkills M
+disabledMcpjsonServers
+disableMobileSimulatorTools M
+disableRemoteControl
+disableRemotePreviewScripts M
+disableSideloadFlags M
+disableSkillShellExecution
+disableWindowsBashCommandSplit M
+disableWorkflows
+editorMode
+effortLevel
+emojiCompletionEnabled
+enableAllProjectMcpServers
+enableArtifact
+enabledMcpjsonServers
+enabledPlugins
+enableWorkflows
+enforceAnthropicSignIn M
+enforceAvailableModels
+env
+externalEditorContext G
+extraKnownMarketplaces
+fallbackModel
+fastMode
+fastModePerSessionOptIn
+feedbackDrafts U/M
+feedbackSurveyRate
+fileCheckpointingEnabled
+fileSuggestion
+footerLinksRegexes U/M
+forceLoginGatewayUrl U/M
+forceLoginMethod
+forceLoginOrgUUID
+forceRemoteSettingsRefresh M
+gatewayInternalNetworks M
+gcpAuthRefresh
+hooks
+httpHookAllowedEnvVars
+idleCompaction
+includeCoAuthoredBy (deprecated)
+includeGitInstructions
+inputNeededNotifEnabled
+isolatePeerMachines
+keybindingFlavor (deprecated)
+language
+leftArrowOpensAgents G
+managedMcpServers M
+managedSourcesBehavior M
+maxEffortLevel
+maxProseWidth
+minimumVersion
+model
+modelOverrides
+modelPicker U/M
+modelPricing M
+modelSettings
+otelHeadersHelper
+outputStyle
+parentSettingsBehavior M
+permissionExplainerEnabled G (removed)
+permissions
+plansDirectory
+pluginConfigs U/M
+pluginSuggestionMarketplaces M
+pluginTrustMessage M
+policyHelper M
+precomputeCompactionEnabled
+preferredNotifChannel
+prefersReducedMotion
+prependPlugins U/M
+processWrapper U/M
+promptCacheTtl
+promptSuggestionEnabled
+prStatusFooterEnabled G
+prUrlTemplate
+remote
+remoteControlAtStartup
+requiredMaximumVersion M
+requiredMinimumVersion M
+respectGitignore
+respondToBashCommands
+sandbox
+showClearContextOnPlanAccept
+showThinkingSummaries
+showTurnDuration
+skillListingBudgetFraction
+skillListingMaxDescChars
+skillOverrides
+skipAutoPermissionPrompt U/M
+skipDangerousModePermissionPrompt U/L/M
+skipWebFetchPreflight
+spellcheck U/M
+spinnerTipsEnabled
+spinnerTipsOverride
+spinnerVerbs
+sshConfigs U/M
+sshHostAllowlist M
+sshHostCommands U/M
+statusLine
+strictKnownMarketplaces M
+strictPluginOnlyCustomization M
+subagentPromptCacheTtl
+switchModelsOnFlag
+syncClaudeAiPlugins U/L/M
+syncClaudeAiSkills U/L/M
+syntaxHighlightingDisabled
+taskOutputMaxChars (removed)
+teammateDefaultModel G (removed)
+teammateMode
+terminalProgressBarEnabled
+terminalTitleFromRename
+theme
+timeFormat
+timeZone
+tui
+ultracode
+useAutoModeDuringPlan U/L/M
+verbose
+viewMode
+vimInsertModeRemaps U/M
+voice
+voiceEnabled
+wheelScrollAccelerationEnabled
+workflowKeywordTriggerEnabled
+workflowSizeGuideline
+worktree
+wslInheritsWindowsSettings M
