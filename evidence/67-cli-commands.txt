@@ -1,0 +1,402 @@
+# onlybash CLI smoke test — 2026-12-11T18:36Z — onlybash dev (commit none, built unknown)
+# 52 passed, 0 failed
+
+$ onlybash help
+  onlybash — autonomous agent infrastructure
+  
+  Usage:
+    onlybash                      Start the TUI (runs a local server if none is reachable)
+    onlybash <command> [flags] [args]
+  
+  Commands:
+    server     Run the Agent API server
+    run        Run a single task and print the result
+    chat       Interactive terminal client
+    agent      Manage agents (create, list, get, delete)
+    task       Manage tasks (submit, get, list, watch, cancel, result)
+  … (38 lines)
+→ exit 0 · PASS
+
+$ onlybash --help
+  onlybash — autonomous agent infrastructure
+  
+  Usage:
+    onlybash                      Start the TUI (runs a local server if none is reachable)
+    onlybash <command> [flags] [args]
+  
+  Commands:
+    server     Run the Agent API server
+    run        Run a single task and print the result
+    chat       Interactive terminal client
+    agent      Manage agents (create, list, get, delete)
+    task       Manage tasks (submit, get, list, watch, cancel, result)
+  … (38 lines)
+→ exit 0 · PASS
+
+$ onlybash version
+  onlybash dev (commit none, built unknown)
+→ exit 0 · PASS
+
+$ onlybash bogus (unknown command)
+  onlybash: unknown command "bogus"
+  
+  onlybash — autonomous agent infrastructure
+  
+  Usage:
+    onlybash                      Start the TUI (runs a local server if none is reachable)
+    onlybash <command> [flags] [args]
+  
+  Commands:
+    server     Run the Agent API server
+    run        Run a single task and print the result
+    chat       Interactive terminal client
+  … (40 lines)
+→ exit 2 · PASS
+
+$ onlybash stop --help
+  usage: onlybash stop
+  
+  Stop the daemon (it starts again with the next onlybash command).
+→ exit 0 · PASS
+
+$ onlybash restart --help
+  usage: onlybash restart
+  
+  Restart the daemon so it picks up a new binary, settings or credentials.
+→ exit 0 · PASS
+
+$ onlybash restart
+  ✓ daemon restarted (pid 529861, dev, http://127.0.0.1:44941)
+→ exit 0 · PASS
+
+$ onlybash status
+  daemon:  running
+  pid:     529861
+  version: dev
+  url:     http://127.0.0.1:44941
+  uptime:  0s
+  started: by onlybash restart (pid 529854) in /root/golang_projects/onlybash
+  log:     /home/ai-slave3/.onlybash/daemon.log
+  binary:  onlybash dev (commit none, built unknown)
+→ exit 0 · PASS
+
+$ onlybash logs
+  {"time":"2026-12-11T13:11:50.602053772+01:00","level":"INFO","msg":"launching task","task_id":"tsk_mxiy3yyxbf7b50c5ee08d7d6"}
+  {"time":"2026-12-11T13:11:54.591414961+01:00","level":"INFO","msg":"spawned subagent","agent_id":"agt_mxiy421ra878cfd8602eecea","name":"repo-scout-1","parent":"agt_mxixq9jbf97fab06d447ef53","task":"tsk_mxiy3yyxbf7b50c5ee08d7d6"}
+  {"time":"2026-12-11T13:12:08.988483625+01:00","level":"INFO","msg":"spawned subagent","agent_id":"agt_mxiy4d5o2571107fe723eff6","name":"repo-scout-2","parent":"agt_mxixq9jbf97fab06d447ef53","task":"tsk_mxiy3yyxbf7b50c5ee08d7d6"}
+  {"time":"2026-12-11T13:12:11.886240513+01:00","level":"INFO","msg":"spawned subagent","agent_id":"agt_mxiy4fe6b3ff60feb63b47f3","name":"explorer","parent":"agt_mxiy4d5o2571107fe723eff6","task":"tsk_mxiy4d5odb7237dbb6d86b13"}
+  {"time":"2026-12-11T14:14:09.919898975+01:00","level":"INFO","msg":"daemon idle; exiting","idle":"1h0m0s"}
+  {"time":"2026-12-11T15:08:11.309756716+01:00","level":"INFO","msg":"onlybash daemon listening","url":"http://127.0.0.1:35111","pid":233717,"provider":"chatgpt","version":"dev","idle_exit":"1h0m0s"}
+  {"time":"2026-12-11T15:08:14.812908773+01:00","level":"INFO","msg":"launching task","task_id":"tsk_mxj29o0seff4a1af0ba24339"}
+  {"time":"2026-12-11T15:30:51.235274542+01:00","level":"INFO","msg":"onlybash daemon listening","url":"http://127.0.0.1:40159","pid":260907,"provider":"chatgpt","version":"dev","idle_exit":"1h0m0s"}
+  {"time":"2026-12-11T15:31:30.012874899+01:00","level":"INFO","msg":"onlybash daemon listening","url":"http://127.0.0.1:35675","pid":261608,"provider":"chatgpt","version":"dev","idle_exit":"1h0m0s"}
+  {"time":"2026-12-11T15:32:00.702475476+01:00","level":"INFO","msg":"launching task","task_id":"tsk_mxj3488u8f9d07a7747aea4c"}
+  {"time":"2026-12-11T15:33:35.597402751+01:00","level":"INFO","msg":"onlybash daemon listening","url":"http://127.0.0.1:37111","pid":264307,"provider":"chatgpt","version":"dev","idle_exit":"1h0m0s"}
+  {"time":"2026-12-11T15:33:40.691025475+01:00","level":"INFO","msg":"launching task","task_id":"tsk_mxj36dea6a07d17b6da12990"}
+  … (96 lines)
+→ exit 0 · PASS
+
+$ onlybash config
+  settings        none (built-in defaults; create one with `onlybash config set`)
+  provider        anthropic  (api anthropic)
+  model           claude-sonnet-5-5
+  baseUrl         https://api.anthropic.com
+  apiKey          missing
+  server          per-user daemon (onlybash status)
+  mode            -
+  dataDir         /tmp/tmp.yIm3OgdHEL/home
+  executor        local
+  sandboxNetwork  false
+  transport       memory
+  log             info / json
+→ exit 0 · PASS
+
+$ onlybash config path
+  /tmp/tmp.yIm3OgdHEL/home/settings.json
+→ exit 0 · PASS
+
+$ onlybash config providers
+     PROVIDER           API        READY                            DEFAULT MODEL            TITLE
+  *  anthropic          anthropic  $ANTHROPIC_API_KEY               claude-sonnet-5-5        Anthropic
+     azure              openai     needs baseUrl                    -                        Azure OpenAI
+     cerebras           openai     $CEREBRAS_API_KEY                -                        Cerebras
+     chatgpt            codex      onlybash auth login chatgpt      -                        ChatGPT subscription
+     commandcode        openai     $COMMANDCODE_API_KEY             -                        Command Code
+     deepseek           openai     $DEEPSEEK_API_KEY                deepseek-chat            DeepSeek
+     fireworks          openai     $FIREWORKS_API_KEY               -                        Fireworks AI
+     gemini             openai     $GEMINI_API_KEY|$GOOGLE_API_KEY  gemini-2.5-pro           Google Gemini
+     groq               openai     $GROQ_API_KEY                    llama-3.3-70b-versatile  Groq
+     llamacpp           openai     local server                     -                        llama.cpp server
+     lmstudio           openai     local server                     -                        LM Studio
+  … (24 lines)
+→ exit 0 · PASS
+
+$ onlybash config set logLevel debug
+  set logLevel in /tmp/tmp.yIm3OgdHEL/home/settings.json
+→ exit 0 · PASS
+
+$ onlybash config (shows logLevel)
+  settings        /tmp/tmp.yIm3OgdHEL/home/settings.json
+  provider        anthropic  (api anthropic)
+  model           claude-sonnet-5-5
+  baseUrl         https://api.anthropic.com
+  apiKey          missing
+  server          per-user daemon (onlybash status)
+  mode            -
+  dataDir         /tmp/tmp.yIm3OgdHEL/home
+  executor        local
+  sandboxNetwork  false
+  transport       memory
+  log             debug / json
+→ exit 0 · PASS
+
+$ onlybash config unset logLevel
+  unset logLevel in /tmp/tmp.yIm3OgdHEL/home/settings.json
+→ exit 0 · PASS
+
+$ onlybash auth
+    PROVIDER  CREDENTIAL  SOURCE
+  
+  No credentials yet. Try: onlybash auth login chatgpt   or   onlybash auth login anthropic
+→ exit 0 · PASS
+
+$ onlybash auth login openrouter --key …
+  ✓ Stored key sk-or-smoke-…test for openrouter in /tmp/tmp.yIm3OgdHEL/home/auth.json
+→ exit 0 · PASS
+
+$ onlybash auth (shows openrouter)
+     PROVIDER    CREDENTIAL             SOURCE
+     openrouter  key sk-or-smoke-…test  /tmp/tmp.yIm3OgdHEL/home/auth.json
+→ exit 0 · PASS
+
+$ onlybash auth logout openrouter
+  logged out of openrouter
+→ exit 0 · PASS
+
+$ onlybash skills
+  No skills found. See: onlybash skills help
+→ exit 0 · PASS
+
+$ onlybash skills path
+  /tmp/tmp.yIm3OgdHEL/home/skills	(user)
+  /home/ai-slave3/.claude/skills	(user)
+  /tmp/tmp.yIm3OgdHEL/project/.onlybash/skills	(project)
+  /tmp/tmp.yIm3OgdHEL/project/.claude/skills	(project)
+→ exit 0 · PASS
+
+$ onlybash mcp add smoke-echo cat
+  Added stdio MCP server "smoke-echo" (local scope)
+→ exit 0 · PASS
+
+$ onlybash mcp get smoke-echo
+  smoke-echo (local scope)
+    {
+      "command": "cat"
+    }
+    Status: ✘ failed: initialize: MCP error -32601: method not supported by client: initialize
+→ exit 0 · PASS
+
+$ onlybash mcp add-json -s project smoke-proj …
+  Added stdio MCP server "smoke-proj" (project scope)
+  Wrote ./.mcp.json. Approve it to use it here: onlybash mcp approve smoke-proj
+→ exit 0 · PASS
+
+$ onlybash mcp approve smoke-proj
+  Approved project MCP server "smoke-proj" for /tmp/tmp.yIm3OgdHEL/project
+→ exit 0 · PASS
+
+$ onlybash mcp deny smoke-proj
+  Refused project MCP server "smoke-proj" for /tmp/tmp.yIm3OgdHEL/project
+→ exit 0 · PASS
+
+$ onlybash mcp list
+  smoke-echo  local    cat  ✘ failed: initialize: MCP error -32601: method not supported by client: initialize
+  smoke-proj  project  cat  needs approval (onlybash mcp approve smoke-proj)
+→ exit 0 · PASS
+
+$ onlybash mcp remove smoke-echo
+  Removed MCP server "smoke-echo" (local scope)
+→ exit 0 · PASS
+
+$ onlybash mcp remove -s project smoke-proj
+  Removed MCP server "smoke-proj" (project scope)
+→ exit 0 · PASS
+
+$ onlybash agent create --name cli-smoke
+  {
+    "id": "agt_mxjbssz8f0b571caefa83f85",
+    "name": "cli-smoke",
+    "description": "",
+    "model": "codex-auto-review",
+    "provider": "chatgpt",
+    "runtime": "freehand",
+    "capabilities": null,
+    "execution": {
+      "mode": "autonomous",
+      "max_runtime": 3600,
+      "max_budget": 5,
+  … (31 lines)
+→ exit 0 · PASS
+
+$ onlybash agent list
+  ID                            NAME       MODEL              MODE        CREATED
+  agt_mxjbssz8f0b571caefa83f85  cli-smoke  codex-auto-review  autonomous  2026-12-11 19:35:04
+→ exit 0 · PASS
+
+$ onlybash agent get
+  agt_mxjbssz8f0b571caefa83f85  cli-smoke
+    model      codex-auto-review (chatgpt)
+    runtime    freehand
+    mode       autonomous
+    budget     $5.00 / 3600s
+    version    1
+→ exit 0 · PASS
+
+$ onlybash session create
+  {
+    "session_id": "ses_mxjbst479b5ce215a8fed5af",
+    "agent_id": "agt_mxjbssz8f0b571caefa83f85",
+    "machine_id": "vmi1175516",
+    "runtime": "freehand",
+    "model": "codex-auto-review",
+    "provider": "chatgpt",
+    "status": "running",
+    "endpoint": {
+      "transport": "memory",
+      "subject": "agent.session.ses_mxjbst479b5ce215a8fed5af.inbox"
+    },
+  … (27 lines)
+→ exit 0 · PASS
+
+$ onlybash session list
+  ID                            AGENT                         STATUS   MACHINE     CREATED
+  ses_mxjbst479b5ce215a8fed5af  agt_mxjbssz8f0b571caefa83f85  running  vmi1175516  2026-12-11 19:35:04
+→ exit 0 · PASS
+
+$ onlybash session get
+  ses_mxjbst479b5ce215a8fed5af  running
+    agent      agt_mxjbssz8f0b571caefa83f85
+    machine    vmi1175516
+    runtime    freehand
+    model      codex-auto-review
+    lease      2026-12-11 19:35:34
+    tokens     0 / 2000000
+    spend      $0.0000 / $5.00
+→ exit 0 · PASS
+
+$ onlybash run "Say only: pong"
+  pong
+→ exit 0 · PASS
+
+$ onlybash task submit
+  {
+    "task_id": "tsk_mxjbsuma369b4d1b1aff31a6",
+    "state": "ACCEPTED"
+  }
+→ exit 0 · PASS
+
+$ onlybash task watch
+    Thought for 47s, 0 tool calls
+  
+  ● ping
+  
+  ✻ Brewed for 47s · 3.3k tokens · $0.01
+→ exit 0 · PASS
+
+$ onlybash task get
+  tsk_mxjbsuma369b4d1b1aff31a6  COMPLETED
+    agent      agt_mxjbssz8f0b571caefa83f85
+    session    ses_mxjbsumad79e2fc285d75ed1
+    created    2026-12-11 19:35:06
+    finished   2026-12-11 19:35:53
+    input      Say only: ping
+    result     ping
+→ exit 0 · PASS
+
+$ onlybash task result
+  ping
+→ exit 0 · PASS
+
+$ onlybash task list --agent
+  ID                            STATE      AGENT                         INPUT           CREATED
+  tsk_mxjbstf7e441f6f2963c4d3d  COMPLETED  agt_mxjbssz8f0b571caefa83f85  Say only: pong  2026-12-11 19:35:04
+  tsk_mxjbsuma369b4d1b1aff31a6  COMPLETED  agt_mxjbssz8f0b571caefa83f85  Say only: ping  2026-12-11 19:35:06
+→ exit 0 · PASS
+
+$ onlybash task submit (to cancel)
+  {
+    "task_id": "tsk_mxjbtval78fb0c18814b1836",
+    "state": "ACCEPTED"
+  }
+→ exit 0 · PASS
+
+$ onlybash task cancel
+  cancelled task tsk_mxjbtval78fb0c18814b1836
+→ exit 0 · PASS
+
+$ onlybash task get (cancelled)
+  tsk_mxjbtval78fb0c18814b1836  CANCELLED
+    agent      agt_mxjbssz8f0b571caefa83f85
+    session    ses_mxjbtval1db62d54fa9c64d4
+    created    2026-12-11 19:35:53
+    finished   2026-12-11 19:35:57
+    input      Run the shell command: sleep 60
+→ exit 0 · PASS
+
+$ onlybash session transcript (the task's session)
+  {
+    "entries": [
+      {
+        "content": "Say only: ping",
+        "role": "user",
+        "timestamp": "2026-12-11T18:35:06.39Z"
+      },
+      {
+        "content": "ping",
+        "role": "assistant",
+        "timestamp": "2026-12-11T18:35:53.185Z"
+      }
+  … (15 lines)
+→ exit 0 · PASS
+
+$ onlybash chat --json (plain, stdin)
+   ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+  ██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+  ██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+  ██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+  ╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+   ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+  
+                  ── THE BASH-POWERED WORKSPACE ──
+  
+  OnlyBash v0.1.0-dev · codex-auto-review
+  /tmp/tmp.yIm3OgdHEL/project
+  
+  … (20 lines)
+→ exit 0 · PASS
+
+$ onlybash session close
+  closed session ses_mxjbst479b5ce215a8fed5af
+→ exit 0 · PASS
+
+$ onlybash agent delete
+  deleted agent agt_mxjbssz8f0b571caefa83f85
+→ exit 0 · PASS
+
+$ onlybash server --addr (GET /healthz)
+  {"components":{"fabric":"ok","store":"ok"},"status":"ok","version":"dev"}
+→ exit 0 · PASS
+
+$ onlybash update --check
+  update available: dev → v0.8.35 (run `onlybash update`)
+→ exit 0 · PASS
+
+$ onlybash stop
+  ✓ daemon stopped
+→ exit 0 · PASS
+
+$ onlybash status (stopped)
+  daemon: not running (it starts with the next `onlybash`)
+  binary: onlybash dev (commit none, built unknown)
+→ exit 0 · PASS
+

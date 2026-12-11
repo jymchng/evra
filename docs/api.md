@@ -378,6 +378,10 @@ The `send_message {to, message}` tool reaches a run's subagents, its parent
 (for a subagent), and other top-level sessions in the same daemon (the 30
 most recently updated). Without `to` it returns `recipients[]` of
 `{name, kind: subagent|parent|session, session_id, state: busy|idle}`.
+`to` is matched first as an exact session id, then as a name or alias,
+then as a unique name prefix, so a session id always reaches that session.
+The `task` tool refuses a session, task, approval or message id as
+`agent_id` (an unknown name spawns a new subagent with that name).
 
 Delivery: a **busy** recipient (a non-terminal task in its session) gets the
 message queued as a notice, read as a `<task-notification>` before its next

@@ -217,6 +217,13 @@ func (d *delegator) resolveChild(ctx context.Context, agentRef, input string) (*
 	if err == nil && len(agents) == 1 {
 		return agents[0], nil
 	}
+	// Anything else names a new subagent, except an id of another kind:
+	// a session or task is not an agent to delegate to.
+	for _, p := range []string{core.PrefixSession, core.PrefixTask, core.PrefixApproval, core.PrefixMessage} {
+		if strings.HasPrefix(agentRef, p) {
+			return nil, fmt.Errorf("agent_id %q is not an agent: give an existing agent's id or name, or a short name for a new subagent; to message a session, use send_message", agentRef)
+		}
+	}
 
 	// Spawn a child agent: clone the parent's execution and sandbox policy so
 	// the subagent is bounded at least as tightly as its parent.

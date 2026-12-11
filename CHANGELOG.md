@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `scripts/cli-smoke.sh`: runs every CLI command once (settings, auth and
+  MCP writes in a throwaway home) and prints PASS/FAIL per command.
 - **Permission modes**, Claude Code's, enforced by the runtime: `auto`,
   `manual`, `acceptEdits`, `plan` and `bypassPermissions`, cycled with
   shift+tab (bypass only with `--dangerously-skip-permissions`). Manual
@@ -81,6 +83,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `send_message` to a session id could reach a different agent: a
+  subagent spawned with that id as its `agent_id` matched first. Exact
+  session ids now win, and `task` refuses session/task ids as `agent_id`.
+- A background agent's "finished" notice no longer lands between a tool
+  row and its result (it showed as the agent's "(No output)").
+- `onlybash stop --help` and `restart --help` stopped or restarted the
+  daemon; `status`, `restart`, `stop` and `logs` now print help.
+- `onlybash logs` starts at a whole line.
 - A subagent's transcript view now looks exactly like the main
   conversation: `● Bash(…)` headers for each tool call with their `⎿`
   result blocks beneath (output lines, `Error: Exit code N` in red),

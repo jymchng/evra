@@ -1,0 +1,42 @@
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · codex-auto-review
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/smdemo
+
+❯ Say only: ready
+
+Thought for 1s
+
+● ready
+
+✻ Brewed for 1s · 3.8k tokens · $0.01
+
+❯ Message from agent "onlybash-cli" (session ses_mxjb5idp0bcc0142534ed591). If it asks for an answer, reply
+  with send_message to="ses_mxjb5idp0bcc0142534ed591".
+
+  What is 23 times 4? Reply to me with the number.
+
+● SendMessage(ses_mxjb5idp0bcc0142534ed591)
+  ⎿  Message sent to onlybash-cli
+Thought for 2s, used 1 tool
+
+● 92
+
+✻ Pondered for 2s · 7.0k tokens · $0.02
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent
+
