@@ -276,11 +276,25 @@ func TestNewModelSeedsAnimation(t *testing.T) {
 // textinput view carrying cursor escape sequences.
 func TestPlainInputFrameStripsANSI(t *testing.T) {
 	t.Parallel()
-	got := RenderInputFrame(plainOpts(), "\x1b[7m❯ \x1b[0mhello", 60, core.ModeAutonomous, false)
+	got := RenderInputFrame(plainOpts(), "\x1b[7m❯ \x1b[0mhello", 60, core.ModeAutonomous, false, 0)
 	if strings.Contains(got, "\x1b[") {
 		t.Fatalf("plain frame contains ANSI: %q", got)
 	}
 	if !strings.Contains(got, "hello") {
 		t.Fatalf("plain frame lost the text: %q", got)
+	}
+}
+
+// TestFooterAgentsBadge matches the reference: a live agent count renders as
+// "← N agents", and zero agents render nothing.
+func TestFooterAgentsBadge(t *testing.T) {
+	t.Parallel()
+	with := RenderFooter(plainOpts(), core.ModeAutonomous, 0, 0, 3, false)
+	if !strings.Contains(with, "← 3 agents") {
+		t.Fatalf("missing badge: %q", with)
+	}
+	without := RenderFooter(plainOpts(), core.ModeAutonomous, 0, 0, 0, false)
+	if strings.Contains(without, "agents") {
+		t.Fatalf("zero agents should render no badge: %q", without)
 	}
 }
