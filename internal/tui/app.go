@@ -108,8 +108,11 @@ func newModel(o Options) model {
 	return m
 }
 
-// Init implements tea.Model.
-func (m model) Init() tea.Cmd { return tea.Batch(textinput.Blink, m.animTick()) }
+// Init implements tea.Model. Focus returns the cursor blink command; calling
+// it here (idempotent) guarantees the input cursor is visible and blinking.
+func (m model) Init() tea.Cmd {
+	return tea.Batch(m.input.Focus(), m.animTick())
+}
 
 // Update implements tea.Model.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -529,7 +532,7 @@ func (m model) View() string {
 			b.WriteString(menu)
 		}
 	}
-	b.WriteString(RenderInputFrame(m.opts, m.input.Value(), m.contentWidth(), m.opts.Mode, m.running))
+	b.WriteString(RenderInputFrame(m.opts, m.input.View(), m.contentWidth(), m.opts.Mode, m.running))
 	return b.String()
 }
 

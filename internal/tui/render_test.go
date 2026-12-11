@@ -271,3 +271,16 @@ func TestNewModelSeedsAnimation(t *testing.T) {
 		t.Fatal("tip must be seeded at construction")
 	}
 }
+
+// TestPlainInputFrameStripsANSI guards the plain renderer against the
+// textinput view carrying cursor escape sequences.
+func TestPlainInputFrameStripsANSI(t *testing.T) {
+	t.Parallel()
+	got := RenderInputFrame(plainOpts(), "\x1b[7m❯ \x1b[0mhello", 60, core.ModeAutonomous, false)
+	if strings.Contains(got, "\x1b[") {
+		t.Fatalf("plain frame contains ANSI: %q", got)
+	}
+	if !strings.Contains(got, "hello") {
+		t.Fatalf("plain frame lost the text: %q", got)
+	}
+}

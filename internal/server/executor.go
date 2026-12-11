@@ -24,17 +24,17 @@ import (
 type Executor struct {
 	srv *Server
 
-	mu       sync.Mutex
-	inflight map[string]context.CancelFunc
-	engine   runtime.Engine
+	mu         sync.Mutex
+	inflight   map[string]context.CancelFunc
+	engineOpts runtime.Options
 }
 
 // NewExecutor builds a task executor bound to the server.
 func (s *Server) NewExecutor() *Executor {
 	return &Executor{
-		srv:      s,
-		inflight: make(map[string]context.CancelFunc),
-		engine:   runtime.NewEngine(runtime.Options{}),
+		srv:        s,
+		inflight:   make(map[string]context.CancelFunc),
+		engineOpts: runtime.Options{},
 	}
 }
 
@@ -181,11 +181,14 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Clock:          core.Now,
 	}
 
+	// Each run gets its own engine so a delegated child can execute while the
+	// parent is still inside engine.Run: a single shared engine would deadlock
+	// on the runtime's per-engine run mutex. State is per-run (runState), so
+	// separate engines only cost one small allocation per task.
+	engine := runtime.NewEngine(e.engineOpts)
 	// Give this run the ability to create subagents. Depth bounds recursion;
 	// the delegator spawns scoped child agents and runs them in child sessions.
-	if engine, ok := e.engine.(*runtime.EngineImpl); ok {
-		engine.SetDelegator(&delegator{exec: e, parent: task, depth: depth})
-	}
+	engine.SetDelegator(&delegator{exec: e, parent: task, depth: depth})
 
 	// The runtime owns strategy but not persistence: it annotates the task
 	// cursor, and the executor alone decides the terminal transition. Reset to
@@ -198,7 +201,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 			task.State = stored.State
 		}
 	}
-	result, err := e.engine.Run(ctx, cfg)
+	result, err := engine.Run(ctx, cfg)
 	switch {
 	case err == nil:
 		e.finish(ctx, task, session, result, started)

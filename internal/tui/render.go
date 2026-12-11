@@ -348,12 +348,15 @@ func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode
 		width = 80
 	}
 	var b strings.Builder
+	// input carries the textinput's own rendered view (prompt glyph + text +
+	// cursor). In plain mode strip any ANSI it may contain.
 	if o.Plain {
+		input = stripANSI(input)
 		rule := strings.Repeat("-", width)
-		b.WriteString(rule + "\n" + "❯ " + input + "\n" + rule + "\n")
+		b.WriteString(rule + "\n" + input + "\n" + rule + "\n")
 	} else {
 		rule := strings.Repeat("─", width)
-		b.WriteString(st.dim.Render(rule) + "\n" + st.accent.Render("❯ ") + input + "\n" + st.dim.Render(rule) + "\n")
+		b.WriteString(st.dim.Render(rule) + "\n" + input + "\n" + st.dim.Render(rule) + "\n")
 	}
 	b.WriteString(RenderFooter(o, mode, 0, 0, 0, running))
 	return b.String()
@@ -420,6 +423,30 @@ func RenderEvent(o Options, ev *core.Event) string {
 		return ""
 	}
 }
+
+// stripANSI removes ANSI escape sequences from s.
+func stripANSI(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '[' {
+			j := i + 2
+			for j < len(s) && !isFinalByte(s[j]) {
+				j++
+			}
+			if j < len(s) {
+				j++
+			}
+			i = j
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
+// isFinalByte reports whether b terminates a CSI sequence.
+func isFinalByte(b byte) bool { return b >= 0x40 && b <= 0x7e }
 
 // shortDuration formats a duration compactly ("4s", "2m10s", "1h02m").
 func shortDuration(d time.Duration) string {
