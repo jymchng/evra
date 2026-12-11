@@ -1,0 +1,49 @@
+{
+ "tasks": [
+  {
+   "task_id": "tsk_mxif8hdw726875c1b2fb9fba",
+   "agent_id": "agt_mxif87o425b3e287e21e88cc",
+   "session_id": "ses_mxif8hdwaa9a16c76c518043",
+   "state": "FAILED",
+   "input": "Use the task tool to delegate a subtask: call it with agent_id \"helper2\" and input \"Reply with exactly: CHILD AGENT ANSWER: 42\". Then tell me what the child said.",
+   "error": "budget exceeded: run deadline reached after turn 1",
+   "execution": {
+    "mode": "autonomous",
+    "max_runtime": 240,
+    "max_budget": 3,
+    "max_tokens": 0,
+    "max_turns": 0,
+    "max_tool_output": 0,
+    "approval_policy": "sensitive"
+   },
+   "created_at": "2026-12-11T03:23:28.388Z",
+   "accepted_at": "2026-12-11T03:23:28.388Z",
+   "started_at": "2026-12-11T03:23:28.388Z",
+   "finished_at": "2026-12-11T03:27:28.598Z",
+   "version": 4
+  },
+  {
+   "task_id": "tsk_mxif8kee3127f59b1fcf874d",
+   "agent_id": "agt_mxif8kee6d62837dec3ff83d",
+   "session_id": "ses_mxif8kee07855cebbae46dae",
+   "parent_task_id": "tsk_mxif8hdw726875c1b2fb9fba",
+   "state": "CANCELLED",
+   "input": "Reply with exactly: CHILD AGENT ANSWER: 42",
+   "error": "cancelled",
+   "execution": {
+    "mode": "autonomous",
+    "max_runtime": 120,
+    "max_budget": 1.5,
+    "max_tokens": 200000,
+    "max_turns": 20,
+    "max_tool_output": 0,
+    "approval_policy": "sensitive"
+   },
+   "created_at": "2026-12-11T03:23:32.294Z",
+   "accepted_at": "2026-12-11T03:23:32.294Z",
+   "started_at": "2026-12-11T03:23:32.294Z",
+   "finished_at": "2026-12-11T03:27:28.599Z",
+   "version": 4
+  }
+ ]
+}
