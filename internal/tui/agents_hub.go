@@ -31,6 +31,12 @@ type overlayState struct {
 	err       error
 	shortcuts bool
 	input     string
+	// ctrl+r: the selected row's name is being edited.
+	renaming   bool
+	renameText string
+	// space: the reply box under the list is open for the selected row.
+	replying  bool
+	replyText string
 }
 
 // hubSession is one conversation in the hub.
@@ -45,6 +51,7 @@ type hubSession struct {
 	Finished  time.Time
 	Current   bool
 	Tasks     int
+	Title     string // the session's own name (ctrl+r)
 }
 
 func (h hubSession) group() string {
@@ -96,9 +103,16 @@ func fetchHubSessions(ctx context.Context, c *client.Client, current string, nam
 			h.Finished = *t.FinishedAt
 		}
 	}
+	titles := map[string]string{}
+	if sessions, err := c.ListSessions(ctx, nil); err == nil {
+		for _, s := range sessions {
+			titles[s.ID] = s.Title
+		}
+	}
 	out := make([]hubSession, 0, len(order))
 	for i := len(order) - 1; i >= 0; i-- { // newest sessions first
 		h := bySession[order[i]]
+		h.Title = titles[h.SessionID]
 		h.Name = names[h.AgentID]
 		if h.Name == "" && c != nil {
 			if ag, err := c.GetAgent(ctx, h.AgentID); err == nil {
@@ -185,7 +199,29 @@ func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 		}
 	}
 	flat := o.flat()
+	if o.renaming {
+		return m.handleHubRename(msg, flat)
+	}
+	if o.replying {
+		if cmd, done := m.handleHubReply(msg, flat); done {
+			return cmd
+		}
+	}
 	switch key {
+	case "ctrl+r":
+		if o.sel < len(flat) && o.input == "" {
+			h := o.sessions[flat[o.sel]]
+			if h.SessionID != "" {
+				o.renaming, o.renameText = true, hubDisplayName(h)
+			}
+		}
+		return nil
+	case " ":
+		if o.input == "" && o.sel < len(flat) {
+			o.replying, o.replyText = !o.replying, ""
+			return nil
+		}
+		o.input += " " // typing a new session's task
 	case "esc", "right":
 		if o.input != "" && key == "esc" {
 			o.input = ""
@@ -346,8 +382,11 @@ func (m model) renderAgentHub(width, height int) string {
 		case h.State == core.TaskCancelled:
 			glyph = st.yellow.Render("■")
 		}
-		if name == "" {
-			name = h.AgentID
+		if !h.Current || h.Title != "" {
+			name = hubDisplayName(h)
+		}
+		if i == selIdx && o.renaming {
+			name = o.renameText + "█"
 		}
 		brief := h.Brief
 		if h.Current && brief == "" {
@@ -399,6 +438,9 @@ func (m model) renderAgentHub(width, height int) string {
 		bottom.WriteString("  " + st.dim.Render(l) + "\n")
 	}
 	bottom.WriteString("\n")
+	if o.replying && selIdx >= 0 {
+		bottom.WriteString(m.renderHubReply(o.sessions[selIdx], width, now))
+	}
 	rule := st.dim.Render(strings.Repeat("─", width))
 	bottom.WriteString(rule + "\n")
 	if o.input == "" {
@@ -422,10 +464,18 @@ func (m model) renderAgentHub(width, height int) string {
 			line := fmt.Sprintf("  %-26s%-26s%s", c[0], c[1], c[2])
 			bottom.WriteString(st.dim.Render(strings.TrimRight(line, " ")) + "\n")
 		}
+	} else if o.renaming {
+		bottom.WriteString("  " + st.dim.Render("enter to save · esc to cancel") + "\n")
+	} else if o.replying {
+		if o.replyText != "" {
+			bottom.WriteString("  " + st.dim.Render("enter to send · esc to close · ctrl+x to stop") + "\n")
+		} else {
+			bottom.WriteString("  " + st.dim.Render("enter to open · space to close · ctrl+x to stop") + "\n")
+		}
 	} else {
 		glyph, word := modeGlyph(m.opts.Mode)
 		bottom.WriteString("  " + starStyle.Render(glyph+" "+word+" mode") +
-			st.dim.Render(" · enter to open · ctrl+x to stop · ? for shortcuts") + "\n")
+			st.dim.Render(" · enter to open · space to reply · ctrl+r to rename · ctrl+x to stop · ? for shortcuts") + "\n")
 	}
 	top := b.String()
 	pad := height - strings.Count(top, "\n") - strings.Count(bottom.String(), "\n")
@@ -442,4 +492,178 @@ func filepathBase(p string) string {
 		return p[i+1:]
 	}
 	return p
+}
+
+// hubDisplayName is a row's name: the session's title, else its agent's.
+func hubDisplayName(h hubSession) string {
+	switch {
+	case h.Title != "":
+		return h.Title
+	case h.Name != "":
+		return h.Name
+	case h.Current:
+		return "current session"
+	}
+	return h.AgentID
+}
+
+// handleHubRename edits the selected row's name (ctrl+r), as Claude Code:
+// enter saves, esc cancels.
+func (m *model) handleHubRename(msg tea.KeyMsg, flat []int) tea.Cmd {
+	o := m.overlay
+	switch msg.String() {
+	case "esc":
+		o.renaming = false
+	case "enter":
+		o.renaming = false
+		if o.sel >= len(flat) {
+			return nil
+		}
+		h := &o.sessions[flat[o.sel]]
+		title := strings.TrimSpace(o.renameText)
+		if title == hubDisplayName(*h) {
+			return nil
+		}
+		h.Title = title // shown at once; the reload confirms it
+		c, id := m.opts.Client, h.SessionID
+		if c == nil {
+			return nil
+		}
+		return func() tea.Msg {
+			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+			defer cancel()
+			if err := c.RenameSession(ctx, id, title); err != nil {
+				return agentActionMsg{key: id, what: "rename", err: err}
+			}
+			return hubRefreshMsg{}
+		}
+	case "backspace":
+		if r := []rune(o.renameText); len(r) > 0 {
+			o.renameText = string(r[:len(r)-1])
+		}
+	case "ctrl+u":
+		o.renameText = ""
+	default:
+		switch msg.Type {
+		case tea.KeyRunes:
+			o.renameText += string(msg.Runes)
+		case tea.KeySpace:
+			o.renameText += " "
+		}
+	}
+	return nil
+}
+
+// handleHubReply drives the reply box (space). done reports the key was
+// used; otherwise the hub handles it (enter to open, ctrl+x, ↑/↓).
+func (m *model) handleHubReply(msg tea.KeyMsg, flat []int) (tea.Cmd, bool) {
+	o := m.overlay
+	key := msg.String()
+	switch key {
+	case "esc":
+		o.replying, o.replyText = false, ""
+		return nil, true
+	case " ":
+		if o.replyText == "" {
+			o.replying = false
+			return nil, true
+		}
+		o.replyText += " "
+		return nil, true
+	case "up", "down":
+		o.replyText = ""
+		return nil, false
+	case "enter":
+		if o.replyText == "" {
+			o.replying = false
+			return nil, false // open the session
+		}
+		if o.sel >= len(flat) {
+			return nil, true
+		}
+		h := o.sessions[flat[o.sel]]
+		text := o.replyText
+		o.replyText = ""
+		return m.replyToSession(h, text), true
+	case "backspace":
+		if r := []rune(o.replyText); len(r) > 0 {
+			o.replyText = string(r[:len(r)-1])
+		}
+		return nil, true
+	}
+	if msg.Type == tea.KeyRunes {
+		o.replyText += string(msg.Runes)
+		return nil, true
+	}
+	return nil, false
+}
+
+// replyToSession sends text as the session's next turn without leaving the
+// hub.
+func (m *model) replyToSession(h hubSession, text string) tea.Cmd {
+	if h.Current {
+		// The operator's own session: the reply is the next turn here.
+		m.overlay = nil
+		m.viewMain()
+		if m.running {
+			return nil
+		}
+		m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth())))
+		m.startTurn()
+		return m.submit(text)
+	}
+	c := m.opts.Client
+	if c == nil {
+		return nil
+	}
+	agentID := h.AgentID
+	if agentID == "" {
+		agentID = m.opts.AgentID
+	}
+	mode, meta := m.opts.Mode, taskMetadata(m.opts)
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
+			Input: text, SessionID: h.SessionID, Execution: &core.ExecutionConfig{Mode: mode}, Metadata: meta,
+		}, ""); err != nil {
+			return agentActionMsg{key: h.SessionID, what: "reply", err: err}
+		}
+		return hubRefreshMsg{}
+	}
+}
+
+// renderHubReply is the reply box: the session's latest line, how long it
+// has waited, and the reply prompt.
+func (m model) renderHubReply(h hubSession, width int, now time.Time) string {
+	st := m.styles
+	inner := max(10, width-4)
+	line := func(s string) string {
+		s = fitWidth(s, inner)
+		return st.dim.Render("│") + " " + s + strings.Repeat(" ", max(0, inner-lipgloss.Width(s))) + " " + st.dim.Render("│") + "\n"
+	}
+	var b strings.Builder
+	b.WriteString(st.dim.Render("╭"+strings.Repeat("─", inner+2)+"╮") + "\n")
+	brief := h.Brief
+	if brief == "" {
+		brief = "send a prompt to start"
+	}
+	b.WriteString(line(brief))
+	if h.State.Terminal() || h.State == "" {
+		since := h.Finished
+		if since.IsZero() {
+			since = h.Started
+		}
+		if !since.IsZero() {
+			b.WriteString(line(st.dim.Render("  waiting " + shortDuration(now.Sub(since).Round(time.Second)))))
+		}
+	}
+	b.WriteString(line(""))
+	if o := m.overlay; o.replyText == "" {
+		b.WriteString(line(st.dim.Render("❯ reply")))
+	} else {
+		b.WriteString(line("❯ " + o.replyText + "█"))
+	}
+	b.WriteString(st.dim.Render("╰"+strings.Repeat("─", inner+2)+"╯") + "\n")
+	return b.String()
 }

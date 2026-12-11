@@ -32,6 +32,7 @@ var slashCommands = []slashCommand{
 	{Name: "/mcp", Description: "Manage MCP Servers"},
 	{Name: "/skills", Description: "List Available Skills"},
 	{Name: "/clear", Description: "Clear the Visible Transcript"},
+	{Name: "/exit", Description: "Exit OnlyBash"},
 	{Name: "/quit", Description: "Exit OnlyBash"},
 }
 

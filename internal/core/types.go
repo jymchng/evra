@@ -248,8 +248,11 @@ func (r Resources) Remaining(now time.Time) (tokens int64, cost float64, runtime
 
 // Session is one running or resumable execution instance of an agent.
 type Session struct {
-	ID           string        `json:"session_id"`
-	AgentID      string        `json:"agent_id"`
+	ID      string `json:"session_id"`
+	AgentID string `json:"agent_id"`
+	// Title names the session in the hub (ctrl+r renames it); empty uses
+	// the agent's name.
+	Title        string        `json:"title,omitempty"`
 	MachineID    string        `json:"machine_id"`
 	RuntimeID    string        `json:"runtime_id,omitempty"`
 	Runtime      string        `json:"runtime"`
