@@ -90,7 +90,7 @@ func TestRenderCost(t *testing.T) {
 
 func TestRenderFooter(t *testing.T) {
 	t.Parallel()
-	got := RenderFooter(plainOpts(), core.ModeAutonomous, 34, 0.04, 2)
+	got := RenderFooter(plainOpts(), core.ModeAutonomous, 34, 0.04, 2, false)
 	if !strings.Contains(got, "AUTONOMOUS") {
 		t.Fatalf("missing mode chip: %q", got)
 	}
@@ -101,9 +101,86 @@ func TestRenderFooter(t *testing.T) {
 
 func TestRenderTool(t *testing.T) {
 	t.Parallel()
+	// Tool calls render as part of the conversation flow with the accent
+	// bullet and a parenthesised argument preview, matching the captured
+	// reference: "● Write(z.md)".
 	got := RenderTool(plainOpts(), "bash", "ls -la")
-	if !strings.Contains(got, "⏺ bash") || !strings.Contains(got, "ls -la") {
+	for _, want := range []string{"● bash", "ls -la"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("got %q", got)
+		}
+	}
+	if strings.Contains(got, "⏺") {
+		t.Fatalf("tool call should not use ⏺: %q", got)
+	}
+}
+
+func TestRenderToolResult(t *testing.T) {
+	t.Parallel()
+	got := RenderToolResult(plainOpts(), "Wrote 1 line to z.md", []string{"1 hello from claude code"})
+	if !strings.Contains(got, "⎿") || !strings.Contains(got, "Wrote 1 line") {
 		t.Fatalf("got %q", got)
+	}
+	if !strings.Contains(got, "hello from claude code") {
+		t.Fatalf("detail missing: %q", got)
+	}
+}
+
+func TestAnimFramesAdvance(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	before := m.spinnerGlyph()
+	m.advanceAnimation(time.Now())
+	after := m.spinnerGlyph()
+	if before == after && len(AnimFrames) > 1 {
+		t.Fatalf("glyph did not advance: %s -> %s", before, after)
+	}
+}
+
+func TestAnimVerbRotates(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	initial := m.verb
+	// Force the verb window to elapse.
+	m.verbStart = time.Now().Add(-2 * verbInterval)
+	m.advanceAnimation(time.Now())
+	if m.verb == initial {
+		t.Fatalf("verb did not rotate: %s", m.verb)
+	}
+}
+
+func TestAnimTipRotates(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	initial := m.tip
+	m.tipStart = time.Now().Add(-2 * tipInterval)
+	m.advanceAnimation(time.Now())
+	if m.tip == initial {
+		t.Fatalf("tip did not rotate: %s", m.tip)
+	}
+}
+
+func TestFooterInterruptHintWhileRunning(t *testing.T) {
+	t.Parallel()
+	idle := RenderFooter(plainOpts(), core.ModeAutonomous, 0, 0, 1, false)
+	run := RenderFooter(plainOpts(), core.ModeAutonomous, 0, 0, 1, true)
+	if strings.Contains(idle, "esc to interrupt") {
+		t.Fatalf("idle footer should not show the hint: %q", idle)
+	}
+	if !strings.Contains(run, "esc to interrupt") {
+		t.Fatalf("running footer missing hint: %q", run)
+	}
+}
+
+func TestFooterModeGlyphs(t *testing.T) {
+	t.Parallel()
+	auto := RenderFooter(plainOpts(), core.ModeAutonomous, 0, 0, 0, false)
+	if !strings.Contains(auto, "⏵⏵ auto mode on") {
+		t.Fatalf("auto footer: %q", auto)
+	}
+	guided := RenderFooter(plainOpts(), core.ModeGuided, 0, 0, 0, false)
+	if !strings.Contains(guided, "⏸ guided mode on") {
+		t.Fatalf("guided footer: %q", guided)
 	}
 }
 
@@ -155,7 +232,7 @@ func TestNextMode(t *testing.T) {
 
 func TestModeChipUpper(t *testing.T) {
 	t.Parallel()
-	got := RenderFooter(plainOpts(), core.ModeGuided, 0, 0, 0)
+	got := RenderFooter(plainOpts(), core.ModeGuided, 0, 0, 0, false)
 	if !strings.Contains(got, "GUIDED") {
 		t.Fatalf("got %q", got)
 	}

@@ -1,0 +1,111 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
+
+// slashCommand is one entry in the command menu. It mirrors the two-column
+// layout of the reference: name on the left, dim description on the right.
+type slashCommand struct {
+	Name        string
+	Description string
+}
+
+// slashCommands is the command surface exposed by the client. Commands are
+// real operations against the Agent API; none are decorative.
+var slashCommands = []slashCommand{
+	{Name: "/help", Description: "Show keyboard shortcuts and usage"},
+	{Name: "/agents", Description: "List registered agents"},
+	{Name: "/tasks", Description: "List recent tasks"},
+	{Name: "/sessions", Description: "List live sessions"},
+	{Name: "/watch", Description: "Stream events for a task id"},
+	{Name: "/mode", Description: "Cycle autonomy mode (same as shift+tab)"},
+	{Name: "/clear", Description: "Clear the visible transcript"},
+	{Name: "/quit", Description: "Exit evra"},
+}
+
+// slashMenu renders the filtered command list above the input rule, matching
+// the captured reference: the selected row carries the ❯ cursor, others are
+// indented, and the description sits in a second column.
+func slashMenu(filter string, selected int, width int, st styles) string {
+	matches := filterSlash(filter)
+	if len(matches) == 0 {
+		return ""
+	}
+	// Cap the visible rows; the list scrolls with selection.
+	const maxRows = 8
+	start := 0
+	if selected >= maxRows {
+		start = selected - maxRows + 1
+	}
+	end := start + maxRows
+	if end > len(matches) {
+		end = len(matches)
+	}
+	rows := matches[start:end]
+
+	// Column alignment: names padded to the longest visible name, capped.
+	nameWidth := 0
+	for _, c := range rows {
+		if w := lipgloss.Width(c.Name); w > nameWidth {
+			nameWidth = w
+		}
+	}
+	if nameWidth > 24 {
+		nameWidth = 24
+	}
+	if width > 0 && nameWidth+4 > width {
+		nameWidth = width - 4
+	}
+
+	var b strings.Builder
+	for i, c := range rows {
+		idx := start + i
+		cursor := "  "
+		if idx == selected {
+			cursor = st.accent.Render("❯ ")
+		}
+		name := c.Name
+		if pad := nameWidth - lipgloss.Width(name); pad > 0 {
+			name += strings.Repeat(" ", pad)
+		}
+		desc := truncate(c.Description, width-nameWidth-8)
+		line := fmt.Sprintf("%s%s  %s", cursor, name, desc)
+		if idx == selected {
+			b.WriteString(line)
+		} else {
+			b.WriteString(st.dim.Render(line))
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// filterSlash returns commands whose name contains the filter (case
+// insensitive). An empty filter returns everything.
+func filterSlash(filter string) []slashCommand {
+	f := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(filter, "/")))
+	if f == "" {
+		return slashCommands
+	}
+	var out []slashCommand
+	for _, c := range slashCommands {
+		if strings.Contains(strings.ToLower(c.Name), f) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// selectedSlash returns the command under the menu cursor, or ok=false when
+// nothing matches.
+func selectedSlash(filter string, selected int) (slashCommand, bool) {
+	matches := filterSlash(filter)
+	if selected < 0 || selected >= len(matches) {
+		return slashCommand{}, false
+	}
+	return matches[selected], true
+}

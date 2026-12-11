@@ -1,0 +1,45 @@
+
+
+❯ write a haiku about terminals and stream the response
+
+  Thought for 11s
+
+● Black screens bloom with light
+  Commands flow like swift rivers
+  Cursor waits at dawn
+
+✻ Worked for 11s · done 3:18 AM
+
+❯ run: ls -la
+
+  Thought for 5s, listed 1 directory
+
+● ls -la shows one file:
+
+  - bundle_strings.txt — 20,287,390 bytes (~19.4 MiB), readable and writable by owner/group.
+
+  Directory also contains . and ...
+
+✻ Crunched for 13s · done 3:19 AM
+
+❯ create a file named z.md containing "hello from claude code" using your Write tool, then read it back
+
+  Thought for 5s
+
+● Write(z.md)
+  ⎿  Wrote 1 line to z.md
+      1 hello from claude code
+
+  Thought for 3s, read 1 file
+
+● Created and read back z.md:
+
+  hello from claude code
+
+✻ Baked for 12s · done 3:20 AM
+                                                                                          ✔ Update installed · Restart to update
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [CAVEMAN]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 3 agents

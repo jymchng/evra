@@ -1,5 +1,9 @@
 # EVRA TUI — visual language
 
+The runtime behaviour documented here is validated against live captures of
+Claude Code v2.1.339 in `docs/tui-reference.md` (spinner timing, tool-call
+rendering, slash menu) and `evidence/06`–`10`.
+
 The `evra chat` / `evra run` client deliberately mirrors the visual language of
 Claude Code's terminal UI, because operators already have muscle memory for it.
 Reference captured interactively from Claude Code v2.1.339 running against a
@@ -79,14 +83,45 @@ fallback, no box drawing).
 
 | Key | Action |
 | --- | --- |
-| `Enter` | Submit input (when not empty). |
+| `Enter` | Submit input, or run the selected slash command. |
 | `Shift+Tab` | Cycle autonomy mode guided → adaptive → autonomous. |
 | `Ctrl+C` | Interrupt the running turn; press again to exit. |
 | `Ctrl+D` | Exit when input is empty. |
 | `Ctrl+L` | Clear the visible transcript (keeps server history). |
-| `Esc` | Close an overlay (approval, help). |
-| `↑` / `↓` | Scroll history. |
+| `Esc` | Close the slash menu or help overlay. |
+| `↑` / `↓` | Scroll history; navigate the slash menu while it is open. |
+| `Tab` | Complete the highlighted slash command. |
+| `/` | Open the slash-command menu (filters as you type). |
 | `?` | Toggle shortcut help. |
+
+## Slash commands
+
+All commands call the real API; none are decorative:
+
+| Command | Action |
+| --- | --- |
+| `/help` | Show keyboard shortcuts. |
+| `/agents` | List registered agents. |
+| `/tasks` | List recent tasks. |
+| `/sessions` | List live sessions. |
+| `/watch` | Stream events for a task id. |
+| `/mode` | Cycle the autonomy mode (same as shift+tab). |
+| `/clear` | Clear the visible transcript and restore the header. |
+| `/quit` | Exit evra. |
+
+## Working-state animation
+
+Measured from the reference (see `docs/tui-reference.md` §9):
+
+* Spinner glyphs `· ✢ ✳ ✶ ✻ ✽` advance every ~150ms with ±100ms jitter; the
+  cycle is timer-driven, not a fixed loop.
+* The working verb (`Pondering…`, `Brewing…`, `Orbiting…`, …) persists across
+  frames and rotates every ~4s.
+* A dim `⎿ Tip: …` line rotates under the spinner every ~8s.
+* The footer gains `· esc to interrupt` while a turn runs.
+* Tool calls render as `● ToolName(arg)` followed by `⎿ result` lines — the
+  same accent bullet as assistant messages, because they are part of the
+  conversation flow.
 
 Streaming output should append token deltas live under the `●` message, and the
 spinner should animate between the status line and the cost summary.

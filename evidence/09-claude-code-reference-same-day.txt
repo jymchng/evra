@@ -1,0 +1,45 @@
+
+
+❯ count slowly from 1 to 20 in words, one per line
+
+● one
+  two
+  three
+  four
+  five
+  six
+  seven
+  eight
+  nine
+  ten
+  eleven
+  twelve
+  thirteen
+  fourteen
+  fifteen
+  sixteen
+  seventeen
+  eighteen
+  nineteen
+  twenty
+
+✻ Worked for 4s · done 3:22 AM
+
+❯ write a 100 word paragraph about the sea
+
+  Thought for 12s
+
+● The sea is never still, even when its surface looks calm. Beneath shifting light, currents carry warmth, nutrients, and tiny
+  organisms across vast distances. Waves gather energy from wind, then spend it against cliffs, beaches, and reefs. Salt air
+  sharpens every breath, while gulls trace arcs above the foam. At dusk, water turns copper, violet, and deep blue, mirroring
+  clouds that drift toward the horizon. The sea feeds communities, shapes weather, and stores stories in shipwrecks, shells, and
+  harbors. Its beauty invites wonder, but its power demands respect. Each tide arrives carrying change, reminding us that life
+  moves with water.
+
+✻ Sautéed for 16s · done 3:22 AM
+                                                                                          ✔ Update installed · Restart to update
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [CAVEMAN]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 3 agents

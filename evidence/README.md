@@ -109,3 +109,20 @@ non-URLs with 422) and click counting.
 The first capture, [01-fastapi-run-budget-timeout.txt](01-fastapi-run-budget-timeout.txt),
 is retained as the before-fix evidence: the run spent its budget probing the
 environment and produced no files.
+
+## Added 2026-12-11 (TUI study)
+
+- `06-claude-code-spinner-samples.txt` — raw spinner frame samples at 250–350ms
+  intervals from two live turns. Key finding: the glyph cycle is *jittered*,
+  not a strict loop (adjacent duplicates like `✽→✽`, `·→·`), roughly 120–250ms
+  per frame, while the verb (`Boondoggling…`, `Orbiting…`, `Pondering…`,
+  `Clauding…`) persists across frames and rotates on a multi-second cadence.
+- `07-claude-code-tool-render.txt` — captured tool call rendering:
+  `● Write(z.md)` followed by `⎿  Wrote 1 line to z.md` and an indented,
+  line-numbered result preview. The tool call uses the same accent bullet as
+  assistant messages.
+- `docs/tui-reference.md` — the distilled reference: startup block,
+  conversation spacing, streaming state (spinner + `⎿ Tip:` line + footer
+  gaining `· esc to interrupt`), slash menu above the upper rule with a two
+  column layout and `❯` cursor, mode chips, resize reflow, palette, tool
+  rendering and the animation measurements.
