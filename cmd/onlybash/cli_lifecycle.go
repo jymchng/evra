@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
@@ -80,6 +81,9 @@ func runLogs(args []string, stdout, stderr io.Writer) int {
 	const tail = 16 << 10
 	if len(b) > tail {
 		b = b[len(b)-tail:]
+		if i := bytes.IndexByte(b, '\n'); i >= 0 {
+			b = b[i+1:] // start at a whole line
+		}
 	}
 	_, _ = stdout.Write(b)
 	return exitOK

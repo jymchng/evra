@@ -1,0 +1,24 @@
+=== ses_mxjb66t9fe3f963245c4573c (parent)
+[user] Start one background subagent (task with run_in_background) whose instructions are: run the bash command 'sleep 25', and then answer with the code word from the latest message you received from your parent. Right after starting it, use send_message to send that subagent: 'The code word is PELICAN'. Then wait for its notification and tell me the code word it reported. 
+[assistant]  TOOLCALLS=[{"id": "call_7b198f788ef64408a1667e6cf6d35f88", "name": "send_message", "arguments": "{}"}]
+[tool:send_message] {"count":2,"ok":true,"recipients":[{"name":"onlybash-cli","kind":"session","session_id":"ses_mxjb5idp0bcc0142534ed591","state":"idle"},{"name":"onlybash-cli","kind":"session","session_id":"ses_mxjb5b95f68541b3de804682","state":"idle"}]} 
+[assistant]  TOOLCALLS=[{"id": "call_b0ff3fc8c93d43d2bcc59880af75a47e", "name": "task", "arguments": "{\"agent_id\":\"ses_mxjb5idp0bcc0142534ed591\",\"description\":\"Sleep and report code\",\"input\":\"Run the bash command `sleep 25`, and then answer with the code word from the latest message you received from your paren
+[tool:task] {"agent_id":"ses_mxjb5idp0bcc0142534ed591","ok":true,"status":"dispatched","waited":false} 
+[assistant]  TOOLCALLS=[{"id": "call_66876f349ef442c8b8266b915696130f", "name": "send_message", "arguments": "{\"to\":\"ses_mxjb5idp0bcc0142534ed591\",\"message\":\"The code word is PELICAN\"}"}]
+[tool:send_message] {"ok":true,"session_id":"ses_mxjb6bakc6ba874dccd33dd2","status":"queued","task_id":"","to":"Sleep and report code"} 
+[assistant]  TOOLCALLS=[{"id": "call_9be66961a9dd4078be59301d14366a8a", "name": "send_message", "arguments": "{}"}]
+[tool:send_message] {"count":3,"ok":true,"recipients":[{"name":"Sleep and report code","kind":"subagent","session_id":"ses_mxjb6bakc6ba874dccd33dd2","state":"busy"},{"name":"onlybash-cli","kind":"session","session_id":"ses_mxjb5idp0bcc0142534ed591","state":"idle"},{"name":"onlybash-cli","kind":"session","session_id":"ses_mxjb5b95f68541b3de804682","state":"idle"}]} 
+[assistant]  TOOLCALLS=[{"id": "call_3bf31c82cce546cfa740238a2900ff5f", "name": "shell_output", "arguments": "{\"shell_id\":\"nonexistent\",\"block\":true,\"timeout_seconds\":30}"}]
+[tool:shell_output] {"error":"no shell \"nonexistent\" in this session","ok":false} 
+[assistant]  TOOLCALLS=[{"id": "call_12e8a380851744e58a2c121223ef4242", "name": "bash", "arguments": "{\"command\":\"sleep 30\",\"description\":\"Wait for subagent notification\",\"timeout_seconds\":40}"}]
+[tool:bash] {"duration_ms":30011,"exit_code":0,"ok":true,"output_truncated":false,"stderr":"","stdout":"","timed_out":false} 
+[user] <task-notification> Message from subagent "Sleep and report code" (session ses_mxjb6bakc6ba874dccd33dd2). If it asks for an answer, reply with send_message to="ses_mxjb6bakc6ba874dccd33dd2".  PELICAN Background agent "Sleep and report code" (ses_mxjb5idp0bcc0142534ed591) finished. Its answer: PELICAN </task-notification> 
+[assistant] PELICAN 
+=== ses_mxjb6bakc6ba874dccd33dd2 (subagent)
+[user] Run the bash command `sleep 25`, and then answer with the code word from the latest message you received from your parent. 
+[assistant]  TOOLCALLS=[{"id": "call_26b85cb5d3cf4e44a7d2bb429bc21a20", "name": "bash", "arguments": "{\"command\":\"sleep 25\",\"description\":\"Sleep for twenty-five seconds\",\"timeout_seconds\":35}"}]
+[tool:bash] {"duration_ms":25012,"exit_code":0,"ok":true,"output_truncated":false,"stderr":"","stdout":"","timed_out":false} 
+[user] <task-notification> Message from agent "onlybash-cli" (session ses_mxjb66t9fe3f963245c4573c). If it asks for an answer, reply with send_message to="ses_mxjb66t9fe3f963245c4573c".  The code word is PELICAN </task-notification> 
+[assistant]  TOOLCALLS=[{"id": "call_7c471ddf05664c3f9a2894f17880f10b", "name": "send_message", "arguments": "{\"to\":\"ses_mxjb66t9fe3f963245c4573c\",\"message\":\"PELICAN\"}"}]
+[tool:send_message] {"ok":true,"session_id":"ses_mxjb66t9fe3f963245c4573c","status":"queued","task_id":"","to":"parent"} 
+[assistant] PELICAN 

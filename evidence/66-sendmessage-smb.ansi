@@ -1,0 +1,42 @@
+[38;5;205m ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗[39m
+[38;5;205m██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║[39m
+[38;5;205m██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║[39m
+[38;5;205m██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║[39m
+[38;5;205m╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║[39m
+[38;5;205m ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝[39m
+
+                [38;5;241m── THE BASH-POWERED WORKSPACE ──[39m
+
+[1mOnlyBash v0.1.0-dev[0m[38;5;241m · codex-auto-review[39m
+[38;5;241m/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/smdemo[39m
+
+[38;5;205m❯ [39mUse send_message: first list who you can message, then send the most recent other session the question "What
+  is 23 times 4? Reply to me with the number." Then your turn.
+
+[38;5;205m● [39mSendMessage
+  [38;5;241m⎿ [39m [38;5;241m1 recipient[39m
+
+[38;5;205m● [39mSendMessage[38;5;241m(onlybash-cli)
+[39m  [38;5;241m⎿ [39m [38;5;241mMessage sent to onlybash-cli[39m
+[38;5;241mThought for 4s, used 2 tools[39m
+
+[38;5;205m● [39mDone.
+
+[38;5;241m✻ Brewed for 4s · 11.9k tokens · $0.04[39m
+
+[38;5;205m❯ [39mMessage from agent "onlybash-cli" (session ses_mxjb5b95f68541b3de804682). If it asks for an answer, reply
+  with send_message to="ses_mxjb5b95f68541b3de804682".
+
+  92
+
+[38;5;241mThought for 0s[39m
+
+[38;5;205m● [39m92
+
+[38;5;241m✻ Pondered for 0s · 3.6k tokens · $0.01[39m
+
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7mT[0m[38;5;240mry "how does <filepath> work?"[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [93m⏵⏵ auto mode on[38;5;241m (shift+tab to cycle) · ← for agents[39m
+

@@ -111,12 +111,16 @@ type model struct {
 	info           *infoSheet // /status, /usage, /goal sheet
 	mcpPanel       *mcpSheet  // the /mcp panel
 	// Session totals for /usage and /status.
-	launched      time.Time
-	sessCost      float64
-	sessTokens    int64
-	sessAPI       time.Duration
-	sessTurns     int
-	sessTools     map[string]int
+	launched   time.Time
+	sessCost   float64
+	sessTokens int64
+	sessAPI    time.Duration
+	sessTurns  int
+	sessTools  map[string]int
+	// openTool is the call whose tool row waits for its ⎿ result; notices
+	// arriving meanwhile are held so they do not split the row from it.
+	openTool      string
+	heldNotices   []string
 	askCalls      map[string]bool // ask_user_question and exit_plan_mode call ids (no tool row: the dialog and its answer show instead)
 	provider      string          // the agent's provider, as /model shows it
 	polling       bool            // an agentPollMsg tick is scheduled
@@ -937,6 +941,7 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		// The header fills the window and ends in "…" when cut.
 		avail := m.contentWidth() - len(toolDisplayName(name)) - 5
 		m.history = append(m.history, RenderTool(m.opts, name, toolPreviewN(name, ev.Data, max(10, avail))))
+		m.openTool = callID
 	case "tool.end":
 		callID, _ := ev.Data["tool_call_id"].(string)
 		if m.askCalls[callID] {
@@ -968,6 +973,9 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 			more, _ := ev.Data["more"].(float64)
 			m.history = append(m.history, RenderToolBlock(m.opts, summary, detail, anyStrings(ev.Data["stderr"]), int(more), failed))
 		}
+		if callID == m.openTool {
+			m.flushNotices()
+		}
 	case "subagent.progress":
 		m.applyAgentRowEvent(ev)
 	case "subagent.started", "subagent.finished":
@@ -986,14 +994,17 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 			m.history = append(m.history, line)
 		}
 	case "task.completed":
+		m.flushNotices()
 		return m, m.fetchResult(ev)
 	case "task.failed":
+		m.flushNotices()
 		msg, _ := ev.Data["error"].(string)
 		m.running = false
 		m.closeStream()
 		m.history = append(m.history, m.errorLine(msg))
 		return m, m.readEvent()
 	case "task.cancelled":
+		m.flushNotices()
 		m.running = false
 		m.closeStream()
 		m.history = append(m.history, m.styles.yellow.Render("■ cancelled")+"\n\n")
@@ -1073,6 +1084,9 @@ func (m *model) finishTurn(final *core.Event, res *client.TaskResult, err error)
 // refreshAgentsCmd is a no-op placeholder retained for tests.
 
 func (m *model) closeStream() {
+	if m.openTool != "" || len(m.heldNotices) > 0 {
+		m.flushNotices() // the turn is over: nothing more to wait for
+	}
 	if m.stream != nil {
 		m.stream.Close()
 		m.stream = nil
@@ -1471,4 +1485,21 @@ func (m model) pushPermission() tea.Cmd {
 		_ = c.SetPermissionMode(ctx, sid, string(p))
 		return nil
 	}
+}
+
+// addNotice appends a transcript notice (an agent finished, …), or holds
+// it while a tool row still waits for its result.
+func (m *model) addNotice(s string) {
+	if m.openTool != "" && m.running {
+		m.heldNotices = append(m.heldNotices, s)
+		return
+	}
+	m.history = append(m.history, s)
+}
+
+// flushNotices writes the held notices once the open tool row is complete.
+func (m *model) flushNotices() {
+	m.openTool = ""
+	m.history = append(m.history, m.heldNotices...)
+	m.heldNotices = nil
 }

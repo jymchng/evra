@@ -274,3 +274,15 @@ func TestTruncateRunes(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// --help on the daemon commands prints help and does nothing else (it
+// used to stop or restart the daemon).
+func TestCLIDaemonCommandsHelp(t *testing.T) {
+	t.Parallel()
+	for _, c := range []string{"status", "restart", "stop", "logs"} {
+		code, out, _ := run(c, "--help")
+		if code != exitOK || !strings.HasPrefix(out, "usage: onlybash "+c) {
+			t.Fatalf("%s --help: code %d out %q", c, code, out)
+		}
+	}
+}

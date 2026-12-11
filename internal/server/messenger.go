@@ -176,8 +176,15 @@ func (m *messenger) Send(ctx context.Context, to, message string) (*runtime.Deli
 // or as a unique name prefix.
 func matchRecipient(all []*recipient, to string) *recipient {
 	want := strings.ToLower(strings.TrimSpace(to))
+	// A session id names exactly one recipient: it wins over names and
+	// aliases, which other agents may share.
 	for _, r := range all {
-		if strings.ToLower(r.SessionID) == want || strings.ToLower(r.Name) == want {
+		if strings.ToLower(r.SessionID) == want {
+			return r
+		}
+	}
+	for _, r := range all {
+		if strings.ToLower(r.Name) == want {
 			return r
 		}
 		for _, a := range r.aliases {

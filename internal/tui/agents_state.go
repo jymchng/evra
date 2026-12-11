@@ -404,7 +404,7 @@ func (m *model) noteTransition(old, cur subagentEntry, now time.Time) {
 		return
 	}
 	delete(m.stopRequested, cur.TaskID)
-	m.history = append(m.history, renderAgentNotice(m.styles, cur, now))
+	m.addNotice(renderAgentNotice(m.styles, cur, now))
 	if cur.Background && !stopped && !m.running {
 		// Finished while main is idle: start a turn so it hears (a run in
 		// progress is told by the server itself).

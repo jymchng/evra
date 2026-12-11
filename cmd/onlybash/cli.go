@@ -32,6 +32,12 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		}
 		return serverEntrypoint(rest)
 	default:
+		if h, ok := simpleHelp[cmd]; ok && wantsHelp(rest) {
+			// These take no arguments; --help must not stop or restart
+			// the daemon.
+			fmt.Fprintf(stdout, "usage: onlybash %s\n\n%s\n", cmd, h)
+			return 0
+		}
 		if fn, ok := subcommands[cmd]; ok {
 			return fn(rest, stdout, stderr)
 		}
@@ -122,4 +128,21 @@ Environment (overrides settings):
   ONLYBASH_TRANSPORT, ONLYBASH_DB_URL, ONLYBASH_EXECUTOR, ONLYBASH_API_TOKEN
 `)
 	return b.String()
+}
+
+// simpleHelp is the help of the commands that take no arguments.
+var simpleHelp = map[string]string{
+	"status":  "Show the per-user daemon: pid, version, url, uptime, log file.",
+	"restart": "Restart the daemon so it picks up a new binary, settings or credentials.",
+	"stop":    "Stop the daemon (it starts again with the next onlybash command).",
+	"logs":    "Print the daemon log.",
+}
+
+func wantsHelp(args []string) bool {
+	for _, a := range args {
+		if a == "-h" || a == "--help" || a == "-help" || a == "help" {
+			return true
+		}
+	}
+	return false
 }

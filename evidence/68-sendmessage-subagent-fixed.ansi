@@ -1,0 +1,46 @@
+[38;5;205m██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║[39m
+[38;5;205m██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║[39m
+[38;5;205m██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║[39m
+[38;5;205m╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║[39m
+[38;5;205m ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝[39m
+
+                [38;5;241m── THE BASH-POWERED WORKSPACE ──[39m
+
+[1mOnlyBash v0.1.0-dev[0m[38;5;241m · codex-auto-review[39m
+[38;5;241m/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/smdemo[39m
+
+[38;5;205m❯ [39mStart one background subagent (task with run_in_background) whose instructions are: run the bash command
+  'sleep 25', and then answer with the code word from the latest message you received from your parent. Right
+  after starting it, use send_message to send that subagent: 'The code word is PELICAN'. Then wait for its
+  notification and tell me the code word it reported.
+
+[38;5;205m● [39mSendMessage
+  [38;5;241m⎿ [39m [38;5;241m0 recipients[39m
+
+[38;5;205m● [39mAgent[38;5;241m(Sleep then report code)[39m
+  [38;5;241m⎿ [39m [38;5;241mBackgrounded agent (↓ to manage · ctrl+o to view)[39m
+
+[38;5;205m● [39mSendMessage[38;5;241m(subagent)[39m
+  [38;5;241m⎿ [39m [38;5;241mMessage sent to Sleep then report code (it reads it before its next step)[39m
+
+[38;5;205m● [39mBashOutput
+  [38;5;241m⎿ [39m [38;5;203mError: no shell "nonexistent" in this session[39m
+
+[38;5;205m● [39mSendMessage[38;5;241m(subagent)[39m
+  [38;5;241m⎿ [39m [38;5;241mMessage sent to Sleep then report code (it reads it before its next step)[39m
+
+[38;5;205m● [39mBash[38;5;241m(sleep 30)[39m
+  [38;5;241m⎿ [39m [38;5;241m(No output)[39m
+
+[38;5;42m●[39m Agent "Sleep then report code" finished[38;5;241m · 29s[39m
+
+[38;5;241mThought for 43s, ran 1 shell command, ran 1 agent, used 4 tools · [38;5;203m1 failed[39m
+
+[38;5;205m● [39mPELICAN
+
+[38;5;241m✻ Brewed for 43s · 29.2k tokens · $0.09[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [38;5;240mTry "how does <filepath> work?"[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [93m⏵⏵ auto mode on[38;5;241m (shift+tab to cycle) · ← for agents[39m
+

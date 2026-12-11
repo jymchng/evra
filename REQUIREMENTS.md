@@ -19,6 +19,7 @@ Newest additions are at the end of each section.
 | P9 | Skills and MCP servers, studied from Claude Code and configured the same way (`SKILL.md`, `.mcp.json`, `mcpServers`, scopes, approval). | ✅ v0.8.22 |
 | P10 | Claude Code's ask-user tool (AskUserQuestion) in OnlyBash. | ✅ |
 | P12 | A `send_message` tool, as Claude Code's SendMessage: the agent messages its own subagents and other sessions on this machine (now); remote sessions later. | ✅ (send_message: own subagents, parent, other sessions on this machine; remote sessions remain future work; evidence/63) |
+| P22 | Fix SendMessage routing found while proving it: a session id must reach that session; `task` must not accept a session id as `agent_id`; a background agent's notice must not split a tool row from its result. | ✅ (evidence/66, 68) |
 | P13 | The harness's tool set, as Claude Code's: Skills, MCPs, Bash (background and foreground), Subagent / Agent, AskUserQuestion, SendMessage, **WebSearch**, **WebFetch** (implement the missing ones). | 🚧 (WebSearch, WebFetch done; SendMessage next) |
 | P14 | Claude Code's permission modes, cycled with shift+tab: auto mode on, bypass permissions on, manual mode on, accept edits on, plan mode on. | ✅ (bypass only with `--dangerously-skip-permissions`; evidence/64, 65) |
 | P15 | Slash commands: /autocompact, /compact, /model, /status, /clear, /exit, /skills, /mcp, /usage, /goal (add `/exit`). | ⏳ |
@@ -81,5 +82,5 @@ Newest additions are at the end of each section.
 | R6 | Never commit the `.txt` session transcripts; commit everything else. | ✅ (standing rule) |
 | R7 | Cut a new release after changes; install the build locally when asked. | ✅ (standing rule) |
 | R8 | Evidence (screenshots via tmux, e.g. building a FastAPI URL shortener in a tmp directory) goes in `evidence/`. | ✅ |
-| R10 | Test that every OnlyBash command works (CLI subcommands, TUI slash commands), with evidence. | ⏳ (with D3) |
+| R10 | Test that every OnlyBash command works (CLI subcommands, TUI slash commands), with evidence. | 🚧 CLI ✅ (`scripts/cli-smoke.sh`, 52/52, evidence/67); TUI slash commands next |
 | R9 | Save all screenshots: every tmux capture taken while studying Claude Code (`research/claude-code-agent-ux/screenshots/`) or verifying OnlyBash (`evidence/`) is kept in the repository. | ✅ (standing rule) |

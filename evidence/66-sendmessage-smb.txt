@@ -1,0 +1,42 @@
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · codex-auto-review
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/smdemo
+
+❯ Use send_message: first list who you can message, then send the most recent other session the question "What
+  is 23 times 4? Reply to me with the number." Then your turn.
+
+● SendMessage
+  ⎿  1 recipient
+
+● SendMessage(onlybash-cli)
+  ⎿  Message sent to onlybash-cli
+Thought for 4s, used 2 tools
+
+● Done.
+
+✻ Brewed for 4s · 11.9k tokens · $0.04
+
+❯ Message from agent "onlybash-cli" (session ses_mxjb5b95f68541b3de804682). If it asks for an answer, reply
+  with send_message to="ses_mxjb5b95f68541b3de804682".
+
+  92
+
+Thought for 0s
+
+● 92
+
+✻ Pondered for 0s · 3.6k tokens · $0.01
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
