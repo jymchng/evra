@@ -343,21 +343,37 @@ func RenderCost(o Options, verb string, elapsed time.Duration, tokens int64, cos
 // RenderInputFrame renders the two rules and the prompt line. While a turn is
 // running the footer gains the "esc to interrupt" hint, matching the reference.
 func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode, running bool, agents int) string {
+	return RenderInputFrameLines(o, []string{input}, width, mode, running, agents)
+}
+
+// RenderInputFrameLines renders a multi-line input area: one row per line, with
+// the prompt glyph only on the first, mirroring the reference's growing input.
+func RenderInputFrameLines(o Options, lines []string, width int, mode core.AutonomyMode, running bool, agents int) string {
 	st := newStyles(o.Plain)
 	if width <= 0 {
 		width = 80
 	}
 	var b strings.Builder
-	// input carries the textinput's own rendered view (prompt glyph + text +
-	// cursor). In plain mode strip any ANSI it may contain.
-	if o.Plain {
-		input = stripANSI(input)
-		rule := strings.Repeat("-", width)
-		b.WriteString(rule + "\n" + input + "\n" + rule + "\n")
-	} else {
-		rule := strings.Repeat("─", width)
-		b.WriteString(st.dim.Render(rule) + "\n" + input + "\n" + st.dim.Render(rule) + "\n")
+	if len(lines) == 0 {
+		lines = []string{""}
 	}
+	ruleText := strings.Repeat("─", width)
+	rule := ruleText
+	if o.Plain {
+		rule = strings.Repeat("-", width)
+	}
+	b.WriteString(st.dim.Render(rule) + "\n")
+	for i, line := range lines {
+		if o.Plain {
+			line = stripANSI(line)
+		}
+		if i > 0 {
+			// Continuation rows align under the prompt glyph in both modes.
+			line = "  " + line
+		}
+		b.WriteString(line + "\n")
+	}
+	b.WriteString(st.dim.Render(rule) + "\n")
 	b.WriteString(RenderFooter(o, mode, 0, 0, agents, running))
 	return b.String()
 }
