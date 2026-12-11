@@ -1,7 +1,7 @@
 # Binaries
 /bin/
 /dist/
-/evra
+/onlybash
 *.exe
 *.test
 *.out
@@ -12,7 +12,7 @@
 *.swp
 
 # Local runtime state
-.evra/
+.onlybash/
 data/
 workspaces/
 transcript*.json
@@ -32,4 +32,4 @@ node_modules/
 .sxh-worktrees/
 
 # Stray local build artifacts
-/evra
+/onlybash

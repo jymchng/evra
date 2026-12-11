@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/config"
-	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/model"
 )
 
 // TestAgentLifecycle covers create, list, get, patch and delete.

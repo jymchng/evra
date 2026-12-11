@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // Errors surfaced by the fabric.

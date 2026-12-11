@@ -1,4 +1,4 @@
-// Package api implements the EVRA Agent API.
+// Package api implements the OnlyBash Agent API.
 //
 // The API is the external management and communication layer: agents, sessions,
 // tasks, events (including SSE streaming), artifacts, approvals and fabric

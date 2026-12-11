@@ -9,10 +9,10 @@ import (
 func TestLoadDefaults(t *testing.T) {
 	// Clear everything this test depends on.
 	for _, k := range []string{
-		"EVRA_API_ADDR", "EVRA_MACHINE_ID", "EVRA_DATA_DIR", "EVRA_API_TOKEN",
-		"EVRA_PROVIDER", "EVRA_MODEL", "EVRA_API_KEY", "EVRA_BASE_URL",
-		"EVRA_TRANSPORT", "EVRA_NATS_URL", "EVRA_DB_URL", "EVRA_EXECUTOR",
-		"EVRA_LEASE_TTL", "EVRA_SANDBOX_NETWORK", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
+		"ONLYBASH_API_ADDR", "ONLYBASH_MACHINE_ID", "ONLYBASH_DATA_DIR", "ONLYBASH_API_TOKEN",
+		"ONLYBASH_PROVIDER", "ONLYBASH_MODEL", "ONLYBASH_API_KEY", "ONLYBASH_BASE_URL",
+		"ONLYBASH_TRANSPORT", "ONLYBASH_NATS_URL", "ONLYBASH_DB_URL", "ONLYBASH_EXECUTOR",
+		"ONLYBASH_LEASE_TTL", "ONLYBASH_SANDBOX_NETWORK", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
 	} {
 		t.Setenv(k, "")
 	}
@@ -48,8 +48,8 @@ func TestLoadDefaults(t *testing.T) {
 }
 
 func TestAPIKeyFallback(t *testing.T) {
-	t.Setenv("EVRA_PROVIDER", "anthropic")
-	t.Setenv("EVRA_API_KEY", "")
+	t.Setenv("ONLYBASH_PROVIDER", "anthropic")
+	t.Setenv("ONLYBASH_API_KEY", "")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-test")
 	cfg, err := Load()
 	if err != nil {
@@ -59,7 +59,7 @@ func TestAPIKeyFallback(t *testing.T) {
 		t.Fatalf("APIKey = %q", cfg.APIKey)
 	}
 
-	t.Setenv("EVRA_PROVIDER", "openai")
+	t.Setenv("ONLYBASH_PROVIDER", "openai")
 	t.Setenv("OPENAI_API_KEY", "sk-openai")
 	cfg, err = Load()
 	if err != nil {
@@ -95,14 +95,14 @@ func TestValidateAcceptsKnownEnums(t *testing.T) {
 }
 
 func TestBadLeaseTTL(t *testing.T) {
-	t.Setenv("EVRA_LEASE_TTL", "not-a-duration")
-	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "EVRA_LEASE_TTL") {
+	t.Setenv("ONLYBASH_LEASE_TTL", "not-a-duration")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ONLYBASH_LEASE_TTL") {
 		t.Fatalf("want lease error, got %v", err)
 	}
 }
 
 func TestBadSandboxNetwork(t *testing.T) {
-	t.Setenv("EVRA_SANDBOX_NETWORK", "sometimes")
+	t.Setenv("ONLYBASH_SANDBOX_NETWORK", "sometimes")
 	if _, err := Load(); err == nil {
 		t.Fatal("want error for invalid boolean")
 	}
@@ -110,7 +110,7 @@ func TestBadSandboxNetwork(t *testing.T) {
 
 func TestSandboxNetworkParsing(t *testing.T) {
 	for _, v := range []string{"1", "true", "yes", "on"} {
-		t.Setenv("EVRA_SANDBOX_NETWORK", v)
+		t.Setenv("ONLYBASH_SANDBOX_NETWORK", v)
 		cfg, err := Load()
 		if err != nil {
 			t.Fatalf("%q: %v", v, err)
@@ -120,7 +120,7 @@ func TestSandboxNetworkParsing(t *testing.T) {
 		}
 	}
 	for _, v := range []string{"0", "false", "no", "off", ""} {
-		t.Setenv("EVRA_SANDBOX_NETWORK", v)
+		t.Setenv("ONLYBASH_SANDBOX_NETWORK", v)
 		cfg, err := Load()
 		if err != nil {
 			t.Fatalf("%q: %v", v, err)

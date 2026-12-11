@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jymchng/evra/internal/model"
-	"github.com/jymchng/evra/internal/sandbox"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/sandbox"
 )
 
 // bashArgs is the documented argument object for the bash tool.

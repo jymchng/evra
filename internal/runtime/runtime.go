@@ -9,9 +9,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
-	"github.com/jymchng/evra/internal/sandbox"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/sandbox"
 )
 
 // Errors surfaced by the runtime.

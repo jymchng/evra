@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jymchng/evra/internal/runtime"
+	"github.com/jymchng/onlybash/internal/runtime"
 )
 
 func TestWorkspaceArtifactChecksum(t *testing.T) {

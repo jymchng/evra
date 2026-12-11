@@ -25,7 +25,7 @@ var slashCommands = []slashCommand{
 	{Name: "/watch", Description: "Stream Events for a Task"},
 	{Name: "/mode", Description: "Cycle Autonomy Mode (Shift+Tab)"},
 	{Name: "/clear", Description: "Clear the Visible Transcript"},
-	{Name: "/quit", Description: "Exit EVRA"},
+	{Name: "/quit", Description: "Exit OnlyBash"},
 }
 
 // slashMenu renders the filtered command list above the input rule, matching

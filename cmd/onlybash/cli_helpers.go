@@ -16,8 +16,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/jymchng/evra/internal/client"
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // Exit codes returned by runCLI and every subcommand.
@@ -37,8 +37,8 @@ type commonFlags struct {
 // addCommon registers --server, --token and --json on fs. Defaults come from
 // the environment so the global flags may also be set once per shell.
 func addCommon(fs *flag.FlagSet, cf *commonFlags) {
-	fs.StringVar(&cf.server, "server", envOr("EVRA_SERVER", "http://localhost:8080"), "API base URL")
-	fs.StringVar(&cf.token, "token", os.Getenv("EVRA_API_TOKEN"), "bearer token for the API")
+	fs.StringVar(&cf.server, "server", envOr("ONLYBASH_SERVER", "http://localhost:8080"), "API base URL")
+	fs.StringVar(&cf.token, "token", os.Getenv("ONLYBASH_API_TOKEN"), "bearer token for the API")
 	fs.BoolVar(&cf.json, "json", false, "emit machine-readable JSON")
 }
 
@@ -83,13 +83,13 @@ func parseFlags(fs *flag.FlagSet, args []string, stderr io.Writer) (int, bool, [
 
 // usageError prints a usage message and returns exitUsage.
 func usageError(stderr io.Writer, format string, args ...any) int {
-	fmt.Fprintf(stderr, "evra: "+format+"\n", args...)
+	fmt.Fprintf(stderr, "onlybash: "+format+"\n", args...)
 	return exitUsage
 }
 
 // fail prints err and returns exitError. API errors already carry context.
 func fail(stderr io.Writer, err error) int {
-	fmt.Fprintln(stderr, "evra:", err)
+	fmt.Fprintln(stderr, "onlybash:", err)
 	return exitError
 }
 
@@ -155,16 +155,16 @@ func (s style) accent(text string) string {
 
 // defaultModel resolves the model for ephemeral agents.
 func defaultModel() string {
-	return envOr("EVRA_MODEL", "claude-sonnet-5-5")
+	return envOr("ONLYBASH_MODEL", "claude-sonnet-5-5")
 }
 
 // defaultProvider resolves the provider for ephemeral agents.
 func defaultProvider() string {
-	return envOr("EVRA_PROVIDER", "anthropic")
+	return envOr("ONLYBASH_PROVIDER", "anthropic")
 }
 
 // ensureAgent returns agentID, or creates an ephemeral agent when it is empty.
-// It is used by `evra run` and `evra chat` so both work without prior setup.
+// It is used by `onlybash run` and `onlybash chat` so both work without prior setup.
 func ensureAgent(ctx context.Context, c *client.Client, agentRef, model, provider, mode string) (string, error) {
 	if agentRef != "" {
 		return resolveAgent(ctx, c, agentRef)
@@ -177,7 +177,7 @@ func ensureAgent(ctx context.Context, c *client.Client, agentRef, model, provide
 	}
 	exec := coreDefaultExecution(mode)
 	ag, err := c.CreateAgent(ctx, client.AgentCreate{
-		Name:      "evra-cli",
+		Name:      "onlybash-cli",
 		Model:     model,
 		Provider:  provider,
 		Runtime:   "freehand",

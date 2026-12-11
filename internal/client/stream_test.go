@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // drainEvents reads events until the stream closes or ctx expires, returning

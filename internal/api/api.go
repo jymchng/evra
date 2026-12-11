@@ -1,4 +1,4 @@
-// Package api implements the EVRA Agent API: the external management and
+// Package api implements the OnlyBash Agent API: the external management and
 // communication layer. It defines the contract between the outside world and an
 // agent, never the agent's internal workflow.
 package api
@@ -7,10 +7,10 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/jymchng/evra/internal/config"
-	"github.com/jymchng/evra/internal/fabric"
-	"github.com/jymchng/evra/internal/runtime"
-	"github.com/jymchng/evra/internal/store"
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/fabric"
+	"github.com/jymchng/onlybash/internal/runtime"
+	"github.com/jymchng/onlybash/internal/store"
 )
 
 // Deps are the collaborators the API needs. Everything is injected.

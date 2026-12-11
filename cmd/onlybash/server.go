@@ -8,8 +8,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/jymchng/evra/internal/config"
-	"github.com/jymchng/evra/internal/server"
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/server"
 )
 
 func init() { serverEntrypoint = serverMain }
@@ -17,7 +17,7 @@ func init() { serverEntrypoint = serverMain }
 // serverEntrypoint is set here and consumed by the CLI dispatcher.
 var serverEntrypoint func([]string) int
 
-// runServer starts the EVRA API server until interrupted.
+// runServer starts the OnlyBash API server until interrupted.
 func runServer(args []string) error {
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
 	addr := fs.String("addr", "", "listen address (default :8080)")
@@ -43,7 +43,7 @@ func runServer(args []string) error {
 	}
 	defer srv.Close()
 
-	slog.Info("evra server listening",
+	slog.Info("onlybash server listening",
 		"addr", cfg.APIAddr,
 		"transport", cfg.Transport,
 		"provider", cfg.Provider,

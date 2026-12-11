@@ -25,8 +25,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/jymchng/evra/internal/client"
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 const (

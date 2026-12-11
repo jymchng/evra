@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Start EVRA locally with sane development defaults.
+# Start OnlyBash locally with sane development defaults.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export EVRA_TRANSPORT="${EVRA_TRANSPORT:-memory}"
-export EVRA_EXECUTOR="${EVRA_EXECUTOR:-local}"
-exec go run ./cmd/evra server "$@"
+export ONLYBASH_TRANSPORT="${ONLYBASH_TRANSPORT:-memory}"
+export ONLYBASH_EXECUTOR="${ONLYBASH_EXECUTOR:-local}"
+exec go run ./cmd/onlybash server "$@"

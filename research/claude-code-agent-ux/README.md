@@ -1,5 +1,9 @@
 # Claude Code agent UX: research and replication in EVRA
 
+> **Naming:** this research was done when the project was called **EVRA**. It
+> has since been renamed **OnlyBash** (binary `onlybash`). The reports and
+> captures keep the name as recorded.
+
 This directory holds the evidence, specification and reports for reproducing
 Claude Code's subagent and agent-management experience in EVRA.
 

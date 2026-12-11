@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package e2e exercises EVRA end to end with the fake model provider: a real
+// Package e2e exercises OnlyBash end to end with the fake model provider: a real
 // HTTP server, the real store and fabric, and a scripted model. No network
 // access is required.
 package e2e
@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/config"
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
-	"github.com/jymchng/evra/internal/server"
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/server"
 )
 
-// harness boots an in-process EVRA server with a fake provider.
+// harness boots an in-process OnlyBash server with a fake provider.
 type harness struct {
 	t      *testing.T
 	srv    *server.Server

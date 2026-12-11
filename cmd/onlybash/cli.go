@@ -27,7 +27,7 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "server":
 		if serverEntrypoint == nil {
-			fmt.Fprintln(stderr, "evra server: not linked")
+			fmt.Fprintln(stderr, "onlybash server: not linked")
 			return 1
 		}
 		return serverEntrypoint(rest)
@@ -35,12 +35,12 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		if fn, ok := subcommands[cmd]; ok {
 			return fn(rest, stdout, stderr)
 		}
-		fmt.Fprintf(stderr, "evra: unknown command %q\n\n%s\n", cmd, usage())
+		fmt.Fprintf(stderr, "onlybash: unknown command %q\n\n%s\n", cmd, usage())
 		return 2
 	}
 }
 
-// hoistGlobalFlags lets `evra --server URL agent create ...` work by moving
+// hoistGlobalFlags lets `onlybash --server URL agent create ...` work by moving
 // global flags to just after the command words (at most two: command and
 // subcommand), where each subcommand's flag parser expects them. Flags already
 // in the right place are left untouched.
@@ -82,10 +82,10 @@ var subcommands = map[string]func([]string, io.Writer, io.Writer) int{}
 
 func usage() string {
 	var b strings.Builder
-	b.WriteString(`evra — autonomous agent infrastructure
+	b.WriteString(`onlybash — autonomous agent infrastructure
 
 Usage:
-  evra <command> [flags] [args]
+  onlybash <command> [flags] [args]
 
 Commands:
   server     Run the Agent API server
@@ -103,8 +103,8 @@ Global flags:
   --json         Emit machine-readable JSON
 
 Environment:
-  EVRA_API_ADDR, EVRA_PROVIDER, EVRA_MODEL, EVRA_API_KEY,
-  EVRA_TRANSPORT, EVRA_DB_URL, EVRA_EXECUTOR, EVRA_API_TOKEN
+  ONLYBASH_API_ADDR, ONLYBASH_PROVIDER, ONLYBASH_MODEL, ONLYBASH_API_KEY,
+  ONLYBASH_TRANSPORT, ONLYBASH_DB_URL, ONLYBASH_EXECUTOR, ONLYBASH_API_TOKEN
 `)
 	return b.String()
 }

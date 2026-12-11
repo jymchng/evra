@@ -40,6 +40,7 @@ JetStream, Unix Domain Sockets, gRPC or an A2A adapter.
 | --- | --- |
 | lifecycle | `session.created`, `session.status`, `session.heartbeat`, `session.pause`, `session.resume`, `session.close` |
 | task | `task.submit`, `task.accepted`, `task.progress`, `task.result`, `task.completed`, `task.failed`, `task.cancel` |
+| subagent | `subagent.started`, `subagent.finished`: recorded on the parent task when it delegates through the `task` tool (see `docs/api.md`, "Subagent lifecycle events") |
 | delegation | `task.delegation.request`, `task.delegation.response`, `task.delegation.cancel` |
 | memory | `memory.updated` |
 | artifacts | `artifact.created`, `artifact.available` |

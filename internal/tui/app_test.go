@@ -12,8 +12,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/jymchng/evra/internal/client"
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // keyMsg builds a tea.KeyMsg for the given key string.
@@ -88,7 +88,7 @@ func TestPlainRendererStreamsTurn(t *testing.T) {
 	}
 	got := out.String()
 	for _, want := range []string{
-		"EVRA v0.1.0",
+		"OnlyBash v0.1.0",
 		"❯ explain this repository",
 		"● The repository is a Go agent runtime.",
 	} {

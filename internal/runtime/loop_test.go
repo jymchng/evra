@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
-	"github.com/jymchng/evra/internal/runtime"
-	"github.com/jymchng/evra/internal/sandbox"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/runtime"
+	"github.com/jymchng/onlybash/internal/sandbox"
 )
 
 // fakeProvider replays scripted turns in order.

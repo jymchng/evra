@@ -5,16 +5,16 @@ import (
 	"io"
 	"os"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/tui"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/tui"
 )
 
 func init() { subcommands["chat"] = runChat }
 
-// runChat implements `evra chat`: it starts the Claude-Code-styled terminal
-// client against the configured EVRA server.
+// runChat implements `onlybash chat`: it starts the Claude-Code-styled terminal
+// client against the configured OnlyBash server.
 func runChat(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra chat", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash chat", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 	agent := fs.String("agent", "", "agent id (an ephemeral agent is created when empty)")

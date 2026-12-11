@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 func newWorkspace(t *testing.T) string {
@@ -284,12 +284,12 @@ func TestLocalOutputCap(t *testing.T) {
 func TestLocalEnvAllowList(t *testing.T) {
 	t.Parallel()
 	ws := newWorkspace(t)
-	l := NewLocal(Policy{Workspace: ws, AllowedEnv: []string{"EVRA_TEST_VAR"}})
+	l := NewLocal(Policy{Workspace: ws, AllowedEnv: []string{"ONLYBASH_TEST_VAR"}})
 	t.Cleanup(func() { _ = l.Close() })
 
 	res, err := l.Exec(context.Background(), ExecRequest{
-		Command: "printf '%s' \"$EVRA_TEST_VAR\"",
-		Env:     map[string]string{"EVRA_TEST_VAR": "visible", "SECRET": "hidden"},
+		Command: "printf '%s' \"$ONLYBASH_TEST_VAR\"",
+		Env:     map[string]string{"ONLYBASH_TEST_VAR": "visible", "SECRET": "hidden"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -311,12 +311,12 @@ func TestLocalEnvAllowList(t *testing.T) {
 }
 
 func TestLocalInheritedHostEnvNotLeaked(t *testing.T) {
-	t.Setenv("EVRA_HOST_SECRET", "topsecret")
+	t.Setenv("ONLYBASH_HOST_SECRET", "topsecret")
 	ws := newWorkspace(t)
 	l := NewLocal(Policy{Workspace: ws})
 	t.Cleanup(func() { _ = l.Close() })
 
-	res, err := l.Exec(context.Background(), ExecRequest{Command: "printf '%s' \"$EVRA_HOST_SECRET\""})
+	res, err := l.Exec(context.Background(), ExecRequest{Command: "printf '%s' \"$ONLYBASH_HOST_SECRET\""})
 	if err != nil {
 		t.Fatal(err)
 	}

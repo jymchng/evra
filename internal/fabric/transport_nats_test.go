@@ -11,13 +11,13 @@ import (
 
 	"github.com/nats-io/nats.go"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
-// natsTestURL returns the server tests may use. EVRA_TEST_NATS_URL overrides
+// natsTestURL returns the server tests may use. ONLYBASH_TEST_NATS_URL overrides
 // the default local server.
 func natsTestURL() string {
-	if u := os.Getenv("EVRA_TEST_NATS_URL"); u != "" {
+	if u := os.Getenv("ONLYBASH_TEST_NATS_URL"); u != "" {
 		return u
 	}
 	return "nats://127.0.0.1:4222"
@@ -70,7 +70,7 @@ func TestNATSPublishSubscribeBestEffort(t *testing.T) {
 	}
 	defer tr.Close()
 
-	subject := uniqueSubject("evra.test.besteffort")
+	subject := uniqueSubject("onlybash.test.besteffort")
 	got := make(chan *core.Message, 1)
 	sub, err := tr.Subscribe(context.Background(), core.Endpoint{Subject: subject}, func(_ context.Context, m *core.Message) error {
 		got <- m
@@ -105,7 +105,7 @@ func TestNATSWildcardBroadcast(t *testing.T) {
 	}
 	defer tr.Close()
 
-	base := uniqueSubject("evra.test.broadcast")
+	base := uniqueSubject("onlybash.test.broadcast")
 	var count atomic.Int32
 	sub, err := tr.Subscribe(context.Background(), core.Endpoint{Subject: base + ".*"}, func(context.Context, *core.Message) error {
 		count.Add(1)
@@ -244,9 +244,9 @@ func TestNATSDurableAndBestEffortShareInbox(t *testing.T) {
 func TestConsumerName(t *testing.T) {
 	t.Parallel()
 	tests := map[string]string{
-		"agent.session.ses_1.inbox": "evra_agent_session_ses_1_inbox",
-		"agent.session.*.inbox":     "evra_agent_session_x_inbox",
-		"agent.>":                   "evra_agent_x",
+		"agent.session.ses_1.inbox": "onlybash_agent_session_ses_1_inbox",
+		"agent.session.*.inbox":     "onlybash_agent_session_x_inbox",
+		"agent.>":                   "onlybash_agent_x",
 	}
 	for in, want := range tests {
 		if got := consumerName(in); got != want {

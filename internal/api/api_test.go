@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/config"
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/store"
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/store"
 )
 
 func newTestAPI(t *testing.T) (*Server, *store.Memory) {

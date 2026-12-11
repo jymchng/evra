@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
 )
 
 // PromptContext is the environment description handed to BuildSystemPrompt.
@@ -51,7 +51,7 @@ func BuildSystemPrompt(p PromptContext) string {
 	}
 	var b strings.Builder
 
-	b.WriteString("You are an EVRA agent running on the Freehand runtime. EVRA is autonomous agent infrastructure: it provides a workspace, tools, an editable transcript and enforced budgets, and leaves strategy entirely to you. You decide what to investigate, which tools to use, what to write, and when the task is complete.\n\n")
+	b.WriteString("You are an OnlyBash agent running on the Freehand runtime. OnlyBash is autonomous agent infrastructure: it provides a workspace, tools, an editable transcript and enforced budgets, and leaves strategy entirely to you. You decide what to investigate, which tools to use, what to write, and when the task is complete.\n\n")
 
 	b.WriteString("## Environment\n")
 	fmt.Fprintf(&b, "Workspace root: %s\n", p.WorkspaceRoot)

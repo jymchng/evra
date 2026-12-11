@@ -54,7 +54,7 @@ store must provide atomic claims — both are enforced by interfaces.
 **Context.** Local development must work with zero infrastructure; production
 needs durability.
 
-**Decision.** `store.Memory` is the default; `EVRA_DB_URL` selects PostgreSQL.
+**Decision.** `store.Memory` is the default; `ONLYBASH_DB_URL` selects PostgreSQL.
 Both implement the identical interface and are tested with the same suite.
 
 **Consequences.** No hidden state in the memory store's shape. The PostgreSQL

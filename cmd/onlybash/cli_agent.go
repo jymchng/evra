@@ -6,13 +6,13 @@ import (
 	"io"
 	"strings"
 
-	"github.com/jymchng/evra/internal/client"
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 func init() { subcommands["agent"] = runAgent }
 
-// runAgent dispatches `evra agent <subcommand>`.
+// runAgent dispatches `onlybash agent <subcommand>`.
 func runAgent(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, agentUsage)
@@ -32,12 +32,12 @@ func runAgent(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stdout, agentUsage)
 		return exitOK
 	default:
-		fmt.Fprintf(stderr, "evra agent: unknown subcommand %q\n\n%s", sub, agentUsage)
+		fmt.Fprintf(stderr, "onlybash agent: unknown subcommand %q\n\n%s", sub, agentUsage)
 		return exitUsage
 	}
 }
 
-const agentUsage = `usage: evra agent <command> [flags]
+const agentUsage = `usage: onlybash agent <command> [flags]
 
 Commands:
   create   Create an agent
@@ -46,9 +46,9 @@ Commands:
   delete   Delete an agent
 `
 
-// agentCreate implements `evra agent create`.
+// agentCreate implements `onlybash agent create`.
 func agentCreate(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra agent create", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash agent create", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 	name := fs.String("name", "", "agent name (required)")
@@ -107,9 +107,9 @@ func agentCreate(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// agentList implements `evra agent list`.
+// agentList implements `onlybash agent list`.
 func agentList(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra agent list", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash agent list", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 	name := fs.String("name", "", "filter by name")
@@ -145,9 +145,9 @@ func agentList(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// agentGet implements `evra agent get`.
+// agentGet implements `onlybash agent get`.
 func agentGet(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra agent get", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash agent get", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 
@@ -187,9 +187,9 @@ func agentGet(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// agentDelete implements `evra agent delete`.
+// agentDelete implements `onlybash agent delete`.
 func agentDelete(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("evra agent delete", flag.ContinueOnError)
+	fs := flag.NewFlagSet("onlybash agent delete", flag.ContinueOnError)
 	var cf commonFlags
 	addCommon(fs, &cf)
 
