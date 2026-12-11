@@ -16,6 +16,11 @@ import (
 // budget and sandbox, and returns the child's final answer. A child never
 // inherits the parent's credentials, transcript or permissions — it gets its own
 // scoped agent configuration, as the PRD requires.
+//
+// One delegator is installed per run and is safe for concurrent use: the task
+// tool dispatches non-waiting delegations from goroutines, so Delegate may run
+// several times at once. depth is immutable for the life of the delegator, which
+// is how the recursion cap survives crossing goroutine boundaries.
 type delegator struct {
 	exec   *Executor
 	parent *core.Task
@@ -79,6 +84,15 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 	case out := <-done:
 		if out.err != nil {
 			return "", out.err
+		}
+		// A child whose run reported no error can still have been recorded as
+		// FAILED (for example a failure raised outside the loop). Surface the
+		// persisted error rather than handing the parent an empty answer.
+		if stored, serr := d.exec.srv.Store.GetTask(ctx, childTask.ID); serr == nil && stored.State == core.TaskFailed {
+			if stored.Error != "" {
+				return "", fmt.Errorf("child task %s failed: %s", childTask.ID, stored.Error)
+			}
+			return "", fmt.Errorf("child task %s failed", childTask.ID)
 		}
 		return out.output, nil
 	}

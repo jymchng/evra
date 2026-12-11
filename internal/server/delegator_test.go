@@ -3,8 +3,11 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/jymchng/evra/internal/core"
 	"github.com/jymchng/evra/internal/model"
@@ -207,5 +210,215 @@ func TestDelegatorCancelledContext(t *testing.T) {
 	}
 	if n := spawnCount(t, srv); n != 0 {
 		t.Fatalf("spawned %d agents despite a cancelled context, want 0", n)
+	}
+}
+
+// slowProvider takes a fixed time per completion so a test can tell concurrent
+// delegations from serialized ones without depending on machine speed.
+type slowProvider struct {
+	delay time.Duration
+}
+
+func (p *slowProvider) Name() string { return "slow" }
+
+func (p *slowProvider) Complete(ctx context.Context, req model.Request) (*model.Response, error) {
+	select {
+	case <-time.After(p.delay):
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return &model.Response{
+		Message:    model.Message{Role: model.RoleAssistant, Content: "child done"},
+		StopReason: "end_turn",
+	}, nil
+}
+
+// TestDelegatorConcurrentChildrenRunInParallel proves that N concurrent
+// Delegate calls each get their own run and do not serialize behind a shared
+// lock. Five children need five model turns of 400ms; serialized that is at
+// least 2s, while parallel completion lands near 400-800ms even under -race.
+// The bound is deliberately loose (1.2s) so scheduling noise cannot flake it
+// while a real serialization (2s+) still fails.
+func TestDelegatorConcurrentChildrenRunInParallel(t *testing.T) {
+	srv, exec := executorHarness(t, nil)
+	const perTurn = 400 * time.Millisecond
+	const children = 5
+	srv.Provider = &slowProvider{delay: perTurn}
+	_, task := seedAgentAndTask(t, srv, "delegate please")
+
+	start := time.Now()
+	var wg sync.WaitGroup
+	errs := make(chan error, children)
+	for i := 0; i < children; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			d := &delegator{exec: exec, parent: task, depth: 0}
+			answer, err := d.Delegate(context.Background(), fmt.Sprintf("helper-%d", i), "work")
+			if err != nil {
+				errs <- err
+				return
+			}
+			if answer != "child done" {
+				errs <- fmt.Errorf("child %d answer = %q", i, answer)
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("delegate: %v", err)
+	}
+	elapsed := time.Since(start)
+	if elapsed >= 1200*time.Millisecond {
+		t.Fatalf("%d concurrent children took %v; they are serializing (serial would be >= %v)",
+			children, elapsed, children*perTurn)
+	}
+	t.Logf("%d concurrent children finished in %v (serial floor %v)", children, elapsed, children*perTurn)
+
+	// Each delegation spawned its own scoped child and left it linked to the
+	// parent, so parallelism did not collapse the children into one agent.
+	for i := 0; i < children; i++ {
+		agents, err := srv.Store.ListAgents(context.Background(),
+			store.AgentFilter{Name: fmt.Sprintf("helper-%d", i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(agents) != 1 {
+			t.Fatalf("agents named helper-%d = %d, want 1", i, len(agents))
+		}
+		childTask := childTaskOf(t, srv, agents[0].ID)
+		if childTask.ParentTaskID != task.ID {
+			t.Fatalf("child %d parent_task_id = %q, want %q", i, childTask.ParentTaskID, task.ID)
+		}
+		if childTask.State != core.TaskCompleted {
+			t.Fatalf("child %d state = %s error=%q", i, childTask.State, childTask.Error)
+		}
+	}
+}
+
+// TestDelegatorChildFailureIsSurfaced proves a FAILED child is reported to the
+// parent as an error carrying the child's error text, not as an empty success.
+func TestDelegatorChildFailureIsSurfaced(t *testing.T) {
+	srv, exec := executorHarness(t, []model.FakeTurn{{Err: errors.New("provider exploded")}})
+	_, task := seedAgentAndTask(t, srv, "delegate please")
+
+	d := &delegator{exec: exec, parent: task, depth: 0}
+	answer, err := d.Delegate(context.Background(), "helper", "doomed")
+	if err == nil {
+		t.Fatalf("Delegate returned nil error with answer %q, want the child's failure", answer)
+	}
+	if answer != "" {
+		t.Fatalf("answer = %q, want empty on failure", answer)
+	}
+	if !strings.Contains(err.Error(), "provider exploded") {
+		t.Fatalf("err = %v, want it to mention the child's error text", err)
+	}
+
+	// The child task itself is persisted as FAILED with the same error.
+	agents, lerr := srv.Store.ListAgents(context.Background(), store.AgentFilter{Name: "helper"})
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	if len(agents) != 1 {
+		t.Fatalf("agents named helper = %d, want 1", len(agents))
+	}
+	childTask := childTaskOf(t, srv, agents[0].ID)
+	if childTask.State != core.TaskFailed {
+		t.Fatalf("child state = %s, want FAILED", childTask.State)
+	}
+	if !strings.Contains(childTask.Error, "provider exploded") {
+		t.Fatalf("child error = %q, want it to contain the provider failure", childTask.Error)
+	}
+}
+
+// TestDelegatorDepthChainAndCap builds a genuine parent->child->grandchild
+// chain: each delegation's child task becomes the parent of the next, so the
+// depths and ParentTaskID links form a real nesting. Three levels complete; a
+// delegator at the cap (and beyond it) refuses before any resolution or spawn.
+func TestDelegatorDepthChainAndCap(t *testing.T) {
+	srv, exec := executorHarness(t, []model.FakeTurn{
+		{Text: "chain done"}, {Text: "chain done"}, {Text: "chain done"},
+	})
+	_, task := seedAgentAndTask(t, srv, "root")
+
+	parent := task
+	for depth := 0; depth < 3; depth++ {
+		d := &delegator{exec: exec, parent: parent, depth: depth}
+		answer, err := d.Delegate(context.Background(), fmt.Sprintf("chain-%d", depth), "x")
+		if err != nil {
+			t.Fatalf("depth %d Delegate: %v", depth, err)
+		}
+		if answer != "chain done" {
+			t.Fatalf("depth %d answer = %q", depth, answer)
+		}
+		agents, err := srv.Store.ListAgents(context.Background(),
+			store.AgentFilter{Name: fmt.Sprintf("chain-%d", depth)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(agents) != 1 {
+			t.Fatalf("agents named chain-%d = %d, want 1", depth, len(agents))
+		}
+		child := childTaskOf(t, srv, agents[0].ID)
+		if child.ParentTaskID != parent.ID {
+			t.Fatalf("depth %d child parent_task_id = %q, want %q", depth, child.ParentTaskID, parent.ID)
+		}
+		if child.State != core.TaskCompleted {
+			t.Fatalf("depth %d child state = %s error=%q", depth, child.State, child.Error)
+		}
+		parent = child
+	}
+	if n := spawnCount(t, srv); n != 3 {
+		t.Fatalf("spawned %d agents over a depth-3 chain, want 3", n)
+	}
+
+	// At the cap and beyond it, Delegate refuses without resolving or spawning.
+	for _, depth := range []int{maxDelegationDepth, 5} {
+		before := spawnCount(t, srv)
+		d := &delegator{exec: exec, parent: parent, depth: depth}
+		if _, err := d.Delegate(context.Background(), "too-deep", "x"); err == nil ||
+			!strings.Contains(err.Error(), "depth limit") {
+			t.Fatalf("depth-%d Delegate err = %v, want depth limit", depth, err)
+		}
+		if after := spawnCount(t, srv); after != before {
+			t.Fatalf("spawn count changed from %d to %d across a refused depth-%d delegation",
+				before, after, depth)
+		}
+	}
+}
+
+// TestDelegatorChildTaskDiscoverableByParent asserts a spawned child task is
+// persisted with ParentTaskID and can be found through the store's task
+// listing. TaskFilter has no ParentTaskID field, so the filter is applied here
+// over the (small) unfiltered list rather than widening the store interface.
+func TestDelegatorChildTaskDiscoverableByParent(t *testing.T) {
+	srv, exec := executorHarness(t, []model.FakeTurn{{Text: "child done"}})
+	_, task := seedAgentAndTask(t, srv, "delegate please")
+
+	d := &delegator{exec: exec, parent: task, depth: 0}
+	if _, err := d.Delegate(context.Background(), "helper", "subtask"); err != nil {
+		t.Fatalf("Delegate: %v", err)
+	}
+
+	all, err := srv.Store.ListTasks(context.Background(), store.TaskFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var children []*core.Task
+	for _, tk := range all {
+		if tk.ParentTaskID == task.ID {
+			children = append(children, tk)
+		}
+	}
+	if len(children) != 1 {
+		t.Fatalf("tasks with parent_task_id=%s = %d, want 1", task.ID, len(children))
+	}
+	child := children[0]
+	if child.ID == task.ID {
+		t.Fatal("child is the parent task")
+	}
+	if child.State != core.TaskCompleted || child.Result != "child done" {
+		t.Fatalf("child state=%s result=%q", child.State, child.Result)
 	}
 }
