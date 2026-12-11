@@ -27,10 +27,11 @@ type transcriptArgs struct {
 
 // taskArgs is the argument object for the task delegation tool.
 type taskArgs struct {
-	AgentID     string `json:"agent_id"`
-	Input       string `json:"input"`
-	Description string `json:"description,omitempty"`
-	Wait        *bool  `json:"wait,omitempty"`
+	AgentID         string `json:"agent_id"`
+	Input           string `json:"input"`
+	Description     string `json:"description,omitempty"`
+	Wait            *bool  `json:"wait,omitempty"`
+	RunInBackground bool   `json:"run_in_background,omitempty"`
 }
 
 // finishArgs is the argument object for the guided-mode finish tool.
@@ -155,10 +156,11 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"agent_id":    stringSchema("ID of the agent that should do the work."),
-					"input":       stringSchema("Complete instruction for the child agent; it has no access to your transcript."),
-					"description": stringSchema("Short (3-5 word) label for the subtask, shown to the operator while the child works."),
-					"wait":        map[string]any{"type": "boolean", "description": "Wait for the child to finish and return its answer (default true)."},
+					"agent_id":          stringSchema("ID of the agent that should do the work."),
+					"input":             stringSchema("Complete instruction for the child agent; it has no access to your transcript."),
+					"description":       stringSchema("Short (3-5 word) label for the subtask, shown to the operator while the child works."),
+					"wait":              map[string]any{"type": "boolean", "description": "Wait for the child to finish and return its answer (default true)."},
+					"run_in_background": map[string]any{"type": "boolean", "description": "Run the child in the background and return at once (same as wait: false); you are told when it finishes. Several task calls in one message run in parallel either way."},
 				},
 				"required": []string{"agent_id", "input"},
 			},
@@ -178,13 +180,19 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 			if args.Wait != nil {
 				wait = *args.Wait
 			}
+			if args.RunInBackground {
+				wait = false
+			}
 			opts := DelegationOptions{Description: args.Description, Background: !wait, ToolCallID: toolCallIDFrom(ctx)}
 			ctx = WithDelegationOptions(ctx, opts)
 			if !wait {
 				go func() {
 					bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Hour)
 					defer cancel()
-					_, _ = e.delegator.Delegate(bg, args.AgentID, args.Input)
+					answer, err := e.delegator.Delegate(bg, args.AgentID, args.Input)
+					if cfg.Shells != nil && cfg.Session != nil {
+						cfg.Shells.Notify(cfg.Session.ID, agentNotice(args.Description, args.AgentID, answer, err))
+					}
 				}()
 				return toolResult{Data: map[string]any{
 					"agent_id": args.AgentID,
@@ -269,4 +277,18 @@ func ensureTranscriptFile(tr *Transcript) error {
 		return tr.Save()
 	}
 	return nil
+}
+
+// agentNotice tells the parent that a background agent finished, with its
+// answer, as Claude Code's task notification does.
+func agentNotice(desc, agentID, answer string, err error) string {
+	name := desc
+	if name == "" {
+		name = agentID
+	}
+	if err != nil {
+		return fmt.Sprintf("Background agent %q (%s) failed: %v", name, agentID, err)
+	}
+	capped, _ := truncateOutput(answer, maxDelegationBytes, "answer")
+	return fmt.Sprintf("Background agent %q (%s) finished. Its answer:\n%s", name, agentID, capped)
 }

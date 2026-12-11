@@ -405,6 +405,11 @@ func (m *model) noteTransition(old, cur subagentEntry, now time.Time) {
 	}
 	delete(m.stopRequested, cur.TaskID)
 	m.history = append(m.history, renderAgentNotice(m.styles, cur, now))
+	if cur.Background && !stopped && !m.running {
+		// Finished while main is idle: start a turn so it hears (a run in
+		// progress is told by the server itself).
+		m.agentWake = true
+	}
 }
 
 // renderAgentNotice renders the reference's completion line:
@@ -485,4 +490,17 @@ func (m *model) applySubagentEvent(ev *core.Event) {
 		m.subagents[i] = cur
 		m.noteTransition(old, cur, time.Now())
 	}
+}
+
+// wakeForAgents starts a turn when a background agent finished while the
+// main agent is idle, so it hears the answer (delivered by the server as a
+// task notification), as Claude Code does.
+func (m *model) wakeForAgents() tea.Cmd {
+	if !m.agentWake || m.running || m.question != nil {
+		return nil
+	}
+	m.agentWake = false
+	m.startTurn()
+	m.autoTurn = true
+	return m.submit("(A background agent finished; see the task notification above.)")
 }

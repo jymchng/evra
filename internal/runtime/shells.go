@@ -76,6 +76,8 @@ type shell struct {
 // Shells is the server's registry of shells. The zero value is not usable;
 // use NewShells.
 type Shells struct {
+	// notes are other notices for a session (background agents).
+	notes  map[string][]string
 	mu     sync.Mutex
 	shells map[string]*shell
 	seq    atomic.Int64
@@ -265,7 +267,23 @@ func (r *Shells) TakeNotices(sessionID string) []string {
 		sh.info.Notified = true
 		out = append(out, ShellNotice(sh.info))
 	}
+	out = append(out, r.notes[sessionID]...)
+	delete(r.notes, sessionID)
 	return out
+}
+
+// Notify queues a notice for the session's next turn (a background agent
+// that finished, say), delivered with the shells' notices.
+func (r *Shells) Notify(sessionID, notice string) {
+	if r == nil || sessionID == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.notes == nil {
+		r.notes = map[string][]string{}
+	}
+	r.notes[sessionID] = append(r.notes[sessionID], notice)
 }
 
 // ShellNotice is the line the agent and the user see when a background

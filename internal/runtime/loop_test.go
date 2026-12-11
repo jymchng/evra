@@ -1148,3 +1148,36 @@ type delegatorFunc func(ctx context.Context, agentID, input string) (string, err
 func (f delegatorFunc) Delegate(ctx context.Context, agentID, input string) (string, error) {
 	return f(ctx, agentID, input)
 }
+
+// Two Agent (task) calls in one turn run at the same time: each child
+// waits until the other has started, so running them in order would hang.
+func TestParallelSubagents(t *testing.T) {
+	t.Parallel()
+	tr := newTestRun(t,
+		toolTurn(
+			call("c1", "task", map[string]any{"agent_id": "agt_a", "input": "one", "description": "First"}),
+			call("c2", "task", map[string]any{"agent_id": "agt_b", "input": "two", "description": "Second"}),
+		),
+		textTurn("done", model.Usage{InputTokens: 1, OutputTokens: 1}),
+	)
+	var started sync.WaitGroup
+	started.Add(2)
+	both := make(chan struct{})
+	go func() { started.Wait(); close(both) }()
+	tr.engine.SetDelegator(delegatorFunc(func(ctx context.Context, agentID, input string) (string, error) {
+		started.Done()
+		select {
+		case <-both:
+			return "answer from " + agentID, nil
+		case <-time.After(5 * time.Second):
+			return "", errors.New("subagents ran one after the other")
+		}
+	}))
+	if _, err := tr.engine.Run(context.Background(), tr.cfg); err != nil {
+		t.Fatal(err)
+	}
+	res := toolResults(tr.script.requests[1])
+	if len(res) != 2 || !strings.Contains(res[0], "answer from agt_a") || !strings.Contains(res[1], "answer from agt_b") {
+		t.Fatalf("results (in call order): %v", res)
+	}
+}

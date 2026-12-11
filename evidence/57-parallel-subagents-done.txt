@@ -1,0 +1,45 @@
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · codex-auto-review
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/goalproj
+
+❯ Spawn two subagents in one message, in parallel: one runs `sleep 20; echo A`, the other runs `sleep 20; echo
+  B`. Then report both outputs.
+
+● Agent(Run sleep echo A)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent(Run sleep echo B)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent(Collect output A)
+  ⎿  Done (7 tool uses · 46.1k tokens · 34s)
+
+● Agent "Run sleep echo A" finished · 23s
+
+● Agent "Run sleep echo B" finished · 22s
+
+● Bash(sleep 22)
+  ⎿  (No output)
+
+● Agent(Collect output B)
+  ⎿  Bash(sleep 30; ps -p 421550 -o pid=,stat=,etime=,args=; if [ -f /home/ai-slave3/.claude/jobs/2e9bfe87/tm…
+     Bash(sleep 30; ps -p 421550 -o pid=,stat=,etime=,args=; ps -p 421879,421880,421893 -o pid=,stat=,etime=,…
+     Bash(while kill -0 421550 2>/dev/null; do sleep 5; done; echo 'COMMAND FINISHED'; ps -p 421550 -o pid=,s…
+     +7 more tool uses
+
+· Cogitating… (3m30s)
+  ⎿  Tip: Say "fan out subagents" to run work in parallel
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for agents · ↓ to manage
+  ● main
+  ◯ agent_b  Bash(while kill -0 421550 2>/dev/null; do sleep 5; done; echo 'CO…)                        2m15s
+

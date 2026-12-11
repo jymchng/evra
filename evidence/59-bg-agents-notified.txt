@@ -1,0 +1,45 @@
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · codex-auto-review
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/goalproj
+
+❯ Spawn two subagents in the background, in one message: one runs `sleep 15; echo A`, the other runs `sleep
+  15; echo B`. Do not wait or poll; you will be notified. When both have reported, tell me both outputs.
+
+● Agent(Run sleep command A)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent(Run sleep command B)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent "Run sleep command A" finished · 18s
+
+● Agent "Run sleep command B" finished · 17s
+
+Thought for 24s, ran 2 agents
+
+● A
+  B
+
+✻ Brewed for 24s · 10.7k tokens · $0.05
+
+Thought for 1s
+
+● Both outputs received:
+
+  - Agent A: `A`
+  - Agent B: `B`
+
+✻ Pondered for 1s · 3.4k tokens · $0.01
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+

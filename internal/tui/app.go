@@ -106,6 +106,7 @@ type model struct {
 	toast          string   // a passing notice above the prompt
 	toastUntil     time.Time
 	autoTurn       bool       // the running turn was started by a shell's end
+	agentWake      bool       // a background agent finished: tell the main agent
 	goal           *goalState // /goal, while set
 	info           *infoSheet // /status, /usage, /goal sheet
 	mcpPanel       *mcpSheet  // the /mcp panel
@@ -531,7 +532,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil || len(msg.entries) > 0 {
 			m.mergeSubagents(msg.entries)
 		}
-		return m, nil
+		return m, m.wakeForAgents()
 
 	case agentPollMsg:
 		if !m.needsPolling() {
@@ -956,7 +957,7 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 	case "subagent.started", "subagent.finished":
 		m.applyAgentRowEvent(ev)
 		m.applySubagentEvent(ev)
-		return m, tea.Batch(m.readEvent(), m.ensurePolling())
+		return m, tea.Batch(m.readEvent(), m.ensurePolling(), m.wakeForAgents())
 	case "model.delta":
 		if text, ok := ev.Data["text"].(string); ok {
 			m.answer += text
