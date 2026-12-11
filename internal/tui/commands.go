@@ -7,6 +7,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/jymchng/evra/internal/core"
 )
 
 // execCommand runs a slash command against the live client. Every command is a
@@ -67,6 +69,30 @@ func (m *model) execCommand(name string) tea.Cmd {
 			}
 			return strings.TrimRight(b.String(), "\n"), nil
 		})
+	case "/subagents":
+		if m.taskID == "" {
+			m.history = append(m.history, m.styles.dim.Render("  no active task")+"\n\n")
+			return nil
+		}
+		taskID := m.taskID
+		seen := append([]string(nil), m.delegatedAgents...)
+		m.commandStart = time.Now()
+		return m.listCommand("subagents", func(ctx context.Context) (string, error) {
+			if m.opts.Client == nil {
+				return "", fmt.Errorf("no API client configured")
+			}
+			subs, err := m.opts.Client.Subagents(ctx, taskID)
+			if err != nil {
+				return "", err
+			}
+			text := RenderSubagents(subs)
+			// Delegations observed on the event stream whose child task is not
+			// yet in the store are called out so they are not invisible.
+			if pending := pendingDelegations(subs, seen); len(pending) > 0 {
+				text += "\n  pending: " + strings.Join(pending, ", ")
+			}
+			return text, nil
+		})
 	case "/mode":
 		m.opts.Mode = nextMode(m.opts.Mode)
 		m.applyMode()
@@ -97,6 +123,23 @@ func (m *model) listCommand(label string, fetch func(context.Context) (string, e
 		}
 		return commandResultMsg{label: label, text: text}
 	}
+}
+
+// pendingDelegations returns the agent ids seen on `task` tool calls that do
+// not (yet) have a corresponding child task in the fetched list.
+func pendingDelegations(tasks []*core.Task, seen []string) []string {
+	have := make(map[string]bool, len(tasks))
+	for _, t := range tasks {
+		have[t.AgentID] = true
+	}
+	var out []string
+	for _, id := range seen {
+		if !have[id] {
+			have[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // commandResultMsg carries the outcome of a slash command fetch.

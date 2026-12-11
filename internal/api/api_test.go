@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -473,5 +474,75 @@ func TestTaskUnknownSession404(t *testing.T) {
 	}, nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("want 404 got %d", rec.Code)
+	}
+}
+
+// TestTaskSubagents lists the children a parent task spawned, and anchors the
+// empty and not-found cases.
+func TestTaskSubagents(t *testing.T) {
+	t.Parallel()
+	srv, mem := newTestAPI(t)
+	h := srv.Handler()
+	agent := createTestAgent(t, h, "parent")
+
+	now := core.Now()
+	parent := &core.Task{
+		ID: "tsk_parent", AgentID: agent.ID, State: core.TaskRunning,
+		Input: "delegate", CreatedAt: now, Version: 2,
+	}
+	if err := mem.CreateTask(context.Background(), parent); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"tsk_child_a", "tsk_child_b"} {
+		if err := mem.CreateTask(context.Background(), &core.Task{
+			ID: id, AgentID: agent.ID, ParentTaskID: parent.ID,
+			State: core.TaskRunning, Input: "sub work " + id,
+			CreatedAt: now, Version: 2,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An unrelated task must not leak into the parent's children.
+	if err := mem.CreateTask(context.Background(), &core.Task{
+		ID: "tsk_other", AgentID: agent.ID, State: core.TaskRunning,
+		Input: "other", CreatedAt: now, Version: 2,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := doReq(t, h, "GET", "/v1/tasks/"+parent.ID+"/subagents", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("subagents: %d %s", rec.Code, rec.Body.String())
+	}
+	var listed struct {
+		Subagents []*core.Task `json:"subagents"`
+	}
+	decodeBody(t, rec, &listed)
+	if len(listed.Subagents) != 2 {
+		t.Fatalf("want 2 subagents, got %d", len(listed.Subagents))
+	}
+	ids := map[string]bool{}
+	for _, s := range listed.Subagents {
+		ids[s.ID] = true
+		if s.ParentTaskID != parent.ID {
+			t.Errorf("child %s parent %q", s.ID, s.ParentTaskID)
+		}
+	}
+	if !ids["tsk_child_a"] || !ids["tsk_child_b"] {
+		t.Fatalf("missing children: %v", ids)
+	}
+
+	// A task with no children returns an empty array, not null.
+	rec = doReq(t, h, "GET", "/v1/tasks/tsk_other/subagents", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("empty subagents: %d", rec.Code)
+	}
+	if body := strings.TrimSpace(rec.Body.String()); body != `{"subagents":[]}` {
+		t.Fatalf("want empty array, got %s", body)
+	}
+
+	// An unknown parent is a 404.
+	if rec := doReq(t, h, "GET", "/v1/tasks/tsk_missing/subagents", nil, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown parent: want 404 got %d", rec.Code)
 	}
 }

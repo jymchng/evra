@@ -61,6 +61,16 @@ An agent definition states identity and boundaries only — never a workflow.
 | `POST` | `/v1/tasks/{task_id}/cancel` | Request cancellation. |
 | `POST` | `/v1/tasks/{task_id}/resume` | Resume from latest checkpoint. |
 | `GET` | `/v1/tasks/{task_id}/artifacts` | Artifacts produced by the task. |
+| `GET` | `/v1/tasks/{task_id}/subagents` | Child tasks spawned by this task, or `404` if unknown. |
+
+`/v1/tasks/{task_id}/subagents` returns every task whose `parent_task_id` is
+the given task — the children an agent created through the `task` tool. A task
+with no children returns `{"subagents":[]}`.
+
+```json
+GET /v1/tasks/tsk_parent/subagents
+→ 200 {"subagents":[{"task_id":"tsk_child","parent_task_id":"tsk_parent","agent_id":"agt_child","state":"RUNNING","input":"research X"}]}
+```
 
 Submission accepts `Idempotency-Key`; replaying it returns the original task.
 

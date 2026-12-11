@@ -51,20 +51,23 @@ type model struct {
 	history []string // committed transcript blocks
 	scroll  int      // lines scrolled up from the bottom
 
-	running    bool
-	taskID     string
-	started    time.Time
-	tools      int
-	toolNames  []string
-	answer     string
-	tokens     int64
-	cost       float64
-	turn       int
-	interrupts int
-	stream     *client.EventStream
-	cancel     context.CancelFunc
-	err        error
-	showHelp   bool
+	running   bool
+	taskID    string
+	started   time.Time
+	tools     int
+	toolNames []string
+	// delegatedAgents records the agent ids passed to `task` tool calls this
+	// turn, so `/subagents` can explain a list the server has not recorded yet.
+	delegatedAgents []string
+	answer          string
+	tokens          int64
+	cost            float64
+	turn            int
+	interrupts      int
+	stream          *client.EventStream
+	cancel          context.CancelFunc
+	err             error
+	showHelp        bool
 
 	// Slash command menu state.
 	menuOpen     bool
@@ -324,6 +327,7 @@ func (m *model) startTurn() {
 	m.started = time.Now()
 	m.tools = 0
 	m.toolNames = nil
+	m.delegatedAgents = nil
 	m.answer = ""
 	m.tokens = 0
 	m.cost = 0
@@ -477,8 +481,17 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 	switch ev.Type {
 	case "tool.start":
 		m.tools++
-		if name, _ := ev.Data["tool"].(string); name != "" {
+		name, _ := ev.Data["tool"].(string)
+		if name != "" {
 			m.toolNames = append(m.toolNames, name)
+		}
+		// A `task` call delegates to a subagent; the event's command field
+		// carries the child agent id (see commandPreview in the runtime loop).
+		// Remember it so the operator can follow the delegation.
+		if strings.EqualFold(name, "task") {
+			if agentID, _ := ev.Data["command"].(string); agentID != "" {
+				m.delegatedAgents = append(m.delegatedAgents, agentID)
+			}
 		}
 		if line := RenderEvent(m.opts, ev); line != "" {
 			m.history = append(m.history, line)

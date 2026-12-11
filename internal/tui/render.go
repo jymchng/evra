@@ -360,6 +360,20 @@ func RenderToolResult(o Options, line string, detail []string) string {
 	return b.String()
 }
 
+// RenderSubagents renders a parent task's children as a compact list: state,
+// agent id and the first line of the child's input. An empty list is reported
+// explicitly so `/subagents` is never a silent no-op.
+func RenderSubagents(tasks []*core.Task) string {
+	if len(tasks) == 0 {
+		return "no subagents"
+	}
+	var b strings.Builder
+	for _, t := range tasks {
+		fmt.Fprintf(&b, "%s  %s  %s\n", t.State, t.AgentID, truncate(previewOneLine(t.Input), 50))
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
 // RenderCost renders the dim per-turn summary line.
 func RenderCost(o Options, verb string, elapsed time.Duration, tokens int64, cost float64) string {
 	st := newStyles(o.Plain)
