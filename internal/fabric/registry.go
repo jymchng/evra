@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/store"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/store"
 )
 
 // defaultLeaseTTL is used when a caller does not supply a positive lease.

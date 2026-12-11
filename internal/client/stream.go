@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // newJSONRequest builds a request with a JSON body (used where headers such as

@@ -2,7 +2,7 @@
 
 This file is the coordination spec for parallel implementers. Each workstream
 owns a disjoint set of files. Do not edit files outside your workstream, do not
-edit `go.mod`, and do not edit `cmd/evra/main.go` (integration wiring is done by
+edit `go.mod`, and do not edit `cmd/onlybash/main.go` (integration wiring is done by
 the orchestrator).
 
 Shared, already-written and frozen:
@@ -66,7 +66,7 @@ func NewWorkspace(root, sessionID string) (*Workspace, error)
 * `ExpireSessions` marks `offline` where `lease_expiry < now` and returns IDs.
 * `Get*` on a missing row returns `ErrNotFound` (wrap `pgx.ErrNoRows`).
 * Tests: table-driven, `t.Parallel()`, no network. PostgreSQL tests skip unless
-  `EVRA_TEST_DB_URL` is set.
+  `ONLYBASH_TEST_DB_URL` is set.
 
 ### model
 
@@ -175,17 +175,17 @@ This is the heart. Requirements:
   `docs/tui.md` exactly — header block, `❯` prompt, `●` messages, status line,
   cost line, input frame, footer with mode chip, `⏵⏵ auto mode on`. Streams SSE
   events. `NO_COLOR` and non-TTY fall back to plain text.
-* `cmd/evra/cli_agent.go`, `cli_task.go`, `cli_session.go`, `cli_run.go`,
+* `cmd/onlybash/cli_agent.go`, `cli_task.go`, `cli_session.go`, `cli_run.go`,
   `cli_chat.go`: cobra-free (use `flag` or a tiny dispatcher) subcommand
   implementations returning exit codes. `main.go` is provided by the
   orchestrator and calls `runCLI(args []string) int`.
-* The TUI must never write ANSI to a non-TTY; `evra task watch` uses plain
+* The TUI must never write ANSI to a non-TTY; `onlybash task watch` uses plain
   line output when piped.
 
 ## Integration
 
 The orchestrator writes `internal/server/server.go` (assembly) and
-`cmd/evra/main.go` (subcommand dispatch → the `runCLI` provided by the CLI
+`cmd/onlybash/main.go` (subcommand dispatch → the `runCLI` provided by the CLI
 workstream), then runs the full gate:
 
 ```sh

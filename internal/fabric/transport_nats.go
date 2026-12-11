@@ -11,7 +11,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 const (
@@ -21,7 +21,7 @@ const (
 	// natsOpTimeout bounds individual request/reply operations.
 	natsOpTimeout = 5 * time.Second
 	// natsStreamName is the JetStream stream holding durable fabric messages.
-	natsStreamName = "EVRA_FABRIC"
+	natsStreamName = "ONLYBASH_FABRIC"
 	// natsInboxPrefix matches every session inbox subject.
 	natsInboxPrefix = "agent.session."
 	// natsDurableSuffix marks the subject that durable messages are published
@@ -58,7 +58,7 @@ func NewNATSTransport(url, machineID string) (Transport, error) {
 		url = nats.DefaultURL
 	}
 	conn, err := nats.Connect(url,
-		nats.Name("evra-fabric/"+machineID),
+		nats.Name("onlybash-fabric/"+machineID),
 		nats.Timeout(natsDialTimeout),
 		nats.MaxReconnects(-1),
 		nats.ReconnectWait(250*time.Millisecond),
@@ -110,7 +110,7 @@ func (t *natsTransport) ensureStream(ctx context.Context) error {
 	}
 	_, err := t.js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
 		Name:        natsStreamName,
-		Description: "EVRA distributed agent session fabric",
+		Description: "OnlyBash distributed agent session fabric",
 		Subjects:    []string{natsInboxPrefix + "*.inbox" + natsDurableSuffix},
 		Retention:   jetstream.WorkQueuePolicy,
 		Discard:     jetstream.DiscardOld,
@@ -382,7 +382,7 @@ func (s *natsSubscription) stopOnCancel(ctx context.Context) {
 // may not contain dots, so they are encoded away.
 func consumerName(subject string) string {
 	var b strings.Builder
-	b.WriteString("evra_")
+	b.WriteString("onlybash_")
 	for _, r := range subject {
 		switch r {
 		case '.':

@@ -3,13 +3,13 @@
 ## Running
 
 ```sh
-evra server --addr :8080          # API + runtime host
-evra server --addr :8080 &        # background
+onlybash server --addr :8080          # API + runtime host
+onlybash server --addr :8080 &        # background
 ```
 
 Configuration is environment-only (see [.env.example](../.env.example)). The
-server logs structured JSON to stderr by default; set `EVRA_LOG_FORMAT=text` for
-human-readable logs and `EVRA_LOG_LEVEL=debug` when diagnosing.
+server logs structured JSON to stderr by default; set `ONLYBASH_LOG_FORMAT=text` for
+human-readable logs and `ONLYBASH_LOG_LEVEL=debug` when diagnosing.
 
 ## Health
 
@@ -37,7 +37,7 @@ runtime and transport actually in use.
 
 **Task stuck in `RUNNING`.** The runtime process died (server restart, OOM).
 Resume it: `POST /v1/tasks/{id}/resume`. The transcript and workspace are under
-`$EVRA_DATA_DIR/sessions/<session_id>/`.
+`$ONLYBASH_DATA_DIR/sessions/<session_id>/`.
 
 **Task fails with `budget exceeded`.** Check `max_budget`, `max_tokens`,
 `max_runtime` and `max_turns` in the agent definition. Long benchmark-style
@@ -51,16 +51,16 @@ opened; fetch `/result` instead.
 
 **Docker executor errors at startup.** The server cannot reach the Docker
 daemon. Either mount the socket, grant the server user access, or switch to
-`EVRA_EXECUTOR=local`.
+`ONLYBASH_EXECUTOR=local`.
 
 ## Backup and restore
 
-Everything durable lives in the store and `$EVRA_DATA_DIR`:
+Everything durable lives in the store and `$ONLYBASH_DATA_DIR`:
 
 * `agents`, `tasks`, `sessions`, `events`, `artifacts`, `checkpoints`,
-  `approvals` — PostgreSQL when `EVRA_DB_URL` is set, in-memory otherwise (lost
+  `approvals` — PostgreSQL when `ONLYBASH_DB_URL` is set, in-memory otherwise (lost
   on restart).
-* `$EVRA_DATA_DIR/sessions/<id>/{workspace,memory,artifact}` — transcripts and
+* `$ONLYBASH_DATA_DIR/sessions/<id>/{workspace,memory,artifact}` — transcripts and
   file artifacts.
 
 Back up both together. A restore is consistent only if the database snapshot and
@@ -69,5 +69,5 @@ the data directory come from the same point in time.
 ## Cleanup
 
 Closed sessions leave their workspace on disk for inspection. Reclaim space with
-a periodic job that removes `$EVRA_DATA_DIR/sessions/<id>` for sessions that are
+a periodic job that removes `$ONLYBASH_DATA_DIR/sessions/<id>` for sessions that are
 `stopped` and older than your retention window.

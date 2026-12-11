@@ -5,9 +5,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
-	"github.com/jymchng/evra/internal/runtime"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/runtime"
 )
 
 // TestConcurrentControl hammers Pause/Resume/Cancel from many goroutines while

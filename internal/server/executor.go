@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
-	"github.com/jymchng/evra/internal/runtime"
-	"github.com/jymchng/evra/internal/sandbox"
-	"github.com/jymchng/evra/internal/store"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/runtime"
+	"github.com/jymchng/onlybash/internal/sandbox"
+	"github.com/jymchng/onlybash/internal/store"
 )
 
 // Executor launches submitted tasks on the Freehand runtime. It owns session

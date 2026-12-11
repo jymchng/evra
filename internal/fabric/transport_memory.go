@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // defaultMaxQueue is the per-subscription queue depth used when the caller

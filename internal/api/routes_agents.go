@@ -5,8 +5,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/store"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/store"
 )
 
 // agentCreate is the request body for creating an agent.

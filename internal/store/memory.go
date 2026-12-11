@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // Memory is a concurrency-safe, in-process Store implementation. It deep-copies

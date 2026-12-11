@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // testClock is a manually advanced clock shared by tests.

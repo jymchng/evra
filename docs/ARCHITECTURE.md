@@ -1,6 +1,6 @@
-# EVRA — architecture
+# OnlyBash — architecture
 
-EVRA is a Go implementation of **Autonomous Agent Infrastructure (AAI)**: an
+OnlyBash is a Go implementation of **Autonomous Agent Infrastructure (AAI)**: an
 Agent API that standardises how agents are created, discovered, invoked and
 coordinated, wrapping a **Freehand** runtime that leaves strategy, tool use,
 timeouts and working-memory management to the model, while the infrastructure
@@ -49,7 +49,7 @@ durability. The model owns strategy. No layer prescribes a workflow.
 | `internal/api` | HTTP/JSON Agent API, SSE event stream, auth, error model. |
 | `internal/config` | Environment/flag configuration. |
 | `internal/tui` | Interactive terminal client styled after Claude Code. |
-| `cmd/evra` | Single binary: `server`, `run`, `chat`, `agent`, `task`, `session`. |
+| `cmd/onlybash` | Single binary: `server`, `run`, `chat`, `agent`, `task`, `session`. |
 
 ## Key invariants
 
@@ -135,7 +135,7 @@ AMP wire format.
 ## Package dependency graph
 
 ```
-cmd/evra ──▶ internal/server ──▶ internal/api
+cmd/onlybash ──▶ internal/server ──▶ internal/api
                     │            └──▶ internal/store, internal/fabric
                     ├──▶ internal/runtime ──▶ internal/model, internal/sandbox
                     ├──▶ internal/fabric ──▶ internal/store
@@ -143,7 +143,7 @@ cmd/evra ──▶ internal/server ──▶ internal/api
                     └──▶ internal/config
 
 internal/core  (leaf: every package depends on it)
-internal/client ◀── internal/tui, cmd/evra CLI
+internal/client ◀── internal/tui, cmd/onlybash CLI
 ```
 
 `core` has no dependencies outside the standard library. `server` is the only

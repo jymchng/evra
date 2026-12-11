@@ -1,4 +1,4 @@
-# Contributing to EVRA
+# Contributing to OnlyBash
 
 Thanks for helping. This project is small enough to keep the rules short.
 

@@ -1,4 +1,4 @@
-# Local stack: EVRA + NATS JetStream + PostgreSQL.
+# Local stack: OnlyBash + NATS JetStream + PostgreSQL.
 services:
   nats:
     image: nats:2.10-alpine
@@ -8,28 +8,28 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: evra
-      POSTGRES_PASSWORD: evra
-      POSTGRES_DB: evra
+      POSTGRES_USER: onlybash
+      POSTGRES_PASSWORD: onlybash
+      POSTGRES_DB: onlybash
     ports: ["5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
 
-  evra:
+  onlybash:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
     depends_on: [nats, postgres]
     environment:
-      EVRA_TRANSPORT: nats
-      EVRA_NATS_URL: nats://nats:4222
-      EVRA_DB_URL: postgres://evra:evra@postgres:5432/evra?sslmode=disable
-      EVRA_EXECUTOR: local
-      EVRA_PROVIDER: ${EVRA_PROVIDER:-anthropic}
-      EVRA_MODEL: ${EVRA_MODEL:-claude-sonnet-5-5}
-      EVRA_API_KEY: ${EVRA_API_KEY:-}
+      ONLYBASH_TRANSPORT: nats
+      ONLYBASH_NATS_URL: nats://nats:4222
+      ONLYBASH_DB_URL: postgres://onlybash:onlybash@postgres:5432/onlybash?sslmode=disable
+      ONLYBASH_EXECUTOR: local
+      ONLYBASH_PROVIDER: ${ONLYBASH_PROVIDER:-anthropic}
+      ONLYBASH_MODEL: ${ONLYBASH_MODEL:-claude-sonnet-5-5}
+      ONLYBASH_API_KEY: ${ONLYBASH_API_KEY:-}
     ports: ["8080:8080"]
-    volumes: ["evradata:/data"]
+    volumes: ["onlybashdata:/data"]
 
 volumes:
   pgdata:
-  evradata:
+  onlybashdata:

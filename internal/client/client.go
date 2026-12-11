@@ -1,4 +1,4 @@
-// Package client is a typed HTTP client for the EVRA Agent API.
+// Package client is a typed HTTP client for the OnlyBash Agent API.
 //
 // It is used by the terminal client and the CLI. Every method is
 // context-aware and decodes the API's standard error envelope into *APIError.
@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// APIError is a non-2xx response from the EVRA API.
+// APIError is a non-2xx response from the OnlyBash API.
 type APIError struct {
 	Status    int    `json:"status"`
 	Code      string `json:"code"`
@@ -55,7 +55,7 @@ func WithToken(token string) Option { return func(c *Client) { c.token = token }
 // WithHTTPClient overrides the underlying HTTP client.
 func WithHTTPClient(hc *http.Client) Option { return func(c *Client) { c.http = hc } }
 
-// Client talks to an EVRA server.
+// Client talks to an OnlyBash server.
 type Client struct {
 	base  string
 	token string

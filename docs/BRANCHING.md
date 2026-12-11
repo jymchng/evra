@@ -54,7 +54,7 @@ the `BREAKING CHANGE:` footer explicitly when you mean it.
 `.github/workflows/release.yml` runs on `v*` tags:
 
 * Builds linux/darwin/windows for amd64 and arm64.
-* Emits `evra_<version>_<os>_<arch>.tar.gz` / `.zip` plus `checksums.txt`.
+* Emits `onlybash_<version>_<os>_<arch>.tar.gz` / `.zip` plus `checksums.txt`.
 * Creates the GitHub release with generated notes.
 
 ## Local gate before pushing

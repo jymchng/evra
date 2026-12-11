@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/model"
-	"github.com/jymchng/evra/internal/runtime"
-	"github.com/jymchng/evra/internal/store"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/runtime"
+	"github.com/jymchng/onlybash/internal/store"
 )
 
 // childTaskOf finds the single task assigned to the given agent.

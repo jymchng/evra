@@ -10,9 +10,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/jymchng/evra/internal/core"
-	"github.com/jymchng/evra/internal/fabric"
-	"github.com/jymchng/evra/internal/store"
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/fabric"
+	"github.com/jymchng/onlybash/internal/store"
 )
 
 // sessionCreate is the request body for POST /v1/agents/{id}/sessions.
@@ -221,7 +221,7 @@ func (s *Server) listCheckpoints(w http.ResponseWriter, r *http.Request) {
 
 // transcriptDir returns the directory that holds a session's transcript.
 func (s *Server) transcriptDir(sessionID string) (string, error) {
-	root := ".evra"
+	root := ".onlybash"
 	if s.deps.Config != nil && s.deps.Config.DataDir != "" {
 		root = s.deps.Config.DataDir
 	}

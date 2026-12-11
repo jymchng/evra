@@ -1,11 +1,11 @@
 # AGENTS.md
 
-Instructions for any autonomous agent (Claude Code, Codex, EVRA itself, or a
+Instructions for any autonomous agent (Claude Code, Codex, OnlyBash itself, or a
 human in a hurry) working in this repository.
 
 ## What this project is
 
-EVRA is an Agent API + Freehand runtime + distributed session fabric, written in
+OnlyBash is an Agent API + Freehand runtime + distributed session fabric, written in
 Go. It is a working system, not a demo: handlers are strict, state transitions
 are validated, resources are bounded, and tests cover the failure modes.
 
@@ -51,7 +51,7 @@ Before changing anything, read:
 ## Commands
 
 ```sh
-make build      # ./bin/evra
+make build      # ./bin/onlybash
 make test       # go test ./... (with race)
 make lint       # go vet + gofmt + go build checks
 make e2e        # end-to-end scenario suite
@@ -86,7 +86,7 @@ A change is done when:
 | Transports | `internal/fabric/transport_*.go` |
 | Persistence | `internal/store/` |
 | HTTP API | `internal/api/` |
-| CLI/TUI | `cmd/evra/`, `internal/tui/` |
+| CLI/TUI | `cmd/onlybash/`, `internal/tui/` |
 
 ## Anti-patterns seen in this space
 

@@ -1,4 +1,4 @@
-# Extending EVRA
+# Extending OnlyBash
 
 Three extension points matter: tools, providers and transports. All three follow
 the same rule — add capability, do not add workflow.
@@ -70,7 +70,7 @@ Requirements:
 * Support a broadcast subject with a trailing wildcard if your transport can.
 
 Unix Domain Sockets are the natural next transport: one socket per session under
-`/run/evra/`, plus a router socket. gRPC fits the control plane (registration,
+`/run/onlybash/`, plus a router socket. gRPC fits the control plane (registration,
 health, streaming) better than the data plane.
 
 ## Add an executor

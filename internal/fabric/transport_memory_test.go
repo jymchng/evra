@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 func testMessage(id string) *core.Message {

@@ -5,9 +5,9 @@ before:
     - go mod tidy
 
 builds:
-  - id: evra
-    main: ./cmd/evra
-    binary: evra
+  - id: onlybash
+    main: ./cmd/onlybash
+    binary: onlybash
     env: [CGO_ENABLED=0]
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
@@ -20,7 +20,7 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    name_template: "evra_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    name_template: "onlybash_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - README.md
       - LICENSE
@@ -44,7 +44,7 @@ changelog:
 release:
   github:
     owner: jymchng
-    name: evra
+    name: onlybash
   draft: false
   prerelease: auto
   name_template: "v{{.Version}}"

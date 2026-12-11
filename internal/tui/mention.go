@@ -34,7 +34,7 @@ func (m model) mentionTargets(filter string) []mention {
 	// one, so they would flood the menu with identical rows.
 	seenToken := make(map[string]bool, len(m.knownAgents))
 	for _, a := range m.knownAgents {
-		if strings.HasPrefix(a.Name, "evra-cli") {
+		if strings.HasPrefix(a.Name, "onlybash-cli") {
 			continue
 		}
 		token := "@" + a.ID

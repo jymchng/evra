@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/onlybash/internal/model"
 )
 
 // readArgs is the argument object for the read tool.

@@ -11,8 +11,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/jymchng/evra/internal/client"
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 // Agent hub (← N agents)
@@ -21,7 +21,7 @@ import (
 // cc-22-agents-hub.txt): ← on an empty prompt opens a full-screen session
 // manager grouped into "Needs input", "Working" and "Completed", with the
 // current session listed first and a prompt that starts a new session.
-// EVRA builds the same view from the Agent API: top-level tasks grouped by
+// OnlyBash builds the same view from the Agent API: top-level tasks grouped by
 // session, each session's newest task deciding its group.
 
 // overlayState is the agent hub.
@@ -310,7 +310,7 @@ func (m model) renderAgentHub(width, height int) string {
 	logo := []string{" ▐▛███▛█ ", "▝▜██████▀", " ▝▝   ▝▝ "}
 	ws := m.opts.Workspace
 	info := []string{
-		st.bold.Render("EVRA") + " " + st.dim.Render(versionLabel(m.opts.Version)),
+		st.bold.Render("OnlyBash") + " " + st.dim.Render(versionLabel(m.opts.Version)),
 		st.dim.Render("New sessions: " + m.opts.Model + " · " + string(m.opts.Mode) + " · " + ws),
 		st.dim.Render(fmt.Sprintf("%d awaiting input", len(needs))),
 	}

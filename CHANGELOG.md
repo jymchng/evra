@@ -8,6 +8,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Renamed the project from EVRA to OnlyBash.** The repository is
+  `github.com/jymchng/onlybash`, the Go module path is
+  `github.com/jymchng/onlybash`, and the binary is `onlybash`
+  (`cmd/onlybash`; `onlybash server`, `onlybash chat`, …).
+  **Breaking:** every `EVRA_*` environment variable is now `ONLYBASH_*`
+  (e.g. `ONLYBASH_PROVIDER`, `ONLYBASH_API_ADDR`, `ONLYBASH_DATA_DIR`), with no
+  fallback. The default data directory is `.onlybash`, fabric subjects use the
+  `onlybash.` prefix, ephemeral chat agents are `onlybash-cli`, and release
+  archives are `onlybash_<version>_<os>_<arch>`. Captured evidence under
+  `evidence/` and `research/` keeps the old name as recorded.
+
+### Changed
+
 - Delegations render as `● Agent(<description>)`; a background spawn reports
   `Backgrounded agent (↓ to manage · ctrl+o to view)` and a waited-on child
   `Done`. The footer badge reads `← 1 agent` / `← N agents` / `← for agents`

@@ -1,4 +1,4 @@
-# Multi-stage build for the EVRA server.
+# Multi-stage build for the OnlyBash server.
 FROM golang:1.26-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -7,14 +7,14 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" \
-    -o /out/evra ./cmd/evra
+    -o /out/onlybash ./cmd/onlybash
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/evra /usr/local/bin/evra
+COPY --from=build /out/onlybash /usr/local/bin/onlybash
 USER nonroot:nonroot
 EXPOSE 8080
-ENV EVRA_API_ADDR=:8080 \
-    EVRA_DATA_DIR=/data
+ENV ONLYBASH_API_ADDR=:8080 \
+    ONLYBASH_DATA_DIR=/data
 VOLUME ["/data"]
-ENTRYPOINT ["/usr/local/bin/evra"]
+ENTRYPOINT ["/usr/local/bin/onlybash"]
 CMD ["server"]

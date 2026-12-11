@@ -10,22 +10,22 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
-// openTestPostgres opens the database named by EVRA_TEST_DB_URL inside a
+// openTestPostgres opens the database named by ONLYBASH_TEST_DB_URL inside a
 // private schema so tests can run in parallel. Tests skip when the variable is
 // unset.
 func openTestPostgres(t *testing.T) *Postgres {
 	t.Helper()
-	dsn := os.Getenv("EVRA_TEST_DB_URL")
+	dsn := os.Getenv("ONLYBASH_TEST_DB_URL")
 	if dsn == "" {
-		t.Skip("EVRA_TEST_DB_URL not set; skipping PostgreSQL tests")
+		t.Skip("ONLYBASH_TEST_DB_URL not set; skipping PostgreSQL tests")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	schema := "evra_test_" + core.NewID("")
+	schema := "onlybash_test_" + core.NewID("")
 	admin, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatalf("open admin pool: %v", err)
