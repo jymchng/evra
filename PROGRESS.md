@@ -4,7 +4,8 @@ The target: a coding harness with few tools, Claude Code's slash commands,
 permission modes and prompts. ✅ done · 🚧 in progress · ⏳ queued.
 Requirement ids refer to [REQUIREMENTS.md](REQUIREMENTS.md).
 
-Work order: ~~SendMessage~~ → ~~permission modes~~ → /background, /rename,
+Work order: ~~SendMessage~~ → ~~permission modes~~ → ~~Claude Code
+settings and env-var parity, `config init`~~ → /background, /rename,
 /export → memory → system prompt, prompts, tool and parameter
 descriptions.
 
@@ -65,7 +66,35 @@ subagents inherit the parent's mode. Evidence: `evidence/64-*`, `65-*`.
 | Autocompaction | ✅ | `/autocompact`, threshold in settings |
 | Memory | ⏳ | P20: ONLYBASH.md / CLAUDE.md / AGENTS.md loaded into the prompt, `/memory`, auto memory |
 
+## Configuration and providers (P23, P24, released in v0.8.37)
+
+| Item | Status | Notes |
+|---|---|---|
+| No built-in model details | ✅ | no model names, default models or prices in the binary or `providers.json`; `/model` lists `<baseUrl>/models` in the provider's order; the first is the default unless settings name a model |
+| `discoverModels: true` | ✅ | every built-in provider discovers; custom providers opt in; `ONLYBASH_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS` bounds the request |
+| Prices | ✅ | `modelPricing` (per provider, then top level) or prices published in `/models` (OpenRouter style); unpriced models show no cost |
+| `availableModels` | ✅ | limits `/model` (exact ids or `prefix*`) |
+| `onlybash config init` | ✅ | writes `~/.onlybash/settings.json` only when absent (0600): defaults, `permissions`, three disabled example providers with `discoverModels: true`; `--print` shows it |
+| Claude Code `settings.json` keys | ✅ | every key loads; unused ones listed by `onlybash config`; typos still fail; aliases `autoCompactEnabled`, `autoCompactWindow`, `promptCacheTtl`; top-level `apiKeyHelper` |
+| `permissions` | ✅ | allow/ask/deny rules enforced by the runtime (deny wins, also in bypass); `defaultMode` (`default` = manual); new `dontAsk` mode; `additionalDirectories`; `disableBypassPermissionsMode`, `disableAutoMode` |
+| Claude Code env vars | ✅ | 48 of 418 mapped (generic names as is, `CLAUDE_CODE_X`/`CLAUDE_X` → `ONLYBASH_X`); the rest explained in `onlybash config env --all` and generated `docs/env-vars.md` |
+| Docs | ✅ | `docs/configuration.md` rewritten around "Add a provider"; `docs/api.md` catalogue and permission rules |
+
+Evidence: `evidence/69-*` (init and providers), `70-*` (`/model` showing a
+provider's discovered models), `71-*` (a message on the chosen model),
+`72-*` (cost from a published price), `73-*` (CLI smoke, 57/57).
+
+Not yet: permission rules have only unit tests, no live run (the test
+provider makes no tool calls); a priced turn under a cent shows "$0.00" on
+the turn summary line (the info sheet shows four decimals).
+
 ## Also done in this stretch
+
+- SendMessage fixes (v0.8.36): messages to a session id reach that session,
+  a task's `agent_id` no longer takes a session id, notices print after the
+  tool output they follow, `--help` on daemon commands no longer acts, and
+  `onlybash logs` starts at a whole line. `scripts/cli-smoke.sh` runs every
+  CLI command.
 
 - Agents work in the folder the TUI was started in (they used to work in an
   empty session folder) (P19).

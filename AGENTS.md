@@ -32,6 +32,11 @@ Before changing anything, read:
 * **No hidden global state.** Dependencies (store, fabric, provider, executor)
   are injected through constructors. Tests must be able to run two independent
   servers in one process.
+* **Keep `REQUIREMENTS.md` and `PROGRESS.md` current.** Log every
+  instruction the project owner gives in `REQUIREMENTS.md`, with its status
+  (✅ / 🚧 / ⏳), as soon as it is given. Record what was done, its evidence
+  and what is still open in `PROGRESS.md` whenever a piece of work is
+  finished or its state changes. Both are committed with the work.
 * **Respect budgets.** Every model call and tool call must update the resource
   meter and honour cancellation, deadline, token and cost limits.
 
