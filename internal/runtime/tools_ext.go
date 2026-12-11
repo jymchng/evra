@@ -136,10 +136,8 @@ func (e *EngineImpl) externalTool(cfg *Config, x ExternalTool) tool {
 	return tool{
 		schema: x.Schema,
 		exec: func(ctx context.Context, raw json.RawMessage) toolResult {
-			if requiresApproval(e.approvalPolicy(cfg), false) {
-				if err := e.gate(ctx, cfg, x.Schema.Name, string(raw)); err != nil {
-					return errorResult("%v", err)
-				}
+			if r := e.permit(ctx, cfg, permExternal, x.Schema.Name, string(raw), false); r != nil {
+				return *r
 			}
 			text, isError, err := x.Call(ctx, raw)
 			if err != nil {

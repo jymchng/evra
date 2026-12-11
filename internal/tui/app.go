@@ -117,7 +117,7 @@ type model struct {
 	sessAPI       time.Duration
 	sessTurns     int
 	sessTools     map[string]int
-	askCalls      map[string]bool // ask_user_question call ids (no tool row)
+	askCalls      map[string]bool // ask_user_question and exit_plan_mode call ids (no tool row: the dialog and its answer show instead)
 	provider      string          // the agent's provider, as /model shows it
 	polling       bool            // an agentPollMsg tick is scheduled
 	loading       bool            // a tree fetch is in flight
@@ -335,8 +335,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.openAgentHub()
 			}
 		case "shift+tab":
-			m.opts.Mode = nextMode(m.opts.Mode)
-			m.applyMode()
+			// Claude Code's permission modes; a running turn follows at
+			// its next tool call.
+			m.opts.Permission = nextPerm(m.opts.Permission, m.opts.AllowBypass)
+			return m, m.pushPermission()
 		case "?":
 			if m.input.Value() == "" {
 				m.showHelp = !m.showHelp
@@ -780,6 +782,7 @@ func (m model) submit(text string) tea.Cmd {
 	c := m.opts.Client
 	agentID := m.opts.AgentID
 	mode := m.opts.Mode
+	perm := m.opts.Permission
 	sessionID := m.sessionID
 	metadata := taskMetadata(m.opts)
 	if metadata == nil {
@@ -795,7 +798,7 @@ func (m model) submit(text string) tea.Cmd {
 		defer cancel()
 		ref, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
 			Input:     text,
-			Execution: &core.ExecutionConfig{Mode: mode},
+			Execution: &core.ExecutionConfig{Mode: mode, PermissionMode: perm},
 			// Continuing the session gives the model its transcript, so it
 			// remembers earlier turns.
 			SessionID: sessionID,
@@ -886,6 +889,13 @@ func (m model) fetchResult(ev *core.Event) tea.Cmd {
 func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 	switch ev.Type {
+	case "permission.mode":
+		// The agent's plan was approved, or edits were allowed for the
+		// session: the footer follows.
+		if p, _ := ev.Data["mode"].(string); p != "" {
+			m.opts.Permission = core.PermissionMode(p)
+		}
+		return m, m.readEvent()
 	case "question.asked":
 		m.openQuestions(ev)
 	case "tool.start":
@@ -896,7 +906,7 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 				m.fgShell = callID // ctrl+b can move it to the background
 			}
 		}
-		if name == "ask_user_question" {
+		if name == "ask_user_question" || name == "exit_plan_mode" {
 			// No tool row: the dialog and its answered block stand for it.
 			if m.askCalls == nil {
 				m.askCalls = map[string]bool{}
@@ -1145,6 +1155,7 @@ func (m model) layout() (string, []footerSpan) {
 		viewed := m.viewedEntry()
 		fs := footerState{
 			Mode:       m.opts.Mode,
+			Perm:       m.opts.Permission,
 			Cost:       m.cost,
 			CtxPercent: m.ctxPercent,
 			Agents:     m.agents,
@@ -1446,3 +1457,18 @@ type exitDisarmMsg struct{ at time.Time }
 // headerMarker stands in the transcript for the header block, which is
 // rendered at view time.
 const headerMarker = "\x00onlybash-header\x00"
+
+// pushPermission tells the server the session's new permission mode, so a
+// running turn follows it at its next tool call.
+func (m model) pushPermission() tea.Cmd {
+	c, sid, p := m.opts.Client, m.sessionID, m.opts.Permission
+	if c == nil || sid == "" {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = c.SetPermissionMode(ctx, sid, string(p))
+		return nil
+	}
+}

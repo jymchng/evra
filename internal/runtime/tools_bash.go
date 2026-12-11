@@ -62,10 +62,8 @@ func (e *EngineImpl) bashTool(cfg *Config, ws *Workspace) tool {
 				timeout = time.Duration(args.TimeoutSeconds) * time.Second
 			}
 			networkAllowed := cfg.Agent == nil || cfg.Agent.Sandbox.Network
-			if requiresApproval(e.approvalPolicy(cfg), commandSensitive(args.Command, networkAllowed, ws.Workspace)) {
-				if err := e.gate(ctx, cfg, "bash", args.Command); err != nil {
-					return errorResult("action denied: %v. You may choose a different approach.", err)
-				}
+			if r := e.permit(ctx, cfg, permExec, "bash", args.Command, commandSensitive(args.Command, networkAllowed, ws.Workspace)); r != nil {
+				return *r
 			}
 			background := args.Background || args.RunInBackground
 			req := sandbox.ExecRequest{

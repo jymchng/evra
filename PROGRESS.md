@@ -4,7 +4,7 @@ The target: a coding harness with few tools, Claude Code's slash commands,
 permission modes and prompts. ✅ done · 🚧 in progress · ⏳ queued.
 Requirement ids refer to [REQUIREMENTS.md](REQUIREMENTS.md).
 
-Work order: ~~SendMessage~~ → permission modes → /background, /rename,
+Work order: ~~SendMessage~~ → ~~permission modes~~ → /background, /rename,
 /export → memory → system prompt, prompts, tool and parameter
 descriptions.
 
@@ -17,6 +17,7 @@ descriptions.
 | Bash (backgrounded and run now) | ✅ | `run_in_background`, ctrl+b, BashOutput, KillShell, footer count (T18) |
 | Subagent / Agent | ✅ | `task`; parallel calls, `run_in_background`, task notifications, git worktrees (P17, P18) |
 | AskUserQuestion | ✅ | `ask_user_question` with Claude Code's dialog (P10) |
+| ExitPlanMode | ✅ | `exit_plan_mode`: in plan mode the agent presents its plan for approval (P21) |
 | SendMessage | ✅ | `send_message`: own subagents, the parent, other sessions on this machine; busy recipients get it before their next step, idle ones start a turn; remote sessions later (P12) |
 | WebSearch | ✅ | Brave (`BRAVE_API_KEY`) → Bing → DuckDuckGo; see `docs/web-tools.md` |
 | WebFetch | ✅ | HTML to text, 15-minute cache, prompt answered by the agent's model |
@@ -43,13 +44,14 @@ descriptions.
 
 | Mode | Status |
 |---|---|
-| auto mode on | ⏳ |
-| bypass permissions on | ⏳ |
-| manual mode on | ⏳ |
-| accept edits on | ⏳ |
-| plan mode on | ⏳ |
+| auto mode on | ✅ risky actions refused with a reason |
+| bypass permissions on | ✅ only with `--dangerously-skip-permissions` |
+| manual mode on | ✅ permission prompt before edits, commands that change things, web, MCP |
+| accept edits on | ✅ edits and mkdir/touch/cp/mv run; other commands ask |
+| plan mode on | ✅ read-only; `exit_plan_mode` asks to approve the plan |
 
-Today shift+tab still cycles the old auto / guided / adaptive modes.
+The modes are enforced by the runtime (P21), not only shown in the footer;
+subagents inherit the parent's mode. Evidence: `evidence/64-*`, `65-*`.
 
 ## Prompts and context
 

@@ -90,6 +90,9 @@ type Config struct {
 	StateDir string
 	// Messenger delivers send_message (nil: the tool is not offered).
 	Messenger Messenger
+	// Modes holds the sessions' permission modes (shift+tab), shared by
+	// all runs so a change applies mid-run. Nil: the task's own mode.
+	Modes     *Modes
 	Execution core.ExecutionConfig
 
 	Events      EventSink

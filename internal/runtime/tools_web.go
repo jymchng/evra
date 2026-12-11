@@ -116,10 +116,8 @@ func (e *EngineImpl) webFetchTool(cfg *Config) tool {
 			if u.Scheme == "http" && (cfg.Web == nil || !cfg.Web.AllowHTTP) {
 				u.Scheme = "https"
 			}
-			if requiresApproval(e.approvalPolicy(cfg), false) {
-				if err := e.gate(ctx, cfg, "web_fetch", u.String()); err != nil {
-					return errorResult("action denied: %v", err)
-				}
+			if r := e.permit(ctx, cfg, permWeb, "web_fetch", u.String(), false); r != nil {
+				return *r
 			}
 			page, err := fetchPage(ctx, cfg.Web, u.String())
 			if err != nil {
@@ -292,10 +290,8 @@ func (e *EngineImpl) webSearchTool(cfg *Config) tool {
 			if len(q) < 2 {
 				return errorResult("query must be at least 2 characters")
 			}
-			if requiresApproval(e.approvalPolicy(cfg), false) {
-				if err := e.gate(ctx, cfg, "web_search", q); err != nil {
-					return errorResult("action denied: %v", err)
-				}
+			if r := e.permit(ctx, cfg, permWeb, "web_search", q, false); r != nil {
+				return *r
 			}
 			results, engine, err := search(ctx, cfg.Web, q)
 			if err != nil {

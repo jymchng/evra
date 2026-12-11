@@ -1,0 +1,40 @@
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · codex-auto-review
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/permdemo
+
+❯ Add a line 'bye' to a.txt
+
+● Read(a.txt)
+  ⎿  Read 1 line from a.txt
+
+● Exit_plan_mode
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Plan
+
+  Here is OnlyBash's plan:
+
+  - Append a new line containing `bye` to `a.txt`, preserving the existing `hi` line.
+  - Re-read the file to verify it contains both lines.
+
+  Would you like to proceed?
+
+  ❯ 1. Yes, and auto-accept edits
+       Leave plan mode; file edits run without asking
+    2. Yes, and manually approve edits
+       Leave plan mode; each edit asks first
+    3. No, keep planning
+       Stay in plan mode
+    4. Type something else
+
+  ↑/↓ to navigate · enter to submit · esc to cancel
+

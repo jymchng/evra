@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Permission modes**, Claude Code's, enforced by the runtime: `auto`,
+  `manual`, `acceptEdits`, `plan` and `bypassPermissions`, cycled with
+  shift+tab (bypass only with `--dangerously-skip-permissions`). Manual
+  and accept-edits show Claude Code's permission prompt (Yes / Yes, and
+  don't ask again … / No); "No" or esc stops the turn. Plan mode is
+  read-only until the agent's plan is approved through the new
+  `exit_plan_mode` tool. Subagents inherit the mode. API:
+  `execution.permission_mode`, `PATCH /v1/sessions/{id}
+  {"permission_mode"}`, the `permission.mode` event and question `kind`.
+  `onlybash chat --permission-mode`.
 - **Background shells**, as Claude Code's: `bash` takes `run_in_background`
   and `description`; `ctrl+b` moves a running command to the background;
   new `shell_output` (with `block`) and `kill_shell` tools; the footer's

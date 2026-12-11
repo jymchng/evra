@@ -1,0 +1,175 @@
+package runtime_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/runtime"
+)
+
+// permRun runs one turn that writes a file and runs a command, in mode,
+// answering any permission prompt with answer ("" = no prompt expected).
+func permRun(t *testing.T, mode core.PermissionMode, answer string) (results []string, asked []core.Question, tr *testRun) {
+	t.Helper()
+	tr = newTestRun(t,
+		toolTurn(
+			call("c1", "write", map[string]any{"path": "a.txt", "content": "x"}),
+			call("c2", "bash", map[string]any{"command": "touch b.txt && echo made"}),
+		),
+		textTurn("done", model.Usage{InputTokens: 1, OutputTokens: 1}),
+	)
+	tr.cfg.Execution.PermissionMode = mode
+	tr.cfg.Session = &core.Session{ID: "ses_perm"}
+	tr.cfg.Modes = runtime.NewModes()
+	tr.cfg.Ask = func(_ context.Context, qs []core.Question) (map[string]string, error) {
+		asked = append(asked, qs...)
+		if answer == "" {
+			t.Fatalf("unexpected prompt: %s", qs[0].Question)
+		}
+		if answer == "esc" {
+			return nil, runtime.ErrDeclined
+		}
+		for _, o := range qs[0].Options {
+			if strings.HasPrefix(o.Label, answer) {
+				return map[string]string{qs[0].Question: o.Label}, nil
+			}
+		}
+		return map[string]string{qs[0].Question: answer}, nil
+	}
+	if _, err := tr.engine.Run(context.Background(), tr.cfg); err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.script.requests) > 1 {
+		results = toolResults(tr.script.requests[1])
+	}
+	return results, asked, tr
+}
+
+func exists(tr *testRun, name string) bool {
+	if name == "b.txt" { // made by the command: did it run?
+		tr.exec.mu.Lock()
+		defer tr.exec.mu.Unlock()
+		return len(tr.exec.requests) > 0
+	}
+	_, err := os.Stat(filepath.Join(tr.cfg.Workspace, name))
+	return err == nil
+}
+
+func TestPermissionModes(t *testing.T) {
+	t.Run("auto runs both", func(t *testing.T) {
+		_, asked, tr := permRun(t, core.PermAuto, "")
+		if len(asked) != 0 || !exists(tr, "a.txt") || !exists(tr, "b.txt") {
+			t.Fatalf("asked %d", len(asked))
+		}
+	})
+	t.Run("bypass runs both", func(t *testing.T) {
+		_, _, tr := permRun(t, core.PermBypass, "")
+		if !exists(tr, "a.txt") || !exists(tr, "b.txt") {
+			t.Fatal("not run")
+		}
+	})
+	t.Run("acceptEdits edits and runs simple file commands", func(t *testing.T) {
+		_, asked, tr := permRun(t, core.PermAcceptEdits, "")
+		if len(asked) != 0 || !exists(tr, "a.txt") || !exists(tr, "b.txt") {
+			t.Fatalf("asked %d", len(asked))
+		}
+	})
+	t.Run("manual asks; yes runs", func(t *testing.T) {
+		_, asked, tr := permRun(t, core.PermManual, "Yes")
+		if len(asked) != 2 || !exists(tr, "a.txt") || !exists(tr, "b.txt") {
+			t.Fatalf("asked %d", len(asked))
+		}
+		if !strings.Contains(asked[1].Question, "touch b.txt") || asked[1].Header != "Bash command" {
+			t.Fatalf("prompt: %+v", asked[1])
+		}
+	})
+	t.Run("manual: allow all edits switches to acceptEdits", func(t *testing.T) {
+		_, asked, tr := permRun(t, core.PermManual, "Yes, ")
+		if m, _ := tr.cfg.Modes.Get("ses_perm"); m != core.PermAcceptEdits {
+			t.Fatalf("mode = %q", m)
+		}
+		// The command was then covered by acceptEdits (touch), so only the
+		// edit asked.
+		if len(asked) != 1 {
+			t.Fatalf("asked %d", len(asked))
+		}
+	})
+	t.Run("manual: no stops the turn", func(t *testing.T) {
+		res, _, tr := permRun(t, core.PermManual, "No")
+		if exists(tr, "a.txt") || exists(tr, "b.txt") {
+			t.Fatal("ran after no")
+		}
+		if len(tr.script.requests) != 1 {
+			t.Fatalf("the turn went on: %d requests", len(tr.script.requests))
+		}
+		_ = res
+	})
+	t.Run("plan refuses changes", func(t *testing.T) {
+		res, asked, tr := permRun(t, core.PermPlan, "")
+		if len(asked) != 0 || exists(tr, "a.txt") || exists(tr, "b.txt") {
+			t.Fatal("plan mode changed files")
+		}
+		if !strings.Contains(res[0], "Plan mode is on") || !strings.Contains(res[1], "read-only") {
+			t.Fatalf("results: %v", res)
+		}
+		if !strings.Contains(tr.script.requests[0].Messages[len(tr.script.requests[0].Messages)-1].Content, "Plan mode is on") {
+			t.Fatal("no plan reminder")
+		}
+	})
+}
+
+func TestAutoModeBlocksRiskyCommands(t *testing.T) {
+	tr := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "rm -rf /tmp/whatever"})),
+		textTurn("ok", model.Usage{InputTokens: 1, OutputTokens: 1}),
+	)
+	tr.cfg.Execution.ApprovalPolicy = core.ApprovalSensitive
+	tr.cfg.Ask = func(context.Context, []core.Question) (map[string]string, error) {
+		t.Fatal("auto mode prompted")
+		return nil, nil
+	}
+	if _, err := tr.engine.Run(context.Background(), tr.cfg); err != nil {
+		t.Fatal(err)
+	}
+	if res := toolResults(tr.script.requests[1]); !strings.Contains(res[0], "Auto mode blocked") {
+		t.Fatalf("result: %v", res)
+	}
+}
+
+func TestExitPlanMode(t *testing.T) {
+	tr := newTestRun(t,
+		toolTurn(call("c1", "exit_plan_mode", map[string]any{"plan": "1. edit a.txt"})),
+		toolTurn(call("c2", "write", map[string]any{"path": "a.txt", "content": "x"})),
+		textTurn("done", model.Usage{InputTokens: 1, OutputTokens: 1}),
+	)
+	tr.cfg.Execution.PermissionMode = core.PermPlan
+	tr.cfg.Session = &core.Session{ID: "ses_plan"}
+	tr.cfg.Modes = runtime.NewModes()
+	var events []string
+	prev := tr.cfg.Events
+	tr.cfg.Events = func(ev core.Event) {
+		if ev.Type == "permission.mode" {
+			events = append(events, ev.Data["mode"].(string))
+		}
+		if prev != nil {
+			prev(ev)
+		}
+	}
+	tr.cfg.Ask = func(_ context.Context, qs []core.Question) (map[string]string, error) {
+		if qs[0].Header != "Plan" || !strings.Contains(qs[0].Question, "1. edit a.txt") {
+			t.Fatalf("plan prompt: %+v", qs[0])
+		}
+		return map[string]string{qs[0].Question: "Yes, and auto-accept edits"}, nil
+	}
+	if _, err := tr.engine.Run(context.Background(), tr.cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(tr, "a.txt") || len(events) != 1 || events[0] != "acceptEdits" {
+		t.Fatalf("after approval: file=%v events=%v", exists(tr, "a.txt"), events)
+	}
+}

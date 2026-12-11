@@ -192,9 +192,15 @@ func TestFooterModeGlyphs(t *testing.T) {
 	if !strings.Contains(auto, "⏵⏵ auto mode on") {
 		t.Fatalf("auto footer: %q", auto)
 	}
-	guided := RenderFooter(plainOpts(), core.ModeGuided, 0, 0, 0, false)
-	if !strings.Contains(guided, "⏸ guided mode on") {
-		t.Fatalf("guided footer: %q", guided)
+	for p, want := range map[core.PermissionMode]string{
+		core.PermManual:      "  ⏸ manual mode on · ? for shortcuts · ← for agents",
+		core.PermAcceptEdits: "  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents",
+		core.PermPlan:        "  ⏸ plan mode on (shift+tab to cycle) · ← for agents",
+		core.PermBypass:      "  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents",
+	} {
+		if got := footerStatusText(footerState{Perm: p}); got != want {
+			t.Errorf("%s footer = %q, want %q", p, got, want)
+		}
 	}
 }
 
@@ -246,8 +252,8 @@ func TestNextMode(t *testing.T) {
 
 func TestFooterNamesModeOnce(t *testing.T) {
 	t.Parallel()
-	got := RenderFooter(plainOpts(), core.ModeGuided, 0, 0, 0, false)
-	if strings.Contains(got, "GUIDED") || strings.Count(got, "guided") != 1 {
+	got := footerStatusText(footerState{Perm: core.PermPlan})
+	if strings.Count(got, "plan") != 1 {
 		t.Fatalf("got %q", got)
 	}
 }

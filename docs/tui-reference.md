@@ -90,8 +90,10 @@ Typing `/` opens a menu **above the upper rule**:
 
 ### Mode chips
 
-shift+tab cycles `⏵⏵ auto mode on` → `⏸ manual mode on` → `⏸ plan mode on`,
-updating the `[CAVEMAN]` chip in the footer.
+shift+tab cycles Claude Code's permission modes: `⏵⏵ auto mode on` →
+`⏸ manual mode on` → `⏵⏵ accept edits on` → `⏸ plan mode on` → auto
+(`⏵⏵ bypass permissions on` joins only with `--dangerously-skip-permissions`).
+The runtime enforces each one; see `docs/api.md`, "Permission modes".
 
 ## 5. Footer
 
