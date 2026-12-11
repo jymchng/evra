@@ -1,0 +1,40 @@
+ ▐▛███▛█   EVRA v0.8.7
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/parity
+
+❯ Spawn two subagents: call the task tool with agent_id alpha and input "say ALPHA", and again with agent_id b
+
+● Task(alpha)
+  ⎿  Subagent alpha completed
+● Task(beta)
+  ⎿  Subagent beta completed
+  Thought for 8s, 2 tool calls
+
+● Alpha: ALPHA
+  Beta: BETA
+
+✻ Brewed for 8s · 5.1k tokens · $0.02
+
+  Ran for 0s, subagents
+
+● completed agt_mxinj1s1a8434aa63f258ed2 say ALPHA
+  completed agt_mxinj4hl54029c46f3ebde76 say BETA
+  pending: alpha, beta
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [AUTONOMOUS]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ctx 0% · ← 3 agents
+
+
