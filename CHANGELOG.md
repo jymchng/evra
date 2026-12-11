@@ -18,8 +18,16 @@ All notable changes to this project are documented here. The format follows
   /v1/shells/{id}`, `POST /v1/shells/{id}/kill`, `POST
   /v1/tasks/{id}/background`.
 
+- **Start-up banner**: the block-letter ONLYBASH logo with "── THE
+  BASH-POWERED WORKSPACE ──" beneath it, then version · model and the
+  folder. Windows under 68 columns keep the small wordmark.
+
 ### Fixed
 
+- A subagent's transcript view now looks exactly like the main
+  conversation: `● Bash(…)` headers for each tool call with their `⎿`
+  result blocks beneath (output lines, `Error: Exit code N` in red),
+  instead of bare `⎿` previews.
 - Tool-call blocks no longer run together: the transcript layout puts one
   blank line before every `●` block (and `❯`, `✻`), whatever each renderer
   emits; the subagent view gets the same spacing.

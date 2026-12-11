@@ -96,6 +96,22 @@ var logoLines = []string{
 	"└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴",
 }
 
+// bannerLines is the start-up banner: the block-letter ONLYBASH logo, with
+// bannerTagline centred beneath it. Narrow windows get logoLines instead.
+var bannerLines = []string{
+	" ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗",
+	"██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║",
+	"██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║",
+	"██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║",
+	"╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║",
+	" ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝",
+}
+
+const bannerTagline = "── THE BASH-POWERED WORKSPACE ──"
+
+// bannerWidth is the banner's width in cells.
+var bannerWidth = lipgloss.Width(bannerLines[0])
+
 // logoColumn is the display column at which header facts begin: the
 // wordmark plus a three-cell gap.
 const logoColumn = 27
@@ -128,6 +144,29 @@ func RenderHeader(o Options, width int) string {
 	}
 
 	rows := []string{product, meta, ws}
+	// Wide enough: the full banner, the tagline, then the facts beneath.
+	if width <= 0 || width >= bannerWidth+2 {
+		for _, line := range bannerLines {
+			if o.Plain {
+				b.WriteString(line + "\n")
+			} else {
+				b.WriteString(st.accent.Render(line) + "\n")
+			}
+		}
+		pad := strings.Repeat(" ", max(0, (bannerWidth-lipgloss.Width(bannerTagline))/2))
+		b.WriteString("\n" + pad + st.dim.Render(bannerTagline) + "\n\n")
+		// "OnlyBash v0.8.25 · model", then the folder.
+		first := product
+		if !o.Plain {
+			first = st.bold.Render(product)
+		}
+		if meta != "" {
+			first += st.dim.Render(" · " + meta)
+		}
+		b.WriteString(first + "\n" + st.dim.Render(ws) + "\n")
+		b.WriteString("\n")
+		return b.String()
+	}
 	// Too narrow for the wordmark and the facts side by side: stack them.
 	if width > 0 && width < logoColumn+24 {
 		for _, line := range logoLines {

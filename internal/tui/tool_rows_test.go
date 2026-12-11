@@ -118,3 +118,32 @@ func TestSpaceBlocks(t *testing.T) {
 		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
 	}
 }
+
+func TestSubagentTranscriptLooksLikeMain(t *testing.T) {
+	t.Parallel()
+	o := plainOpts()
+	entries := []map[string]any{
+		{"role": "system", "content": "sys"},
+		{"role": "user", "content": "Inspect the repo"},
+		{"role": "assistant", "content": "", "tool_calls": []any{
+			map[string]any{"id": "c1", "name": "bash", "arguments": `{"command":"ls -1"}`},
+			map[string]any{"id": "c2", "name": "bash", "arguments": `{"command":"sed -n 1p README.md"}`},
+		}},
+		{"role": "tool", "tool_call_id": "c1", "name": "bash", "content": `{"exit_code":0,"stdout":"a\nb\nc\nd\ne\n","stderr":""}`},
+		{"role": "tool", "tool_call_id": "c2", "content": `{"exit_code":2,"stdout":"","stderr":"sed: can't read README.md: No such file or directory\n"}`},
+		{"role": "assistant", "content": "Two files."},
+	}
+	got := stripANSI(spaceBlocks(renderTranscriptEntries(o, newStyles(true), entries, 100)))
+	for _, want := range []string{
+		"❯ Inspect the repo",
+		"● Bash(ls -1)\n  ⎿  a\n",
+		"… +1 lines\n\n● Bash(sed -n 1p README.md)\n  ⎿  Error",
+		"  ⎿  a\n     b\n     c\n     d\n     … +1 lines\n",
+		"  ⎿  Error: Exit code 2\n     sed: can't read README.md: No such file or directory\n",
+		"● Two files.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in:\n%s", want, got)
+		}
+	}
+}

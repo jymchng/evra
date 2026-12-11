@@ -6,6 +6,8 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -105,27 +107,170 @@ func (m model) agentViewBody(width int) string {
 	return b.String()
 }
 
-// renderTranscriptEntries renders session transcript entries with the same
-// glyphs as the main conversation: ❯ user, ● assistant, ⎿ tool output.
+// renderTranscriptEntries renders session transcript entries exactly as the
+// main conversation draws them live: ❯ prompt, ● Tool(args) for each call
+// with its ⎿ result block beneath, ● answer text.
 func renderTranscriptEntries(o Options, st styles, entries []map[string]any, width int) string {
 	var b strings.Builder
+	names := map[string]string{} // tool call id → tool name
+	results := map[string]map[string]any{}
+	for _, en := range entries {
+		if role, _ := en["role"].(string); role == "tool" {
+			if id, _ := en["tool_call_id"].(string); id != "" {
+				results[id] = en
+			}
+		}
+	}
+	done := map[string]bool{}
+	writeResult := func(en map[string]any, name string) {
+		content, _ := en["content"].(string)
+		summary, detail, errs, more, failed := transcriptToolResult(name, content)
+		if summary != "" {
+			b.WriteString(RenderToolBlock(o, fitWidth(summary, width-6), fitLines(detail, width-6), fitLines(errs, width-6), more, failed))
+		}
+	}
 	for _, en := range entries {
 		role, _ := en["role"].(string)
 		content, _ := en["content"].(string)
-		if strings.TrimSpace(content) == "" || role == "system" {
-			continue
-		}
 		switch role {
+		case "system":
+			continue
 		case "user":
-			b.WriteString(RenderUserTurn(o, wrapPrompt(content, width)))
+			if strings.TrimSpace(content) != "" {
+				b.WriteString(RenderUserTurn(o, wrapPrompt(content, width)))
+			}
 		case "tool":
-			line := previewOneLine(toolContentPreview(content))
-			b.WriteString(st.dim.Render("  ⎿  "+fitWidth(line, width-6)) + "\n")
+			id, _ := en["tool_call_id"].(string)
+			if done[id] {
+				continue // drawn under its call
+			}
+			name, _ := en["name"].(string)
+			if name == "" {
+				name = names[id]
+			}
+			writeResult(en, name)
 		default:
-			b.WriteString(RenderAssistant(o, content, width) + "\n")
+			if strings.TrimSpace(content) != "" {
+				b.WriteString(RenderAssistant(o, content, width) + "\n")
+			}
+			calls, _ := en["tool_calls"].([]any)
+			for _, c := range calls {
+				call, _ := c.(map[string]any)
+				name, _ := call["name"].(string)
+				id, _ := call["id"].(string)
+				raw, _ := call["arguments"].(string)
+				names[id] = name
+				avail := width - len(toolDisplayName(name)) - 5
+				b.WriteString(RenderTool(o, name, toolPreviewN(name, argsPreviewData(name, raw), max(10, avail))))
+				// Its result right beneath, as the live view draws it.
+				if r, ok := results[id]; ok && id != "" {
+					writeResult(r, name)
+					done[id] = true
+				}
+			}
 		}
 	}
 	return b.String()
+}
+
+// argsPreviewData shapes a call's raw arguments like a tool.start event's
+// data, so toolPreviewN draws the same header.
+func argsPreviewData(name, raw string) map[string]any {
+	data := map[string]any{"arguments": raw}
+	var args map[string]any
+	if json.Unmarshal([]byte(raw), &args) != nil {
+		return data
+	}
+	for k, v := range args {
+		data[k] = v
+	}
+	switch {
+	case name == "skill":
+		data["command"], _ = args["name"].(string)
+	case strings.HasPrefix(name, "mcp__"):
+		keys := make([]string, 0, len(args))
+		for k := range args {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			parts = append(parts, fmt.Sprintf("%s: %v", k, args[k]))
+		}
+		data["command"] = strings.Join(parts, ", ")
+	}
+	return data
+}
+
+// transcriptToolResult summarises a stored tool result as the live ⎿ block:
+// the runtime's summary words, output lines, stderr in red.
+func transcriptToolResult(name, content string) (summary string, detail, errs []string, more int, failed bool) {
+	var obj map[string]any
+	if json.Unmarshal([]byte(content), &obj) != nil {
+		return previewOneLine(strings.TrimSpace(content)), nil, nil, 0, false
+	}
+	if msg, _ := obj["error"].(string); msg != "" {
+		return "Error: " + previewOneLine(msg), nil, nil, 0, true
+	}
+	lines := func(s string) []string {
+		s = strings.TrimRight(s, "\n")
+		if s == "" {
+			return nil
+		}
+		return strings.Split(s, "\n")
+	}
+	clip := func(ls []string) ([]string, int) {
+		if len(ls) > 3 {
+			return ls[:3], len(ls) - 3
+		}
+		return ls, 0
+	}
+	switch strings.ToLower(name) {
+	case "bash":
+		if _, ok := obj["shell_id"]; ok {
+			return "Running in the background (↓ to manage)", nil, nil, 0, false
+		}
+		out, errOut := lines(str(obj["stdout"])), lines(str(obj["stderr"]))
+		code, _ := obj["exit_code"].(float64)
+		if code != 0 {
+			e, n := clip(append(out, errOut...))
+			return fmt.Sprintf("Error: Exit code %d", int(code)), nil, e, n, true
+		}
+		if len(out) == 0 && len(errOut) == 0 {
+			return "(No output)", nil, nil, 0, false
+		}
+		all := append(out, errOut...)
+		d, n := clip(all[1:])
+		return all[0], d, nil, n, false
+	case "read":
+		if n, ok := obj["lines"].(float64); ok {
+			return fmt.Sprintf("Read %d %s", int(n), pluralWord(int(n), "line", "lines")), nil, nil, 0, false
+		}
+	case "write":
+		if n, ok := obj["lines"].(float64); ok {
+			return fmt.Sprintf("Wrote %d %s to %s", int(n), pluralWord(int(n), "line", "lines"), str(obj["path"])), nil, nil, 0, false
+		}
+	case "edit":
+		return "Updated " + str(obj["path"]), nil, nil, 0, false
+	}
+	return previewOneLine(toolContentPreview(content)), nil, nil, 0, false
+}
+
+func str(v any) string { s, _ := v.(string); return s }
+
+func pluralWord(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+func fitLines(ls []string, w int) []string {
+	out := make([]string, len(ls))
+	for i, l := range ls {
+		out[i] = fitWidth(l, w)
+	}
+	return out
 }
 
 // toolContentPreview pulls a readable line out of a JSON tool result.
