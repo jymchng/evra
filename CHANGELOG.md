@@ -18,6 +18,16 @@ All notable changes to this project are documented here. The format follows
   /v1/shells/{id}`, `POST /v1/shells/{id}/kill`, `POST
   /v1/tasks/{id}/background`.
 
+- **Agents work in your project.** A run whose client sent its folder
+  (the TUI always does) works there, as Claude Code does, instead of an
+  empty session folder; its transcript and artifacts stay in the session
+  folder. `"projectWorkspace": false` restores the old isolation.
+- **Subagents work in git worktrees.** In a git repository each subagent
+  gets its own worktree (`.onlybash/worktrees/agent-…`, ignored by git) on
+  branch `onlybash/agent-…`, so parallel agents never collide. One left
+  unchanged is removed with its branch; otherwise the parent is told the
+  path and branch to merge. `task` takes `isolation: "worktree" | "none"`;
+  `"subagentWorktrees": false` turns the default off.
 - **Parallel and background subagents**, as Claude Code's Agent tool:
   several `task` calls in one message run at once (results still in call
   order); `run_in_background: true` (alias of `wait: false`) returns at

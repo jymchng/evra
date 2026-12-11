@@ -170,7 +170,11 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		e.report(out, "", err)
 		return
 	}
-	executor, err := e.executorFor(agent, ws)
+	workdir := projectWorkdir(task)
+	if workdir == "" {
+		workdir = filepath.Join(ws, "workspace")
+	}
+	executor, err := e.executorFor(agent, workdir)
 	if err != nil {
 		e.fail(ctx, task, err)
 		e.report(out, "", err)
@@ -184,9 +188,10 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		runSkills, runTools = s.ext.forRun(ctx, task.Metadata[ProjectDirKey])
 	}
 
-	// The sandbox root is the session's workspace directory, matching the
-	// executor policy. Memory lives beside it (not inside it) so arbitrary shell
-	// commands cannot rewrite the transcript; only the transcript tool can.
+	// The sandbox root is the project folder the client sent (or, without
+	// one, the session's workspace directory), matching the executor policy.
+	// Memory lives in the session folder, outside it, so shell commands
+	// cannot rewrite the transcript; only the transcript tool can.
 	cfg := runtime.Config{
 		Session:        session,
 		Agent:          agent,
@@ -196,7 +201,8 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Shells:         s.shells,
 		Pricing:        model.DefaultPricing(agent.Model),
 		DefaultTimeout: 120 * time.Second,
-		Workspace:      filepath.Join(ws, "workspace"),
+		Workspace:      workdir,
+		StateDir:       ws,
 		TranscriptPath: filepath.Join(ws, "memory", "transcript.json"),
 		// Read per run so /autocompact applies from the next turn.
 		AutoCompactTokens: config.AutoCompactThreshold(),
@@ -469,10 +475,11 @@ func (e *Executor) workspace(sess *core.Session) (string, error) {
 	return dir, nil
 }
 
-func (e *Executor) executorFor(agent *core.Agent, ws string) (sandbox.Executor, error) {
+// executorFor builds the sandbox for a run rooted at workdir.
+func (e *Executor) executorFor(agent *core.Agent, workdir string) (sandbox.Executor, error) {
 	sb := agent.Sandbox
 	policy := sandbox.Policy{
-		Workspace:   filepath.Join(ws, "workspace"),
+		Workspace:   workdir,
 		Network:     sb.Network || e.srv.Config.SandboxNet,
 		AllowHostFS: sb.AllowHostFS,
 		CPULimit:    firstNonEmpty(sb.CPULimit, e.srv.Config.SandboxCPUs),

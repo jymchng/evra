@@ -468,12 +468,18 @@ func (e *EngineImpl) openRun(cfg *Config, exec core.ExecutionConfig, now time.Ti
 	if cfg.Session != nil {
 		sessionID = cfg.Session.ID
 	}
+	state := abs
+	if cfg.StateDir != "" {
+		// The workspace is the user's project: keep OnlyBash's own folders
+		// out of it.
+		state = cfg.StateDir
+	}
 	ws := &Workspace{
 		Root:      abs,
 		SessionID: sessionID,
 		Workspace: abs,
-		Artifact:  filepath.Join(abs, "artifact"),
-		Memory:    filepath.Join(abs, "memory"),
+		Artifact:  filepath.Join(state, "artifact"),
+		Memory:    filepath.Join(state, "memory"),
 	}
 	for _, dir := range []string{ws.Artifact, ws.Memory} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

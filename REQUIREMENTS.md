@@ -24,9 +24,10 @@ Newest additions are at the end of each section.
 | P15 | Slash commands: /autocompact, /compact, /model, /status, /clear, /exit, /skills, /mcp, /usage, /goal (add `/exit`). | ⏳ |
 | P16 | Use Claude Code's system prompt, tool descriptions and prompts. Done as prompts *modelled on* Claude Code's (same structure, guidance and tool contracts) in original wording: Anthropic's prompt text is not copied verbatim into this public repository. | ⏳ |
 | P17 | Subagents run in parallel: several Agent calls in one turn run at once, and the agent can background a subagent (Claude Code's run_in_background), so spawning never blocks the turn. | ✅ (v0.8.30: parallel task calls, run_in_background, answers delivered as task notifications; evidence/56–60) |
-| P19 | Agents work in the user's project directory (the TUI's folder), not an empty session workspace, so "study this repository" sees the repository. | ⏳ |
-| P18 | Subagents can run in their own git worktrees (Claude Code's `isolation: "worktree"`), so parallel agents do not trample each other's changes. | ⏳ |
+| P19 | Agents work in the user's project directory (the TUI's folder), not an empty session workspace, so "study this repository" sees the repository. | ✅ (runs work in the TUI\'s folder; state stays in the session folder; evidence/61) |
+| P18 | Subagents can run in their own git worktrees (Claude Code's `isolation: "worktree"`), so parallel agents do not trample each other's changes. | ✅ (each subagent gets a git worktree on branch onlybash/agent-…; unchanged ones removed; evidence/62) |
 | D5 | Document how WebSearch (and WebFetch) are implemented. | ✅ (`docs/web-tools.md`) |
+| P20 | Agent memory like Claude Code's: project/user memory files (ONLYBASH.md / CLAUDE.md / AGENTS.md) loaded into the prompt, /memory to view and edit them, and auto memory the agent keeps across sessions. | ⏳ |
 | P11 | Claude Code's `/goal` in OnlyBash. | ✅ |
 
 ## Terminal UI

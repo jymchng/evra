@@ -29,6 +29,10 @@ type DelegationOptions struct {
 	Description string
 	// Background is true when the parent did not wait for the child.
 	Background bool
+	// Isolation is "worktree" (the child gets its own git worktree of the
+	// project), "none" (it works in the parent's folder), or "" (the
+	// server's default: a worktree when the project is a git repository).
+	Isolation string
 	// ToolCallID is the parent's tool call that spawned the child, so
 	// subagent.* events can be tied to the call's row in a client.
 	ToolCallID string

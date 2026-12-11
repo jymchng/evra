@@ -286,6 +286,11 @@ place. `subagent.progress` is recorded once per tool call the child makes
 `subagent.finished` carries the final counts. A grandchild reports to its
 own parent only.
 
+In a git project each child works in its own worktree: `subagent.started`
+then carries `worktree` (its path) and `worktree_branch`, and the child
+task's metadata `worktree`, `worktree_branch` and `project_dir` (the
+worktree folder). `task` accepts `isolation`: `"worktree"` (fail if one
+cannot be made) or `"none"` (work in the parent's folder).
 `background` is true when the parent did not wait (`"wait": false` or
 `"run_in_background": true`). Several `task` calls in one model message
 run in parallel. A background child's answer is delivered to the parent as

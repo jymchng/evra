@@ -55,7 +55,9 @@ typos do not pass silently.
   "autoCompact": true,                // summarise the conversation when it gets large
   "autoCompactTokens": 400000,        // context size that triggers it
   "skillOverrides": { "pdf": "off" },
-  "webTools": true,                   // web_fetch and web_search (see docs/web-tools.md)  // name-only | user-invocable-only | off (see /skills)
+  "webTools": true,
+  "projectWorkspace": true,           // agents work in the folder you started from
+  "subagentWorktrees": true,          // each subagent gets its own git worktree                   // web_fetch and web_search (see docs/web-tools.md)  // name-only | user-invocable-only | off (see /skills)
   "mcpServers": {                     // MCP servers (see docs/skills-and-mcp.md)
     "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] }
   },
