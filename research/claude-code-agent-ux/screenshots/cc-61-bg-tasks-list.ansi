@@ -1,0 +1,45 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [2m[37mv2.1.345[0m
+[91m▝▜[40m█████[49m█▀[39m  [2m[37mOpus 5.5 · Claude Pro[0m
+[91m ▝▝   ▝▝ [39m  [2m[37m~/.claude/jobs/2e9bfe87/tmp/ccbg[0m
+
+
+[37m[100m❯ [97mRun [94msleep 300; echo done[97m with the Bash tool in the background (run_in_background), then reply "started" and[39m
+  [97mstop.[39m
+
+[49m  [2m[37mRan [0;1m[37m1[0;2m[37m shell command [0m
+
+[97m●[39m started
+
+[2m[37m✻[0m [2m[37mCrunched for 8s · done 4:43 PM[0m
+
+[37m[100m❯ [97mRun [94mfor i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do echo tick $i; sleep 3; done[97m with the [39m
+  [97mBash tool in the FOREGROUND (not background).[39m
+
+[49m  [2m[37mRan [0;1m[37m1[0;2m[37m shell command [0m
+
+[97m●[39m You moved the tick loop to the background before it finished, so it's still running as task [94mb07e3y04p[39m. I'll
+  get a notification when it ends. The [94msleep 300[39m task ([94mbo0dnjhx8[39m) is also still running.
+
+[2m[37m✻[0m [2m[37mSautéed for 7s · done 4:44 PM · 2 shells still running[0m
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mBackground[0m
+  [2m[37m2 shells[0m
+
+  [94m❯[39m [2m[37m●[0m [94mfor i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 1…[39m   [2m[37mrunning[0m
+    [2m[37m●[0m sleep 300; echo done                                 [2m[37mrunning[0m
+
+      Earlier in this session (0)
+
+  [2m[37m↑/↓ to navigate · x to stop · enter to view · esc to close[0m

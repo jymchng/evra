@@ -74,7 +74,11 @@ type Config struct {
 	ExternalTools []ExternalTool
 	// Ask, when set, offers the ask_user_question tool: it asks the user
 	// and blocks until they answer. Nil for runs nobody is watching.
-	Ask       AskFunc
+	Ask AskFunc
+	// Shells, when set, runs bash commands so they can move to the
+	// background (run_in_background, or ctrl+b through the API) and offers
+	// shell_output and kill_shell. Nil: bash runs and waits.
+	Shells    *Shells
 	Execution core.ExecutionConfig
 
 	Events      EventSink

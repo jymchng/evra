@@ -109,3 +109,12 @@ func TestAgentRowFollowsSessionEvents(t *testing.T) {
 		t.Fatalf("row duplicated or static Done left:\n%s", v)
 	}
 }
+
+func TestSpaceBlocks(t *testing.T) {
+	t.Parallel()
+	in := "\x1b[34m● \x1b[0mAgent(Repository overview)\n  ⎿  Done (4 tool uses)\n● Agent(Inspect architecture)\n  ⎿  Done\n● Bash(pwd)\n  ⎿  Error: Exit code 2\n\n● Already spaced\n"
+	want := "● Agent(Repository overview)\n  ⎿  Done (4 tool uses)\n\n● Agent(Inspect architecture)\n  ⎿  Done\n\n● Bash(pwd)\n  ⎿  Error: Exit code 2\n\n● Already spaced\n"
+	if got := stripANSI(spaceBlocks(in)); got != want {
+		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
+	}
+}

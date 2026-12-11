@@ -1,0 +1,45 @@
+
+
+[37m[100m❯ [97mRun [94msleep 300; echo done[97m with the Bash tool in the background (run_in_background), then reply "started" and[39m
+  [97mstop.[39m
+
+[49m  [2m[37mRan [0;1m[37m1[0;2m[37m shell command [0m
+
+[97m●[39m started
+
+[2m[37m✻[0m [2m[37mCrunched for 8s · done 4:43 PM[0m
+
+[37m[100m❯ [97mRun [94mfor i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do echo tick $i; sleep 3; done[97m with the [39m
+  [97mBash tool in the FOREGROUND (not background).[39m
+
+[49m  [2m[37mRan [0;1m[37m1[0;2m[37m shell command [0m
+
+[97m●[39m You moved the tick loop to the background before it finished, so it's still running as task [94mb07e3y04p[39m. I'll
+  get a notification when it ends. The [94msleep 300[39m task ([94mbo0dnjhx8[39m) is also still running.
+
+[2m[37m✻[0m [2m[37mSautéed for 7s · done 4:44 PM · 2 shells still running[0m
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mPrint 20 ticks, 3 seconds apart[0m
+  [2m[37mshell[0m
+
+  [1mStatus:[0m   running
+  [1mRuntime:[0m  28s
+  [1mCommand:[0m  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do echo tick $i; sleep 3; done
+
+  [1mOutput[0m
+  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ tick 2                                                                                                 │
+  │ tick 3                                                                                                 │
+  │ tick 4                                                                                                 │
+  │ tick 5                                                                                                 │
+  │ tick 6                                                                                                 │
+  │ tick 7                                                                                                 │
+  │ tick 8                                                                                                 │
+  │ tick 9                                                                                                 │
+  │ tick 10                                                                                                │
+  │ tick 11                                                                                                │
+  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  [2;3m[37mShowing 10 lines[0m
+
+  [2m[37m← to go back · x to stop · enter/space to close · esc to close[0m

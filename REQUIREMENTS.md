@@ -18,6 +18,7 @@ Newest additions are at the end of each section.
 | P8 | Conversation compaction: `/compact` and `/autocompact`. | ✅ |
 | P9 | Skills and MCP servers, studied from Claude Code and configured the same way (`SKILL.md`, `.mcp.json`, `mcpServers`, scopes, approval). | ✅ v0.8.22 |
 | P10 | Claude Code's ask-user tool (AskUserQuestion) in OnlyBash. | ✅ |
+| P12 | A `send_message` tool, as Claude Code's SendMessage: the agent messages its own subagents and other sessions on this machine (now); remote sessions later. | ⏳ (remote: future) |
 | P11 | Claude Code's `/goal` in OnlyBash. | ⏳ |
 
 ## Terminal UI
@@ -42,7 +43,10 @@ Newest additions are at the end of each section.
 | T16 | `/skills` behaves like Claude Code's (not a dump of every skill). | ✅ |
 | T17 | The subagent transcript view looks exactly like the main (foreground) conversation. | ⏳ |
 | T19 | The start-up banner is the block-letter ONLYBASH logo with the tagline "── THE BASH-POWERED WORKSPACE ──". | ⏳ |
-| T18 | `Bash(…)` can run in the background: the user presses ctrl+b, or the agent spawns it in the background; the footer shows `· <N> background tasks · ↓ to manage` (or `<P> shell(s)`) while any run, and agent rows show `waiting on 1 shell`. Study Claude Code and emulate it exactly. | ⏳ next |
+| T20 | Tool-call blocks are not cramped: one blank line between every `●` block (tool rows, agent rows, answers), as Claude Code, enforced by the layout rather than by each renderer. | ✅ |
+| T21 | Agents hub: ctrl+r renames a session; Space gives an immediate reply. Study Claude Code and align. | ⏳ |
+| T22 | `/goal`, `/usage`, `/status` and `/mcp` behave as Claude Code's (studied in tmux first). | ⏳ |
+| T18 | `Bash(…)` can run in the background: the user presses ctrl+b, or the agent spawns it in the background; the footer shows `· <N> background tasks · ↓ to manage` (or `<P> shell(s)`) while any run, and agent rows show `waiting on 1 shell`. Study Claude Code and emulate it exactly. | ✅ |
 
 ## Documentation
 
@@ -65,4 +69,5 @@ Newest additions are at the end of each section.
 | R6 | Never commit the `.txt` session transcripts; commit everything else. | ✅ (standing rule) |
 | R7 | Cut a new release after changes; install the build locally when asked. | ✅ (standing rule) |
 | R8 | Evidence (screenshots via tmux, e.g. building a FastAPI URL shortener in a tmp directory) goes in `evidence/`. | ✅ |
+| R10 | Test that every OnlyBash command works (CLI subcommands, TUI slash commands), with evidence. | ⏳ (with D3) |
 | R9 | Save all screenshots: every tmux capture taken while studying Claude Code (`research/claude-code-agent-ux/screenshots/`) or verifying OnlyBash (`evidence/`) is kept in the repository. | ✅ (standing rule) |

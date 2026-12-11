@@ -193,6 +193,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Task:           task,
 		Provider:       provider,
 		Executor:       executor,
+		Shells:         s.shells,
 		Pricing:        model.DefaultPricing(agent.Model),
 		DefaultTimeout: 120 * time.Second,
 		Workspace:      filepath.Join(ws, "workspace"),

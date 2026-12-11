@@ -160,6 +160,24 @@ POST /v1/agents/research-agent/tasks
 → 202 { "task_id": "tsk_...", "state": "CREATED" }
 ```
 
+## Background shells
+
+The `bash` tool takes Claude Code's `description` (5-10 words) and
+`run_in_background` (`background` is still accepted). A background command
+returns at once with a `shell_id` and keeps running after the turn; the agent
+reads it with `shell_output` (`shell_id`, optional `block` + `timeout_seconds`
+to wait for the end) and stops it with `kill_shell`. A foreground command can
+be moved to the background while the turn waits on it. When a background shell
+ends, the session's next turn starts with a `<task-notification>` naming it.
+Shells live in the server, per session, and stop when it does.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/v1/sessions/{session_id}/shells` | `{"shells":[{"id":"sh_…","session_id":…,"task_id":…,"tool_call_id":…,"command":…,"description":…,"state":"running\|completed\|failed\|killed","background":true,"exit_code":0,"started_at":…,"ended_at":…,"notified":false}]}` |
+| `GET` | `/v1/shells/{shell_id}` | One shell, with `output` (stdout and stderr interleaved, last 1 MiB). |
+| `POST` | `/v1/shells/{shell_id}/kill` | Stop it; the next turn hears "stopped by the user". |
+| `POST` | `/v1/tasks/{task_id}/background` | Move the shells the task's turn waits on to the background (`ctrl+b`): `{"backgrounded":1}`. |
+
 ## Approvals
 
 | Method | Path | Description |

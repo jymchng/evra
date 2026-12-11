@@ -1,0 +1,45 @@
+
+
+❯ Run sleep 300; echo done with the Bash tool in the background (run_in_background), then reply "started" and
+  stop.
+
+  Ran 1 shell command
+
+● started
+
+✻ Crunched for 8s · done 4:43 PM
+
+❯ Run for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do echo tick $i; sleep 3; done with the
+  Bash tool in the FOREGROUND (not background).
+
+  Ran 1 shell command
+
+● You moved the tick loop to the background before it finished, so it's still running as task b07e3y04p. I'll
+  get a notification when it ends. The sleep 300 task (bo0dnjhx8) is also still running.
+
+✻ Sautéed for 7s · done 4:44 PM · 2 shells still running
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Print 20 ticks, 3 seconds apart
+  shell
+
+  Status:   running
+  Runtime:  28s
+  Command:  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do echo tick $i; sleep 3; done
+
+  Output
+  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ tick 2                                                                                                 │
+  │ tick 3                                                                                                 │
+  │ tick 4                                                                                                 │
+  │ tick 5                                                                                                 │
+  │ tick 6                                                                                                 │
+  │ tick 7                                                                                                 │
+  │ tick 8                                                                                                 │
+  │ tick 9                                                                                                 │
+  │ tick 10                                                                                                │
+  │ tick 11                                                                                                │
+  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  Showing 10 lines
+
+  ← to go back · x to stop · enter/space to close · esc to close

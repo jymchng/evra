@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -118,6 +119,10 @@ func (l *Local) Exec(ctx context.Context, req ExecRequest) (*ExecResult, error) 
 	stderr := newCappedBuffer(maxOut)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	if req.Output != nil {
+		cmd.Stdout = io.MultiWriter(stdout, req.Output)
+		cmd.Stderr = io.MultiWriter(stderr, req.Output)
+	}
 	setProcessGroup(cmd)
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {

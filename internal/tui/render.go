@@ -367,6 +367,10 @@ func toolDisplayName(name string) string {
 		return "Agent"
 	case "transcript":
 		return "Transcript"
+	case "shell_output":
+		return "BashOutput"
+	case "kill_shell":
+		return "KillShell"
 	case "finish":
 		return "Finish"
 	case "skill":
@@ -405,9 +409,12 @@ func RenderToolResult(o Options, line string, detail []string) string {
 }
 
 // RenderCost renders the dim per-turn summary line.
-func RenderCost(o Options, verb string, elapsed time.Duration, tokens int64, cost float64) string {
+func RenderCost(o Options, verb string, elapsed time.Duration, tokens int64, cost float64, shells ...int) string {
 	st := newStyles(o.Plain)
 	line := fmt.Sprintf("✻ %s for %s · %s tokens · $%.2f", verb, shortDuration(elapsed), humanTokens(tokens), cost)
+	if len(shells) > 0 && shells[0] > 0 {
+		line += " · " + plural(shells[0], "shell", "shells") + " still running"
+	}
 	if o.Plain {
 		return "\n" + line + "\n\n"
 	}
@@ -484,6 +491,10 @@ type footerState struct {
 	EscToStop bool
 	// Hint, when set, replaces the status line (agent panel focus).
 	Hint string
+	// Shells counts running background shells: "· 1 shell · ↓ to manage".
+	Shells int
+	// BgFocus: ↓ focused that count ("enter to view tasks").
+	BgFocus bool
 }
 
 // agentsLabel renders the peer count with the right plural.
@@ -539,6 +550,13 @@ func footerStatusText(fs footerState) string {
 	}
 	glyph, modeWord := modeGlyph(mode)
 	parts := []string{fmt.Sprintf("%s %s mode on (shift+tab to cycle)", glyph, modeWord)}
+	if fs.Shells > 0 {
+		// As the reference: the count takes the cycling hint's room.
+		parts = []string{fmt.Sprintf("%s %s mode on", glyph, modeWord), shellsLabel(fs.Shells, 0)}
+		if fs.BgFocus {
+			return "  " + strings.Join(append(parts, "enter to view tasks"), " · ")
+		}
+	}
 	switch {
 	case fs.EscToStop:
 		parts = append(parts, "esc to stop")
@@ -551,7 +569,7 @@ func footerStatusText(fs footerState) string {
 	}
 	// The peer count is the affordance that opens the agent hub.
 	parts = append(parts, agentsLabel(fs.Agents))
-	if fs.Manage {
+	if fs.Manage || fs.Shells > 0 {
 		parts = append(parts, "↓ to manage")
 	}
 	return "  " + strings.Join(parts, " · ")
@@ -709,4 +727,30 @@ func wrap(text string, width int) string {
 		}
 	}
 	return out.String()
+}
+
+// blockOpeners start a transcript block: an assistant or tool row (●, or a
+// status glyph that replaces it), the user's prompt (❯) and the turn
+// summary (✻).
+var blockOpeners = []string{"● ", "❯ ", "✻ ", "✗ ", "■ "}
+
+// spaceBlocks puts one blank line before every block that follows other
+// text, as Claude Code lays out its transcript. Renderers need not manage
+// the gaps themselves: whatever they end with, blocks never touch.
+func spaceBlocks(body string) string {
+	lines := strings.Split(body, "\n")
+	out := make([]string, 0, len(lines)+len(lines)/4)
+	for i, line := range lines {
+		if i > 0 && strings.TrimSpace(stripANSI(out[len(out)-1])) != "" {
+			plain := stripANSI(line)
+			for _, p := range blockOpeners {
+				if strings.HasPrefix(plain, p) {
+					out = append(out, "")
+					break
+				}
+			}
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
 }

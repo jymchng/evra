@@ -1,0 +1,374 @@
+package tui
+
+// Background shells, after Claude Code (research/claude-code-agent-ux/
+// screenshots/cc-53..64):
+//
+//   - A foreground Bash row shows "(ctrl+b to run in background)"; ctrl+b
+//     moves it to the background ("command moved to the background").
+//   - A backgrounded call reads "⎿  Running in the background (↓ to manage)".
+//   - The footer counts them: "⏵⏵ auto mode on · 1 shell · ↓ to manage";
+//     ↓ focuses the count ("enter to view tasks"), Enter opens the
+//     Background dialog: a list ("Background" / "2 shells" / "● command
+//     running"), or, for one shell, its page (Status, Runtime, Command,
+//     Output in a box). x stops a shell.
+//   - The turn summary ends "· 1 shell still running".
+//   - When one ends: "● Background command "…" completed (exit code 0)"
+//     (green) or "● Task "…" was stopped by the user" (yellow), and, if
+//     nothing is running, a turn starts so the agent can react.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/jymchng/onlybash/internal/client"
+)
+
+// shellsMsg carries a poll of the session's shells.
+type shellsMsg struct {
+	shells []client.Shell
+	err    error
+}
+
+// shellsTickMsg schedules the next poll.
+type shellsTickMsg struct{}
+
+// shellDetailMsg carries one shell with its output.
+type shellDetailMsg struct {
+	shell *client.Shell
+	err   error
+}
+
+// bgSheet is the open Background dialog.
+type bgSheet struct {
+	cursor int
+	detail string // shell id whose page is open
+	single bool   // opened straight on the only shell's page
+	output *client.Shell
+}
+
+// shellPollEvery is how often running shells are polled.
+const shellPollEvery = time.Second
+
+// backgroundShells is the running background shells of the last poll.
+func (m model) backgroundShells() []client.Shell {
+	var out []client.Shell
+	for _, s := range m.shells {
+		if s.Background && s.State == "running" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// earlierShells is the ended background shells.
+func (m model) earlierShells() []client.Shell {
+	var out []client.Shell
+	for _, s := range m.shells {
+		if s.Background && s.State != "running" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// shellsLabel is the footer's count: "1 shell", "2 shells", or, with
+// background agents too, "3 background tasks".
+func shellsLabel(shells, agents int) string {
+	if agents > 0 {
+		return plural(shells+agents, "background task", "background tasks")
+	}
+	return plural(shells, "shell", "shells")
+}
+
+// pollShells fetches the session's shells.
+func (m model) pollShells() tea.Cmd {
+	c, sid := m.opts.Client, m.sessionID
+	if c == nil || sid == "" {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		list, err := c.ListShells(ctx, sid)
+		return shellsMsg{shells: list, err: err}
+	}
+}
+
+// scheduleShellPoll arms the next poll unless one is pending.
+func (m *model) scheduleShellPoll() tea.Cmd {
+	if m.shellPollArmed {
+		return nil
+	}
+	m.shellPollArmed = true
+	return tea.Tick(shellPollEvery, func(time.Time) tea.Msg { return shellsTickMsg{} })
+}
+
+// applyShells folds a poll in: announces ended shells, starts the turn
+// that tells the agent, and keeps polling while any run.
+func (m *model) applyShells(msg shellsMsg) tea.Cmd {
+	if msg.err != nil {
+		return nil
+	}
+	m.shells = msg.shells
+	if m.shellSeen == nil {
+		m.shellSeen = map[string]bool{}
+	}
+	wake := false
+	for _, s := range msg.shells {
+		if !s.Background || s.State == "running" || m.shellSeen[s.ID] {
+			continue
+		}
+		m.shellSeen[s.ID] = true
+		m.history = append(m.history, renderShellNotice(m.styles, s))
+		if !s.Notified {
+			wake = true
+		}
+	}
+	var cmds []tea.Cmd
+	if m.bg != nil && m.bg.detail != "" {
+		cmds = append(cmds, m.loadShellDetail(m.bg.detail))
+	}
+	if wake && !m.running && m.question == nil {
+		// Nothing is running: start a turn so the agent hears of it, as
+		// Claude Code does. The server adds the notice to the prompt.
+		m.startTurn()
+		m.autoTurn = true
+		cmds = append(cmds, m.submit("(A background command ended; see the task notification above.)"))
+	}
+	if len(m.backgroundShells()) > 0 || m.bg != nil {
+		cmds = append(cmds, m.scheduleShellPoll())
+	}
+	return tea.Batch(cmds...)
+}
+
+// renderShellNotice is the transcript line for an ended background shell.
+func renderShellNotice(st styles, s client.Shell) string {
+	switch {
+	case s.State == "killed":
+		return st.yellow.Render("●") + fmt.Sprintf(" Task %q was stopped by the user", s.Title()) + "\n"
+	case s.ExitCode != nil && *s.ExitCode == 0:
+		return st.green.Render("●") + fmt.Sprintf(" Background command %q completed (exit code 0)", s.Title()) + "\n"
+	case s.ExitCode != nil:
+		return st.red.Render("●") + fmt.Sprintf(" Background command %q failed (exit code %d)", s.Title(), *s.ExitCode) + "\n"
+	}
+	return st.red.Render("●") + fmt.Sprintf(" Background command %q failed to run", s.Title()) + "\n"
+}
+
+// backgroundNow moves the turn's foreground shell to the background.
+func (m *model) backgroundNow() tea.Cmd {
+	c, taskID := m.opts.Client, m.taskID
+	m.fgShell = ""
+	m.toast, m.toastUntil = "command moved to the background", time.Now().Add(3*time.Second)
+	if c == nil || taskID == "" {
+		return nil
+	}
+	return tea.Batch(func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = c.BackgroundTask(ctx, taskID)
+		return nil
+	}, m.pollShells(), m.scheduleShellPoll())
+}
+
+// ctrlBHint is the hint under a running foreground Bash row; inside tmux,
+// whose prefix is ctrl+b, the key must be pressed twice.
+func ctrlBHint() string {
+	if os.Getenv("TMUX") != "" {
+		return "(ctrl+b twice to run in background)"
+	}
+	return "(ctrl+b to run in background)"
+}
+
+// openBackground opens the dialog: the page of the only shell, else the list.
+func (m *model) openBackground() tea.Cmd {
+	m.bgFocus = false
+	m.bg = &bgSheet{}
+	running := m.backgroundShells()
+	if len(running) == 1 && len(m.earlierShells()) == 0 {
+		m.bg.detail, m.bg.single = running[0].ID, true
+		return tea.Batch(m.loadShellDetail(running[0].ID), m.scheduleShellPoll())
+	}
+	return m.scheduleShellPoll()
+}
+
+func (m model) loadShellDetail(id string) tea.Cmd {
+	c := m.opts.Client
+	if c == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		s, err := c.GetShell(ctx, id)
+		return shellDetailMsg{shell: s, err: err}
+	}
+}
+
+func (m model) killShell(id string) tea.Cmd {
+	c := m.opts.Client
+	if c == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = c.KillShell(ctx, id)
+		list, err := c.ListShells(ctx, m.sessionID)
+		return shellsMsg{shells: list, err: err}
+	}
+}
+
+// bgRows is the list's rows: running shells, then the "Earlier" row.
+func (m model) bgRows() []client.Shell { return m.backgroundShells() }
+
+func (m *model) handleBackgroundKey(msg tea.KeyMsg) tea.Cmd {
+	b := m.bg
+	key := msg.String()
+	if b.detail != "" {
+		switch key {
+		case "left":
+			if b.single {
+				b.single = false
+			}
+			b.detail, b.output = "", nil
+		case "x":
+			id := b.detail
+			b.detail, b.output = "", nil
+			if len(m.backgroundShells()) <= 1 {
+				m.bg = nil
+			}
+			return m.killShell(id)
+		case "esc", "enter", " ", "ctrl+c":
+			m.bg = nil
+		}
+		return nil
+	}
+	rows := m.bgRows()
+	switch key {
+	case "up":
+		if b.cursor > 0 {
+			b.cursor--
+		}
+	case "down":
+		if b.cursor < len(rows) {
+			b.cursor++
+		}
+	case "enter", " ", "right":
+		if b.cursor < len(rows) {
+			b.detail = rows[b.cursor].ID
+			return m.loadShellDetail(b.detail)
+		}
+	case "x":
+		if b.cursor < len(rows) {
+			return m.killShell(rows[b.cursor].ID)
+		}
+	case "esc", "ctrl+c":
+		m.bg = nil
+	}
+	return nil
+}
+
+func (m model) renderBackgroundSheet(width int) string {
+	b, st := m.bg, m.styles
+	var out strings.Builder
+	out.WriteString(st.dim.Render(strings.Repeat("─", max(1, width))) + "\n")
+	if b.detail != "" {
+		s := b.output
+		if s == nil {
+			for _, x := range m.shells {
+				if x.ID == b.detail {
+					x := x
+					s = &x
+				}
+			}
+		}
+		if s == nil {
+			out.WriteString("  " + st.dim.Render("Loading…") + "\n")
+			return out.String()
+		}
+		out.WriteString("  " + st.bold.Render(s.Title()) + "\n")
+		out.WriteString("  " + st.dim.Render("shell") + "\n\n")
+		end := time.Now()
+		if s.EndedAt != nil {
+			end = *s.EndedAt
+		}
+		status := s.State
+		if s.ExitCode != nil && s.State != "running" {
+			status += fmt.Sprintf(" (exit code %d)", *s.ExitCode)
+		}
+		out.WriteString("  " + st.bold.Render("Status:") + "   " + status + "\n")
+		out.WriteString("  " + st.bold.Render("Runtime:") + "  " + shortDuration(end.Sub(s.StartedAt).Round(time.Second)) + "\n")
+		out.WriteString("  " + st.bold.Render("Command:") + "  " + truncate(s.Command, max(10, width-14)) + "\n\n")
+		out.WriteString("  " + st.bold.Render("Output") + "\n")
+		lines := strings.Split(strings.TrimRight(s.Output, "\n"), "\n")
+		if strings.TrimSpace(s.Output) == "" {
+			out.WriteString("  " + st.dim.Render("No output yet") + "\n")
+		} else {
+			if len(lines) > 10 {
+				lines = lines[len(lines)-10:]
+			}
+			inner := max(10, width-6)
+			out.WriteString("  " + st.dim.Render("╭"+strings.Repeat("─", inner+2)+"╮") + "\n")
+			for _, l := range lines {
+				l = truncate(strings.ReplaceAll(l, "\t", "    "), inner)
+				out.WriteString("  " + st.dim.Render("│") + " " + l + strings.Repeat(" ", max(0, inner-lipgloss.Width(l))) + " " + st.dim.Render("│") + "\n")
+			}
+			out.WriteString("  " + st.dim.Render("╰"+strings.Repeat("─", inner+2)+"╯") + "\n")
+			out.WriteString("  " + st.dim.Render(fmt.Sprintf("Showing %s", plural(len(lines), "line", "lines"))) + "\n")
+		}
+		hint := "← to go back · x to stop · enter/space to close · esc to close"
+		if s.State != "running" {
+			hint = "← to go back · enter/space to close · esc to close"
+		}
+		out.WriteString("\n  " + st.dim.Render(hint) + "\n")
+		return out.String()
+	}
+	rows := m.bgRows()
+	out.WriteString("  " + st.bold.Render("Background") + "\n")
+	out.WriteString("  " + st.dim.Render(plural(len(rows), "shell", "shells")) + "\n\n")
+	cmdW := min(50, max(10, width-20))
+	for i, s := range rows {
+		on := i == b.cursor
+		prefix := "    "
+		name := truncate(s.Command, cmdW)
+		pad := strings.Repeat(" ", max(0, cmdW-lipgloss.Width(name)))
+		if on {
+			prefix = "  " + st.cyan.Render("❯") + " "
+			name = st.cyan.Render(name)
+		}
+		out.WriteString(prefix + st.dim.Render("●") + " " + name + pad + "   " + st.dim.Render("running") + "\n")
+	}
+	earlier := fmt.Sprintf("Earlier in this session (%d)", len(m.earlierShells()))
+	if b.cursor == len(rows) {
+		out.WriteString("  " + st.cyan.Render("❯") + "   " + earlier + "\n")
+	} else {
+		out.WriteString("      " + earlier + "\n")
+	}
+	hint := "↑/↓ to navigate · x to stop · enter to view · esc to close"
+	if b.cursor == len(rows) {
+		hint = "↑/↓ to navigate · esc to close"
+	}
+	out.WriteString("\n  " + st.dim.Render(hint) + "\n")
+	return out.String()
+}
+
+// decodeArgsMap reads a tool call's arguments from an event: an object, or
+// JSON text.
+func decodeArgsMap(v any) map[string]any {
+	switch a := v.(type) {
+	case map[string]any:
+		return a
+	case string:
+		var out map[string]any
+		_ = json.Unmarshal([]byte(a), &out)
+		return out
+	}
+	return nil
+}

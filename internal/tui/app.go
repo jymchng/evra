@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/jymchng/onlybash/internal/client"
 	"github.com/jymchng/onlybash/internal/core"
@@ -83,36 +84,46 @@ type model struct {
 	overlay     *overlayState // agent hub
 
 	// Agent UX state (see subagentview.go).
-	rootTasks     []string          // main-conversation task ids, oldest first
-	agentNames    map[string]string // agent id → name cache
-	panelFocus    bool              // the agent panel owns ↑/↓/enter/x/esc
-	panelSel      int               // selected panel row (0 = main)
-	panelSelKey   string            // task id of the selected row ("" = main)
-	viewKey       string            // task id (or session:<id>) on screen; "" = main
-	viewEntry     *subagentEntry    // snapshot of the viewed agent
-	view          *agentView        // its transcript
-	picker        *modelPicker      // the /model sheet, when open
-	autocompact   *autocompactSheet // the /autocompact slider, when open
-	question      *questionSheet    // the agent's ask_user_question dialog
-	skillsPanel   *skillsSheet      // the /skills panel, when open
-	askCalls      map[string]bool   // ask_user_question call ids (no tool row)
-	provider      string            // the agent's provider, as /model shows it
-	polling       bool              // an agentPollMsg tick is scheduled
-	loading       bool              // a tree fetch is in flight
-	chordX        bool              // ctrl+x pressed, awaiting ctrl+k
-	stopRequested map[string]bool
-	files         []string
-	commandStart  time.Time
-	agents        int                // live session count for the footer badge
-	pasteHead     []string           // completed lines of a multi-line paste
-	sessionID     string             // conversation session, reused across turns
-	skillList     []skills.Skill     // this project's skills (extensions.go)
-	skillCmds     []slashCommand     // their slash-menu rows
-	mcpStatus     []mcp.Status       // MCP servers, as last fetched
-	shellMode     bool               // "!" typed on an empty prompt; see shell.go
-	shellRunning  bool               // a shell-mode command is running
-	shellCancel   context.CancelFunc // stops it
-	ctxPercent    int                // context used, as a share of the auto-compact threshold
+	rootTasks   []string          // main-conversation task ids, oldest first
+	agentNames  map[string]string // agent id → name cache
+	panelFocus  bool              // the agent panel owns ↑/↓/enter/x/esc
+	panelSel    int               // selected panel row (0 = main)
+	panelSelKey string            // task id of the selected row ("" = main)
+	viewKey     string            // task id (or session:<id>) on screen; "" = main
+	viewEntry   *subagentEntry    // snapshot of the viewed agent
+	view        *agentView        // its transcript
+	picker      *modelPicker      // the /model sheet, when open
+	autocompact *autocompactSheet // the /autocompact slider, when open
+	question    *questionSheet    // the agent's ask_user_question dialog
+	skillsPanel *skillsSheet      // the /skills panel, when open
+	// Background shells (bgshells.go).
+	shells         []client.Shell  // the session's shells, last poll
+	shellSeen      map[string]bool // ended shells already announced
+	shellPollArmed bool
+	bg             *bgSheet // the Background dialog, when open
+	bgFocus        bool     // ↓ focused the footer's shell count
+	fgShell        string   // tool call id of the foreground bash the turn waits on
+	toast          string   // a passing notice above the prompt
+	toastUntil     time.Time
+	autoTurn       bool            // the running turn was started by a shell's end
+	askCalls       map[string]bool // ask_user_question call ids (no tool row)
+	provider       string          // the agent's provider, as /model shows it
+	polling        bool            // an agentPollMsg tick is scheduled
+	loading        bool            // a tree fetch is in flight
+	chordX         bool            // ctrl+x pressed, awaiting ctrl+k
+	stopRequested  map[string]bool
+	files          []string
+	commandStart   time.Time
+	agents         int                // live session count for the footer badge
+	pasteHead      []string           // completed lines of a multi-line paste
+	sessionID      string             // conversation session, reused across turns
+	skillList      []skills.Skill     // this project's skills (extensions.go)
+	skillCmds      []slashCommand     // their slash-menu rows
+	mcpStatus      []mcp.Status       // MCP servers, as last fetched
+	shellMode      bool               // "!" typed on an empty prompt; see shell.go
+	shellRunning   bool               // a shell-mode command is running
+	shellCancel    context.CancelFunc // stops it
+	ctxPercent     int                // context used, as a share of the auto-compact threshold
 
 	// Animation state: the glyph advances on a timer while the display verb
 	// persists for a few seconds, matching the captured reference.
@@ -215,6 +226,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.skillsPanel != nil {
 			return m, m.handleSkillsKey(msg)
+		}
+		if m.bg != nil {
+			return m, m.handleBackgroundKey(msg)
+		}
+		if m.bgFocus {
+			switch msg.String() {
+			case "enter":
+				return m, m.openBackground()
+			case "up", "esc":
+				m.bgFocus = false
+				return m, nil
+			case "down":
+				m.bgFocus = false // on to the agent panel, below
+			default:
+				m.bgFocus = false
+			}
+		}
+		if msg.String() == "ctrl+b" && m.running && m.fgShell != "" {
+			return m, m.backgroundNow()
 		}
 		if m.panelFocus {
 			if cmd, ok := m.handlePanelKey(key); ok {
@@ -331,6 +361,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.scroll++
 		case "down":
+			// ↓ on an empty prompt focuses the background count first, as
+			// Claude Code's "↓ to manage".
+			if !m.menuOpen && !m.mentionOpen && m.input.Value() == "" && m.scroll == 0 && !m.bgFocus && len(m.backgroundShells()) > 0 && !m.panelFocus {
+				m.bgFocus = true
+				return m, nil
+			}
 			// ↓ on an empty prompt at the bottom focuses the agent panel.
 			if !m.menuOpen && !m.mentionOpen && m.input.Value() == "" && m.scroll == 0 && len(m.panelRows()) > 0 {
 				m.panelFocus = true
@@ -420,6 +456,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case shellDoneMsg:
 		return m, m.finishShell(msg)
+
+	case shellsMsg:
+		return m, m.applyShells(msg)
+
+	case shellsTickMsg:
+		m.shellPollArmed = false
+		return m, m.pollShells()
+
+	case shellDetailMsg:
+		if msg.err == nil && m.bg != nil && msg.shell != nil && msg.shell.ID == m.bg.detail {
+			m.bg.output = msg.shell
+		}
+		return m, nil
 
 	case questionAnsweredMsg:
 		if msg.err != nil {
@@ -555,7 +604,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case resultMsg:
 		m.finishTurn(msg.final, msg.res, msg.err)
-		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling())
+		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling(), m.pollShells())
 
 	case compactDoneMsg:
 		m.ctxPercent = 0
@@ -802,12 +851,18 @@ func (m model) fetchResult(ev *core.Event) tea.Cmd {
 
 // handleEvent folds one SSE event into the model.
 func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
+	var cmds []tea.Cmd
 	switch ev.Type {
 	case "question.asked":
 		m.openQuestions(ev)
 	case "tool.start":
 		name, _ := ev.Data["tool"].(string)
 		callID, _ := ev.Data["tool_call_id"].(string)
+		if name == "bash" && callID != "" {
+			if bg, _ := decodeArgsMap(ev.Data["arguments"])["run_in_background"].(bool); !bg {
+				m.fgShell = callID // ctrl+b can move it to the background
+			}
+		}
 		if name == "ask_user_question" {
 			// No tool row: the dialog and its answered block stand for it.
 			if m.askCalls == nil {
@@ -844,7 +899,13 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		if m.askCalls[callID] {
 			break
 		}
+		if callID == m.fgShell {
+			m.fgShell = ""
+		}
 		summary, _ := ev.Data["summary"].(string)
+		if strings.HasPrefix(summary, "Running in the background") {
+			cmds = append(cmds, m.pollShells())
+		}
 		isErr, _ := ev.Data["is_error"].(bool)
 		failed := isErr || strings.HasPrefix(summary, "Error")
 		if i, ok := m.actIndex[callID]; ok && failed {
@@ -895,7 +956,7 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		m.history = append(m.history, m.styles.yellow.Render("■ cancelled")+"\n\n")
 		return m, m.readEvent()
 	}
-	return m, m.readEvent()
+	return m, tea.Batch(append(cmds, m.readEvent())...)
 }
 
 // readContext updates the footer's ctx% from a context.* event: the share of
@@ -953,7 +1014,7 @@ func (m *model) finishTurn(final *core.Event, res *client.TaskResult, err error)
 	m.history = append(m.history,
 		RenderStatusSummary(m.opts, "Thought", elapsed, summary)+
 			RenderAssistant(m.opts, output, m.contentWidth())+
-			RenderCost(m.opts, CostVerb(m.turn), elapsed, m.tokens, m.cost))
+			RenderCost(m.opts, CostVerb(m.turn), elapsed, m.tokens, m.cost, len(m.backgroundShells())))
 }
 
 // refreshAgentsCmd is a no-op placeholder retained for tests.
@@ -1024,6 +1085,9 @@ func (m model) layout() (string, []footerSpan) {
 	} else if m.skillsPanel != nil {
 		// And the /skills panel.
 		bottom.WriteString(m.renderSkillsSheet(width))
+	} else if m.bg != nil {
+		// And the Background dialog.
+		bottom.WriteString(m.renderBackgroundSheet(width))
 	} else {
 		// Stack completed paste rows above the live input line.
 		inputRows := append([]string{}, m.pasteHead...)
@@ -1038,6 +1102,13 @@ func (m model) layout() (string, []footerSpan) {
 			Running:    m.running,
 			Manage:     panel != "" && !m.panelFocus,
 			EscToStop:  viewed != nil && viewed.live() && viewed.TaskID != "",
+			Shells:     len(m.backgroundShells()),
+			BgFocus:    m.bgFocus,
+		}
+		if time.Now().Before(m.toastUntil) && m.toast != "" {
+			// Claude Code's passing notice, flush right above the prompt.
+			t := m.styles.dim.Render(m.toast)
+			bottom.WriteString(strings.Repeat(" ", max(0, width-lipgloss.Width(t)-1)) + t + "\n")
 		}
 		if m.panelFocus {
 			fs.Hint = m.panelHint()
@@ -1077,12 +1148,15 @@ func (m model) layout() (string, []footerSpan) {
 func (m model) bodyView(avail int, _ string) string {
 	var body string
 	if m.viewKey != "" {
-		body = m.agentViewBody(m.contentWidth())
+		body = spaceBlocks(m.agentViewBody(m.contentWidth()))
 	} else {
 		// The header is drawn at view time so it fits the window and shows
 		// the current model after /model.
 		body = strings.Replace(strings.Join(m.history, ""), headerMarker, RenderHeader(m.opts, m.contentWidth()), 1)
-		body = m.expandAgentRows(body)
+		body = spaceBlocks(m.expandAgentRows(body))
+		if m.running && m.fgShell != "" {
+			body += "     " + m.styles.dim.Render(ctrlBHint()) + "\n"
+		}
 		if m.shellRunning {
 			body += "  " + m.styles.dim.Render("⎿  Running…") + "\n"
 		}

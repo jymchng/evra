@@ -1,0 +1,42 @@
+┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬   OnlyBash v0.1.0-dev
+│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤  codex-auto-review
+└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴   /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/bgproj
+
+❯ Run `sleep 40; echo done` with bash in the background (run_in_background true, description "Wait then print
+  done"), then reply "started" and stop.
+
+● Bash(sleep 40; echo done)
+  ⎿  Running in the background (↓ to manage)
+Thought for 2s, ran 1 shell command
+
+● started
+
+✻ Brewed for 2s · 4.6k tokens · $0.01 · 1 shell still running
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Wait then print done
+  shell
+
+  Status:   running
+  Runtime:  10s
+  Command:  sleep 40; echo done
+
+  Output
+  No output yet
+
+  ← to go back · x to stop · enter/space to close · esc to close
+

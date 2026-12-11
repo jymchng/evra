@@ -6,6 +6,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/jymchng/onlybash/internal/core"
@@ -23,6 +24,9 @@ type ExecRequest struct {
 	Timeout    time.Duration // 0 means executor default
 	MaxOutput  int64         // bytes; 0 means executor default
 	Background bool          // detach and return immediately with a pid
+	// Output, when set, also receives stdout and stderr as they are written
+	// (a background shell's live log). The result still carries both.
+	Output io.Writer
 }
 
 // ExecResult is the outcome of a command.

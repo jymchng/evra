@@ -1,0 +1,107 @@
+package runtime_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/runtime"
+	"github.com/jymchng/onlybash/internal/sandbox"
+)
+
+// gatedExec prints a line, then blocks until released or cancelled.
+type gatedExec struct {
+	release chan struct{}
+}
+
+func (g *gatedExec) Name() string { return "gated" }
+func (g *gatedExec) Exec(ctx context.Context, req sandbox.ExecRequest) (*sandbox.ExecResult, error) {
+	if req.Output != nil {
+		_, _ = req.Output.Write([]byte("tick 1\n"))
+	}
+	select {
+	case <-g.release:
+		return &sandbox.ExecResult{Stdout: "tick 1\n", ExitCode: 0}, nil
+	case <-ctx.Done():
+		return &sandbox.ExecResult{Stdout: "tick 1\n", ExitCode: -1}, ctx.Err()
+	}
+}
+func (g *gatedExec) WriteFile(context.Context, string, []byte) error  { return nil }
+func (g *gatedExec) ReadFile(context.Context, string) ([]byte, error) { return nil, nil }
+func (g *gatedExec) Close() error                                     { return nil }
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	for i := 0; i < 400; i++ {
+		if cond() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("condition not met")
+}
+
+func TestBackgroundShells(t *testing.T) {
+	t.Parallel()
+	shells := runtime.NewShells()
+	defer shells.Close()
+	g := &gatedExec{release: make(chan struct{})}
+
+	// Turn 1: the agent starts one shell in the background and one in the
+	// foreground, which the user moves to the background (ctrl+b).
+	tr := newTestRun(t,
+		toolTurn(call("c1", "bash", map[string]any{"command": "serve", "description": "Start the server", "run_in_background": true})),
+		toolTurn(call("c2", "bash", map[string]any{"command": "slow build"})),
+		textTurn("ok", model.Usage{InputTokens: 10, OutputTokens: 2}),
+	)
+	tr.cfg.Executor, tr.cfg.Shells = g, shells
+	done := make(chan error, 1)
+	go func() { _, err := tr.engine.Run(context.Background(), tr.cfg); done <- err }()
+	waitFor(t, func() bool { return len(shells.List("ses_test")) == 2 })
+	if n := shells.Background(tr.cfg.Task.ID); n != 1 {
+		t.Fatalf("backgrounded %d", n)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	res := toolResults(tr.script.requests[2])
+	if !strings.Contains(res[0], "Command running in background with ID: sh_") || !strings.Contains(res[1], "manually backgrounded by user") {
+		t.Fatalf("results: %v", res)
+	}
+	list := shells.List("ses_test")
+	if list[0].Description != "Start the server" || list[0].State != runtime.ShellRunning || !list[1].Background {
+		t.Fatalf("list: %+v", list)
+	}
+	if got, _ := shells.Get(list[0].ID); got.Output != "tick 1\n" {
+		t.Fatalf("output %q", got.Output)
+	}
+	// One is killed, the other completes: the next turn hears of both.
+	if _, ok := shells.Kill(list[0].ID); !ok {
+		t.Fatal("kill")
+	}
+	close(g.release)
+	waitFor(t, func() bool { s, _ := shells.Get(list[1].ID); return s.State == runtime.ShellCompleted })
+
+	tr2 := newTestRun(t,
+		toolTurn(call("c3", "shell_output", map[string]any{"shell_id": list[1].ID}), call("c4", "kill_shell", map[string]any{"shell_id": list[1].ID})),
+		textTurn("ok", model.Usage{InputTokens: 10, OutputTokens: 2}),
+	)
+	tr2.cfg.Executor, tr2.cfg.Shells = g, shells
+	if _, err := tr2.engine.Run(context.Background(), tr2.cfg); err != nil {
+		t.Fatal(err)
+	}
+	first := tr2.script.requests[0].Messages
+	prompt := first[len(first)-1].Content
+	if !strings.Contains(prompt, "<task-notification>") || !strings.Contains(prompt, `"Start the server"`) || !strings.Contains(prompt, "stopped by the user") || !strings.Contains(prompt, `"slow build"`) || !strings.Contains(prompt, "completed (exit code 0)") {
+		t.Fatalf("prompt: %s", prompt)
+	}
+	res = toolResults(tr2.script.requests[1])
+	if !strings.Contains(res[0], `"state":"completed"`) || !strings.Contains(res[0], "tick 1") || !strings.Contains(res[1], "already ended") {
+		t.Fatalf("tools: %v", res)
+	}
+	if n := shells.TakeNotices("ses_test"); len(n) != 0 {
+		t.Fatalf("notices repeated: %v", n)
+	}
+}
