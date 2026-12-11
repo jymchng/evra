@@ -1,0 +1,133 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"github.com/jymchng/onlybash/internal/api"
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/mcp"
+	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/runtime"
+	"github.com/jymchng/onlybash/internal/skills"
+)
+
+// ProjectDirKey is the task metadata key a client sets to its working
+// directory, so runs get that project's skills and MCP servers. Delegated
+// children inherit it.
+const ProjectDirKey = "project_dir"
+
+// extensions gives runs their skills and MCP tools.
+type extensions struct {
+	mcp *mcp.Manager
+	// localProjects honours a client's project_dir. Only the per-user
+	// daemon sets it: there the client is the user on the same machine. A
+	// shared server must not read paths its callers name.
+	localProjects bool
+}
+
+func newExtensions(version string, localProjects bool) *extensions {
+	return &extensions{mcp: &mcp.Manager{ClientVersion: version}, localProjects: localProjects}
+}
+
+// projectDir validates a client-supplied project directory.
+func (x *extensions) projectDir(dir string) string {
+	if !x.localProjects || dir == "" || !filepath.IsAbs(dir) {
+		return ""
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return ""
+	}
+	return filepath.Clean(dir)
+}
+
+func (x *extensions) skills(projectDir string) ([]skills.Skill, []error) {
+	home, _ := os.UserHomeDir()
+	return skills.Discover(skills.Roots(config.Home(), home, projectDir))
+}
+
+// serverDir is where stdio MCP servers run: the project, else home.
+func serverDir(projectDir string) string {
+	if projectDir != "" {
+		return projectDir
+	}
+	home, _ := os.UserHomeDir()
+	return home
+}
+
+// forRun returns the skills and MCP tools for a run. Failures never stop
+// the run: a broken skill or server is simply absent (GET /v1/mcp says why).
+func (x *extensions) forRun(ctx context.Context, rawDir string) ([]skills.Skill, []runtime.ExternalTool) {
+	dir := x.projectDir(rawDir)
+	found, _ := x.skills(dir)
+	entries, err := config.MCPEntries(dir)
+	if err != nil || len(entries) == 0 {
+		return found, nil
+	}
+	bound, _ := x.mcp.Tools(ctx, entries, serverDir(dir))
+	tools := make([]runtime.ExternalTool, 0, len(bound))
+	for _, b := range bound {
+		b := b
+		params := b.Tool.InputSchema
+		if params == nil {
+			params = map[string]any{"type": "object", "properties": map[string]any{}}
+		}
+		desc := b.Tool.Description
+		if desc == "" {
+			desc = b.Tool.Title
+		}
+		tools = append(tools, runtime.ExternalTool{
+			Schema: model.ToolSchema{Name: b.Name, Description: desc + " (MCP server " + b.Server + ")", Parameters: params},
+			Server: b.Server,
+			Call: func(ctx context.Context, args json.RawMessage) (string, bool, error) {
+				res, err := b.Call(ctx, args)
+				if err != nil {
+					return "", false, err
+				}
+				return res.Text(), res.IsError, nil
+			},
+		})
+	}
+	return found, tools
+}
+
+// Skills implements api.Extensions.
+func (x *extensions) Skills(_ context.Context, rawDir string) api.SkillList {
+	found, problems := x.skills(x.projectDir(rawDir))
+	out := api.SkillList{Skills: found}
+	if out.Skills == nil {
+		out.Skills = []skills.Skill{}
+	}
+	for _, p := range problems {
+		out.Problems = append(out.Problems, p.Error())
+	}
+	return out
+}
+
+// MCP implements api.Extensions: it connects every startable server, so the
+// states are live.
+func (x *extensions) MCP(ctx context.Context, rawDir string) api.MCPList {
+	dir := x.projectDir(rawDir)
+	entries, err := config.MCPEntries(dir)
+	if err != nil {
+		return api.MCPList{Servers: []mcp.Status{}, Error: err.Error()}
+	}
+	_, statuses := x.mcp.Tools(ctx, entries, serverDir(dir))
+	if statuses == nil {
+		statuses = []mcp.Status{}
+	}
+	return api.MCPList{Servers: statuses}
+}
+
+func (x *extensions) close() error { return x.mcp.Close() }
+
+// LocalExtensions returns the skills and MCP tools for an in-process run
+// working on projectDir (`onlybash run --local`), and a function that stops
+// the MCP servers it started.
+func LocalExtensions(ctx context.Context, version, projectDir string) ([]skills.Skill, []runtime.ExternalTool, func() error) {
+	x := newExtensions(version, true)
+	found, tools := x.forRun(ctx, projectDir)
+	return found, tools, x.close
+}

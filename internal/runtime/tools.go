@@ -191,6 +191,14 @@ func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *too
 	if e.delegator != nil {
 		r.register(e.taskTool(cfg))
 	}
+	if t, ok := e.skillTool(cfg); ok {
+		r.register(t)
+	}
+	for _, x := range cfg.ExternalTools {
+		if !r.has(x.Schema.Name) { // built-ins keep their names
+			r.register(e.externalTool(cfg, x))
+		}
+	}
 	if modeOf(cfg) == core.ModeGuided {
 		r.register(e.finishTool())
 		r.pin("finish")

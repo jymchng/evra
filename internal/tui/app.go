@@ -12,6 +12,8 @@ import (
 
 	"github.com/jymchng/onlybash/internal/client"
 	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/mcp"
+	"github.com/jymchng/onlybash/internal/skills"
 )
 
 // modeOrder is the shift+tab cycle order.
@@ -101,6 +103,9 @@ type model struct {
 	agents        int                // live session count for the footer badge
 	pasteHead     []string           // completed lines of a multi-line paste
 	sessionID     string             // conversation session, reused across turns
+	skillList     []skills.Skill     // this project's skills (extensions.go)
+	skillCmds     []slashCommand     // their slash-menu rows
+	mcpStatus     []mcp.Status       // MCP servers, as last fetched
 	shellMode     bool               // "!" typed on an empty prompt; see shell.go
 	shellRunning  bool               // a shell-mode command is running
 	shellCancel   context.CancelFunc // stops it
@@ -150,7 +155,8 @@ func newModel(o Options) model {
 // Init implements tea.Model. Focus returns the cursor blink command; calling
 // it here (idempotent) guarantees the input cursor is visible and blinking.
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.input.Focus(), m.animTick(), m.loadHub(true), m.loadMentionSources())
+	return tea.Batch(m.input.Focus(), m.animTick(), m.loadHub(true), m.loadMentionSources(),
+		m.loadSkills(false), m.loadMCP(false, true))
 }
 
 // agentsRefreshedMsg carries the live session count for the footer badge.
@@ -245,8 +251,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "tab":
 			// Tab completes the highlighted slash command.
 			if m.menuOpen {
-				if cmd, ok := selectedSlash(m.input.Value(), m.menuSel); ok {
+				if cmd, ok := selectedSlash(m.input.Value(), m.menuSel, m.skillCmds...); ok {
 					m.input.SetValue(cmd.Name)
+					m.input.CursorEnd()
 					return m, nil
 				}
 			}
@@ -333,7 +340,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if m.menuOpen {
-				if m.menuSel < len(filterSlash(m.input.Value()))-1 {
+				if m.menuSel < len(filterSlash(m.input.Value(), m.skillCmds...))-1 {
 					m.menuSel++
 				}
 				return m, nil
@@ -353,8 +360,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if m.menuOpen {
-				if cmd, ok := selectedSlash(m.input.Value(), m.menuSel); ok {
+				if cmd, ok := selectedSlash(m.input.Value(), m.menuSel, m.skillCmds...); ok {
 					m.menuOpen = false
+					if cmd.Skill && cmd.Hint != "" {
+						// A skill that takes arguments: let the user type them.
+						m.input.SetValue(cmd.Name + " ")
+						m.input.CursorEnd()
+						return m, nil
+					}
 					m.input.Reset()
 					return m, m.execCommand(cmd.Name)
 				}
@@ -374,7 +387,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			// A command typed with arguments ("/compact focus on X") closes
 			// the menu, so it is recognised here.
-			if name, args, ok := parseSlashLine(text); ok && args != "" {
+			if name, args, ok := parseSlashLine(text, m.skillCmds...); ok && args != "" {
 				m.input.Reset()
 				m.pasteHead = nil
 				return m, m.execCommandArgs(name, args)
@@ -536,6 +549,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			humanTokens(int64(msg.res.TokensBefore)), humanTokens(int64(msg.res.TokensAfter))))+"\n\n")
 		return m, nil
 
+	case skillsLoadedMsg:
+		m.applySkills(msg)
+		return m, nil
+
+	case mcpLoadedMsg:
+		m.applyMCP(msg)
+		return m, nil
+
 	case commandResultMsg:
 		m.running = false
 		if msg.err != nil {
@@ -584,11 +605,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.menuSel = 0
 		}
 		m.menuOpen = true
-	} else if m.menuOpen && !strings.HasPrefix(strings.TrimSpace(m.input.Value()), "/") {
+	} else if m.menuOpen && (!strings.HasPrefix(strings.TrimSpace(m.input.Value()), "/") || strings.Contains(m.input.Value(), " ")) {
+		// The menu completes command names: a space starts the arguments
+		// ("/compact focus on X", "/deploy staging"), so Enter submits.
 		m.menuOpen = false
 	} else if m.menuOpen {
 		// Keep the selection in range as the list filters.
-		if n := len(filterSlash(m.input.Value())); n > 0 && m.menuSel >= n {
+		if n := len(filterSlash(m.input.Value(), m.skillCmds...)); n > 0 && m.menuSel >= n {
 			m.menuSel = n - 1
 		}
 	}
@@ -661,6 +684,7 @@ func (m model) submit(text string) tea.Cmd {
 	agentID := m.opts.AgentID
 	mode := m.opts.Mode
 	sessionID := m.sessionID
+	metadata := taskMetadata(m.opts)
 	return func() tea.Msg {
 		if c == nil {
 			return turnErrMsg{err: fmt.Errorf("no API client configured")}
@@ -673,6 +697,8 @@ func (m model) submit(text string) tea.Cmd {
 			// Continuing the session gives the model its transcript, so it
 			// remembers earlier turns.
 			SessionID: sessionID,
+			// The project's skills and MCP servers (see extensions.go).
+			Metadata: metadata,
 		}, "")
 		if err != nil {
 			return turnErrMsg{err: err}
@@ -948,7 +974,7 @@ func (m model) layout() (string, []footerSpan) {
 	}
 	// The command menu renders above the upper rule, as in the reference.
 	if m.menuOpen {
-		if menu := slashMenu(m.input.Value(), m.menuSel, width, m.styles); menu != "" {
+		if menu := slashMenu(m.input.Value(), m.menuSel, width, m.styles, m.skillCmds...); menu != "" {
 			bottom.WriteString(menu)
 		}
 	}
@@ -1136,6 +1162,7 @@ func runPlain(ctx context.Context, opts Options) error {
 	ref, err := opts.Client.SubmitTask(ctx, opts.AgentID, client.TaskSubmit{
 		Input:     text,
 		Execution: &core.ExecutionConfig{Mode: opts.Mode},
+		Metadata:  taskMetadata(opts),
 	}, "")
 	if err != nil {
 		return err

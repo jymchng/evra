@@ -1,0 +1,253 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"sort"
+	"strconv"
+	"sync"
+	"time"
+)
+
+// Server states reported by Status.
+const (
+	StateConnected     = "connected"
+	StateFailed        = "failed"
+	StateNeedsApproval = "needs-approval"
+	StateDisabled      = "disabled"
+)
+
+// retryAfter is how long a failed server is left alone before the next run
+// tries it again, so a broken entry does not slow every turn.
+const retryAfter = 30 * time.Second
+
+// Status describes one configured server.
+type Status struct {
+	Name      string   `json:"name"`
+	Scope     Scope    `json:"scope"`
+	Transport string   `json:"transport"`
+	Target    string   `json:"target"` // command line or URL
+	State     string   `json:"state"`
+	Error     string   `json:"error,omitempty"`
+	Tools     []string `json:"tools,omitempty"`
+	Server    string   `json:"server_info,omitempty"`
+	Source    string   `json:"source,omitempty"`
+}
+
+// BoundTool is a server tool ready for a run.
+type BoundTool struct {
+	// Name is the model-facing name (mcp__server__tool).
+	Name   string
+	Server string
+	Tool   Tool
+	call   func(ctx context.Context, args json.RawMessage) (*CallResult, error)
+}
+
+// Call invokes the tool.
+func (b BoundTool) Call(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+	return b.call(ctx, args)
+}
+
+// Manager keeps one connection per configured server and hands out their
+// tools. Connections live across runs and close with the manager. It is safe
+// for concurrent use; tests and multiple servers each build their own.
+type Manager struct {
+	// ClientVersion is sent in initialize.
+	ClientVersion string
+	// Timeout bounds a server's start-up (default MCP_TIMEOUT ms, or 30s).
+	Timeout time.Duration
+	// Lookup resolves ${VAR}; nil uses the process environment.
+	Lookup func(string) (string, bool)
+
+	mu    sync.Mutex
+	conns map[string]*conn
+}
+
+type conn struct {
+	mu       sync.Mutex
+	client   *Client
+	tools    []Tool
+	err      error
+	failedAt time.Time
+}
+
+func (m *Manager) timeout() time.Duration {
+	if m.Timeout > 0 {
+		return m.Timeout
+	}
+	if ms, err := strconv.Atoi(os.Getenv("MCP_TIMEOUT")); err == nil && ms > 0 {
+		return time.Duration(ms) * time.Millisecond
+	}
+	return 30 * time.Second
+}
+
+func (m *Manager) lookup(k string) (string, bool) {
+	if m.Lookup != nil {
+		return m.Lookup(k)
+	}
+	return os.LookupEnv(k)
+}
+
+// Tools connects every startable entry (in parallel) and returns their
+// tools plus a status per entry. dir is the project directory stdio servers
+// run in. A server that fails is reported, never fatal.
+func (m *Manager) Tools(ctx context.Context, entries []Entry, dir string) ([]BoundTool, []Status) {
+	statuses := make([]Status, len(entries))
+	bound := make([][]BoundTool, len(entries))
+	var wg sync.WaitGroup
+	for i, e := range entries {
+		st := Status{Name: e.Name, Scope: e.Scope, Transport: e.Config.Transport(), Target: target(e.Config), Source: e.Source}
+		switch {
+		case e.Config.Disabled:
+			st.State = StateDisabled
+		case e.NeedsApproval:
+			st.State = StateNeedsApproval
+		}
+		statuses[i] = st
+		if st.State != "" {
+			continue
+		}
+		wg.Add(1)
+		go func(i int, e Entry) {
+			defer wg.Done()
+			c, key, err := m.connect(ctx, e, dir)
+			if err != nil {
+				statuses[i].State, statuses[i].Error = StateFailed, err.Error()
+				return
+			}
+			c.mu.Lock()
+			tools, client := c.tools, c.client
+			c.mu.Unlock()
+			statuses[i].State = StateConnected
+			if client.ServerName != "" {
+				statuses[i].Server = client.ServerName + " " + client.ServerVersion
+			}
+			for _, t := range tools {
+				t := t
+				statuses[i].Tools = append(statuses[i].Tools, t.Name)
+				bound[i] = append(bound[i], BoundTool{
+					Name: ToolName(e.Name, t.Name), Server: e.Name, Tool: t,
+					call: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+						res, err := client.CallTool(ctx, t.Name, args)
+						var rpc *rpcError
+						if err != nil && !errors.As(err, &rpc) && ctx.Err() == nil {
+							m.drop(key, c) // transport failure: reconnect next run
+						}
+						return res, err
+					},
+				})
+			}
+		}(i, e)
+	}
+	wg.Wait()
+	var out []BoundTool
+	seen := map[string]bool{}
+	for _, b := range bound {
+		for _, t := range b {
+			if !seen[t.Name] {
+				seen[t.Name] = true
+				out = append(out, t)
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, statuses
+}
+
+// connect returns a live connection for e, starting it if needed.
+func (m *Manager) connect(ctx context.Context, e Entry, dir string) (*conn, string, error) {
+	cfg, err := e.Config.Expanded(m.lookup)
+	if err != nil {
+		return nil, "", err
+	}
+	key := e.Name + "\x00" + cfg.Hash() + "\x00" + dir
+	m.mu.Lock()
+	if m.conns == nil {
+		m.conns = map[string]*conn{}
+	}
+	c := m.conns[key]
+	if c == nil {
+		c = &conn{}
+		m.conns[key] = c
+	}
+	m.mu.Unlock()
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.client != nil {
+		return c, key, nil
+	}
+	if c.err != nil && time.Since(c.failedAt) < retryAfter {
+		return nil, key, c.err
+	}
+	cctx, cancel := context.WithTimeout(ctx, m.timeout())
+	defer cancel()
+	client, err := Connect(cctx, cfg, dir, m.ClientVersion)
+	if err == nil {
+		var tools []Tool
+		tools, err = client.ListTools(cctx)
+		if err != nil {
+			_ = client.Close()
+		} else {
+			c.client, c.tools, c.err = client, tools, nil
+			return c, key, nil
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		err = errors.New("timed out starting the server (raise MCP_TIMEOUT, in ms)")
+	}
+	c.err, c.failedAt = err, time.Now()
+	return nil, key, err
+}
+
+// drop forgets a broken connection.
+func (m *Manager) drop(key string, c *conn) {
+	m.mu.Lock()
+	if m.conns[key] == c {
+		delete(m.conns, key)
+	}
+	m.mu.Unlock()
+	c.mu.Lock()
+	if c.client != nil {
+		_ = c.client.Close()
+		c.client = nil
+	}
+	c.mu.Unlock()
+}
+
+// Close stops every server.
+func (m *Manager) Close() error {
+	m.mu.Lock()
+	conns := m.conns
+	m.conns = nil
+	m.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, c := range conns {
+		wg.Add(1)
+		go func(c *conn) {
+			defer wg.Done()
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if c.client != nil {
+				_ = c.client.Close()
+				c.client = nil
+			}
+		}(c)
+	}
+	wg.Wait()
+	return nil
+}
+
+// target is a one-line description of where a server runs.
+func target(c ServerConfig) string {
+	if c.Transport() == TypeStdio {
+		s := c.Command
+		for _, a := range c.Args {
+			s += " " + a
+		}
+		return s
+	}
+	return c.URL
+}

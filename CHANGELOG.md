@@ -23,6 +23,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A slash command typed with arguments (`/compact focus on X`, `/<skill>
+  args`) runs on the first Enter; the menu used to swallow it.
+
 - `/model` now changes the model the agent's turns use; requests used to
   carry the provider's default model (e.g. `gpt-5`) whatever was picked.
 - The ChatGPT provider has no fixed default model: an agent created without
@@ -37,6 +40,22 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Skills**, as in Claude Code. `SKILL.md` directories under
+  `~/.onlybash/skills`, `~/.claude/skills`, `<project>/.onlybash/skills` and
+  `<project>/.claude/skills` are offered to the model through a `skill` tool
+  (name and description listed; instructions and files loaded on demand) and
+  to the user as `/<name> [args]` slash commands. `/skills`, `onlybash skills`
+  and `GET /v1/skills` list them.
+- **MCP servers**, as in Claude Code: stdio and Streamable HTTP servers in
+  `mcpServers` (user `~/.onlybash/settings.json`, local
+  `.onlybash/settings.local.json`) or the project's `.mcp.json`, with
+  `${VAR:-default}` expansion. Tools reach the model as `mcp__server__tool`.
+  Project servers start only once approved (`enabledMcpjsonServers`,
+  `enableAllProjectMcpServers`, `onlybash mcp approve`). `onlybash mcp
+  add|add-json|list|get|remove|approve|deny`, `/mcp` and `GET /v1/mcp` manage
+  and report them; the TUI notes failed servers at start-up.
+- Tasks accept `metadata.project_dir`; the TUI sends its working directory so
+  the per-user daemon gives runs that project's skills and servers.
 - **Shell mode (`! <command>`).** `!` on an empty prompt switches the prompt
   to a magenta `!`; Enter runs the line in your shell, shows `! <command>`
   with its output, and passes the command and output to the model.

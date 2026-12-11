@@ -12,6 +12,7 @@ import (
 	"github.com/jymchng/onlybash/internal/model"
 	"github.com/jymchng/onlybash/internal/runtime"
 	"github.com/jymchng/onlybash/internal/sandbox"
+	"github.com/jymchng/onlybash/internal/server"
 )
 
 func init() { runLocal = doRunLocal }
@@ -57,6 +58,11 @@ func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.
 	engine := runtime.NewEngine(runtime.Options{})
 	execution := cfg.DefaultExecution
 
+	// Skills and MCP servers of the project in the working directory.
+	wd, _ := os.Getwd()
+	runSkills, runTools, stopMCP := server.LocalExtensions(ctx, version, wd)
+	defer func() { _ = stopMCP() }()
+
 	result, err := engine.Run(ctx, runtime.Config{
 		Provider:          provider,
 		Executor:          exec,
@@ -67,6 +73,8 @@ func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.
 		AutoCompactTokens: config.AutoCompactThreshold(),
 		MaxOutputTokens:   config.MaxOutputTokens(),
 		Prompt:            input,
+		Skills:            runSkills,
+		ExternalTools:     runTools,
 		Execution:         execution,
 		Clock:             nil,
 	})

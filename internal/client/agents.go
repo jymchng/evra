@@ -2,8 +2,11 @@ package client
 
 import (
 	"context"
+	"net/url"
 
 	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/mcp"
+	"github.com/jymchng/onlybash/internal/skills"
 )
 
 // AgentCreate is the request body for creating an agent.
@@ -399,6 +402,38 @@ func (c *Client) CompactSession(ctx context.Context, sessionID, instructions str
 	var out CompactResult
 	body := map[string]string{"instructions": instructions}
 	if err := c.do(ctx, "POST", "/v1/sessions/"+sessionID+"/compact", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SkillList is the GET /v1/skills response.
+type SkillList struct {
+	Skills   []skills.Skill `json:"skills"`
+	Problems []string       `json:"problems,omitempty"`
+}
+
+// MCPList is the GET /v1/mcp response.
+type MCPList struct {
+	Servers []mcp.Status `json:"servers"`
+	Error   string       `json:"error,omitempty"`
+}
+
+// ListSkills returns the skills runs get for projectDir ("" = none; the
+// server honours it only as the per-user daemon).
+func (c *Client) ListSkills(ctx context.Context, projectDir string) (*SkillList, error) {
+	var out SkillList
+	if err := c.do(ctx, "GET", "/v1/skills?project_dir="+url.QueryEscape(projectDir), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListMCP returns the MCP servers configured for projectDir and their live
+// state; the server connects each one to report it.
+func (c *Client) ListMCP(ctx context.Context, projectDir string) (*MCPList, error) {
+	var out MCPList
+	if err := c.do(ctx, "GET", "/v1/mcp?project_dir="+url.QueryEscape(projectDir), nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

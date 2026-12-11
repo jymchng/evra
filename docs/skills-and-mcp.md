@@ -1,0 +1,139 @@
+# Skills and MCP servers
+
+OnlyBash supports Agent Skills and Model Context Protocol (MCP) servers the
+way Claude Code does, and reads Claude Code's own files, so a project set up
+for one works in the other.
+
+Both follow the Freehand rule: they add capabilities and say what exists;
+nothing in the runtime tells the model when to use them.
+
+## Skills
+
+A skill is a directory with a `SKILL.md` file: YAML frontmatter, then the
+instructions. Anything else in the directory (scripts, references, templates)
+is the skill's to use.
+
+```markdown
+---
+name: release-notes            # lowercase letters, digits, hyphens; ≤ 64
+description: Write release notes from the git log. Use when asked for a changelog or release notes.
+argument-hint: "[version]"     # optional: shown after /release-notes in the menu
+allowed-tools: Bash, Read      # optional, informational
+disable-model-invocation: true # optional: only the user can run it (/release-notes)
+user-invocable: false          # optional: only the model can load it
+---
+Summarise the commits since the last tag for version $ARGUMENTS.
+See template.md for the format.
+```
+
+**Where skills live** (highest precedence first; a name found twice keeps the
+first):
+
+| Directory | Scope |
+| --- | --- |
+| `~/.onlybash/skills/<name>/SKILL.md` | you, every project |
+| `~/.claude/skills/<name>/SKILL.md` | you, shared with Claude Code |
+| `<project>/.onlybash/skills/<name>/SKILL.md` | the project (commit it) |
+| `<project>/.claude/skills/<name>/SKILL.md` | the project, shared with Claude Code |
+
+**How the model uses them.** The `skill` tool's description lists every
+skill's name and description, which is all that costs context. When the model
+judges a skill relevant it calls `skill {"name": "release-notes"}` and receives
+the instructions (with `$ARGUMENTS`, `$0`, `$1` … filled from `args`), the
+skill's directory and the list of files beside `SKILL.md`; `skill {"name": …,
+"file": "template.md"}` reads one of them. Paths cannot leave the skill's
+directory.
+
+**How you use them.** Type `/<name> [arguments]` in the TUI; every
+user-invocable skill is in the `/` menu. The runtime replaces the line with the
+skill's instructions (tagged `<command-name>/<name></command-name>`) before the
+model sees it. `/skills` lists them; so does `onlybash skills`.
+
+Note that the agent's shell runs in its sandboxed session workspace. A skill's
+scripts are readable through the `skill` tool, and the model may copy one into
+the workspace to run it.
+
+## MCP servers
+
+Servers are configured in Claude Code's format:
+
+```json
+{
+  "mcpServers": {
+    "files":  { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] },
+    "github": { "type": "http", "url": "https://api.githubcopilot.com/mcp/",
+                "headers": { "Authorization": "Bearer ${GITHUB_TOKEN}" } },
+    "db":     { "command": "uvx", "args": ["my-db-server"], "env": { "DB_URL": "${DB_URL:-sqlite:///dev.db}" } }
+  }
+}
+```
+
+* `command` / `args` / `env`: a **stdio** server, started as a child process
+  (in its own process group, stopped with the daemon). It runs in the project
+  directory, with your environment plus `env`.
+* `"type": "http"` / `url` / `headers`: a **Streamable HTTP** server (JSON or
+  SSE responses, `Mcp-Session-Id` sessions). The legacy `sse` transport is not
+  supported.
+* `${VAR}` and `${VAR:-default}` are expanded when the server starts; an unset
+  variable without a default is reported instead of being sent empty.
+* `"disabled": true` keeps an entry without starting it.
+* `MCP_TIMEOUT` (milliseconds, default 30000) bounds a server's start-up.
+
+**Scopes** (as in Claude Code; a name in a higher scope hides the same name
+below it):
+
+| Scope | File | Who |
+| --- | --- | --- |
+| local (default for `add`) | `<project>/.onlybash/settings.local.json` → `mcpServers` | you, this project |
+| project | `<project>/.mcp.json` (also `mcpServers` in `<project>/.onlybash/settings.json`) | everyone on the project, and Claude Code |
+| user | `~/.onlybash/settings.json` → `mcpServers` (and the managed file) | you, every project |
+
+**Project servers need approval.** A cloned repository must not be able to
+run commands just by being opened, so servers from `.mcp.json` (or the
+project's shared `settings.json`) start only when approved, with Claude Code's
+setting names:
+
+* `enabledMcpjsonServers: ["name", …]` approves servers by name;
+* `disabledMcpjsonServers: […]` refuses them (this wins);
+* `enableAllProjectMcpServers: true` approves every project server.
+
+These are read from the user, local and managed settings only, never from a
+project's shared `settings.json`. `onlybash mcp approve NAME` (or `/mcp approve
+NAME` in the TUI) writes the approval to the project's `settings.local.json`.
+
+**Tools.** Each tool of a connected server is offered to the model as
+`mcp__<server>__<tool>` with the server's input schema, and rendered like
+Claude Code's: `● github - create_issue (MCP)(title: "…")` with the first line
+of the result under it. A call is submitted for approval when the approval
+policy is `always`; under the default `sensitive` policy, configuring the
+server is the consent.
+
+**Managing servers.**
+
+```sh
+onlybash mcp add files npx -y @modelcontextprotocol/server-filesystem .   # local scope
+onlybash mcp add -s user -t http github https://api.githubcopilot.com/mcp/ -H "Authorization: Bearer \${GITHUB_TOKEN}"
+onlybash mcp add -s project -e API_KEY='${API_KEY}' db uvx my-db-server   # writes .mcp.json
+onlybash mcp add-json docs '{"type":"http","url":"https://docs.example/mcp"}'
+onlybash mcp list        # scope and live health of every server
+onlybash mcp get github  # configuration and tool names
+onlybash mcp approve db  # approve a project server here
+onlybash mcp remove files
+```
+
+In the TUI, `/mcp` shows the same list, and a start-up line such as
+`1 MCP server failed · /mcp` points at problems.
+
+## How a run gets them
+
+The TUI sends its working directory as the task's `metadata.project_dir`.
+The per-user daemon (and `onlybash run --local`, which uses the current
+directory) discovers that project's skills and MCP servers for each run, and
+delegated subagents inherit the directory. A server started with
+`onlybash server` is shared, so it ignores `project_dir` and uses only the
+user-level skills and servers of the account it runs as. MCP connections stay
+open between runs and are restarted if their configuration changes; a server
+that failed is retried after 30 seconds.
+
+`GET /v1/skills` and `GET /v1/mcp` report what a run would get (see
+`docs/api.md`).

@@ -1,0 +1,260 @@
+package tui
+
+// Skills and MCP servers in the TUI, after Claude Code:
+//
+//   - every user-invocable skill is a slash command (/<name> [args]); the
+//     line is sent as the turn and the runtime expands it to the skill;
+//   - /skills lists the skills, /mcp the MCP servers and their state;
+//     /mcp approve|deny NAME decides on a project (.mcp.json) server;
+//   - at start-up a dim notice names servers that failed or need approval
+//     ("1 MCP server failed · /mcp"), as Claude Code's does.
+//
+// The client sends its working directory as the task's project_dir so the
+// per-user daemon gives runs this project's skills and servers.
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/mcp"
+	"github.com/jymchng/onlybash/internal/skills"
+)
+
+// projectDirKey mirrors server.ProjectDirKey (the TUI does not import the
+// server package).
+const projectDirKey = "project_dir"
+
+// projectDir is the absolute working directory sent with tasks.
+func projectDir(o Options) string {
+	if o.Workspace == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(o.Workspace); err == nil {
+		return abs
+	}
+	return o.Workspace
+}
+
+// taskMetadata is the metadata every submitted task carries.
+func taskMetadata(o Options) map[string]string {
+	if dir := projectDir(o); dir != "" {
+		return map[string]string{projectDirKey: dir}
+	}
+	return nil
+}
+
+// skillsLoadedMsg carries GET /v1/skills.
+type skillsLoadedMsg struct {
+	list *client.SkillList
+	err  error
+	show bool // render the list (/skills)
+}
+
+// mcpLoadedMsg carries GET /v1/mcp.
+type mcpLoadedMsg struct {
+	list    *client.MCPList
+	err     error
+	show    bool // render the list (/mcp)
+	startup bool // the start-up check: only problems are mentioned
+}
+
+// loadSkills fetches the skills for this project.
+func (m model) loadSkills(show bool) tea.Cmd {
+	c, dir := m.opts.Client, projectDir(m.opts)
+	if c == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		list, err := c.ListSkills(ctx, dir)
+		return skillsLoadedMsg{list: list, err: err, show: show}
+	}
+}
+
+// loadMCP fetches the MCP servers' state; the daemon connects each server.
+func (m model) loadMCP(show, startup bool) tea.Cmd {
+	c, dir := m.opts.Client, projectDir(m.opts)
+	if c == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		list, err := c.ListMCP(ctx, dir)
+		return mcpLoadedMsg{list: list, err: err, show: show, startup: startup}
+	}
+}
+
+// skillCommands are the slash-menu rows for user-invocable skills.
+func skillCommands(list []skills.Skill) []slashCommand {
+	var out []slashCommand
+	for _, s := range list {
+		if !s.UserInvocable {
+			continue
+		}
+		desc := strings.Join(strings.Fields(s.Description), " ")
+		out = append(out, slashCommand{Name: "/" + s.Name, Description: desc + " (" + string(s.Scope) + ")", Skill: true, Hint: s.ArgumentHint})
+	}
+	return out
+}
+
+// applySkills records a skills fetch.
+func (m *model) applySkills(msg skillsLoadedMsg) {
+	if msg.err != nil {
+		if msg.show {
+			m.history = append(m.history, m.errorLine("skills: "+msg.err.Error()))
+		}
+		return
+	}
+	m.skillList = msg.list.Skills
+	m.skillCmds = skillCommands(msg.list.Skills)
+	if msg.show {
+		m.history = append(m.history, renderSkillList(m.styles, msg.list, m.contentWidth()))
+	}
+}
+
+// applyMCP records an MCP fetch.
+func (m *model) applyMCP(msg mcpLoadedMsg) {
+	if msg.err != nil {
+		if msg.show {
+			m.history = append(m.history, m.errorLine("mcp: "+msg.err.Error()))
+		}
+		return
+	}
+	m.mcpStatus = msg.list.Servers
+	switch {
+	case msg.show:
+		m.history = append(m.history, renderMCPList(m.styles, msg.list, m.contentWidth()))
+	case msg.startup:
+		if n := mcpNotice(msg.list.Servers); n != "" {
+			m.history = append(m.history, m.styles.dim.Render("  "+n)+"\n\n")
+		}
+	}
+}
+
+// mcpNotice is the start-up line for servers that need attention.
+func mcpNotice(st []mcp.Status) string {
+	var failed, pending int
+	for _, s := range st {
+		switch s.State {
+		case mcp.StateFailed:
+			failed++
+		case mcp.StateNeedsApproval:
+			pending++
+		}
+	}
+	var parts []string
+	if failed > 0 {
+		parts = append(parts, plural(failed, "MCP server failed", "MCP servers failed"))
+	}
+	if pending > 0 {
+		parts = append(parts, plural(pending, "project MCP server needs approval", "project MCP servers need approval"))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, " · ") + " · /mcp"
+}
+
+// renderSkillList renders /skills.
+func renderSkillList(st styles, list *client.SkillList, width int) string {
+	var b strings.Builder
+	b.WriteString("  " + st.bold.Render("Skills") + "\n")
+	if len(list.Skills) == 0 {
+		b.WriteString(st.dim.Render("  No skills. Add a SKILL.md under ~/.onlybash/skills/<name>/ or ./.claude/skills/<name>/") + "\n")
+	}
+	nameW := 0
+	for _, s := range list.Skills {
+		nameW = max(nameW, len(s.Name)+1)
+	}
+	for _, s := range list.Skills {
+		name := "/" + s.Name + strings.Repeat(" ", nameW-len(s.Name)-1)
+		meta := string(s.Scope)
+		if !s.ModelInvocable {
+			meta += " · you only"
+		}
+		desc := truncate(strings.Join(strings.Fields(s.Description), " "), max(10, width-nameW-len(meta)-10))
+		b.WriteString("  " + name + "  " + st.dim.Render(desc+" · "+meta) + "\n")
+	}
+	for _, p := range list.Problems {
+		b.WriteString("  " + st.yellow.Render(truncate("⚠ "+p, max(10, width-4))) + "\n")
+	}
+	return b.String() + "\n"
+}
+
+// renderMCPList renders /mcp.
+func renderMCPList(st styles, list *client.MCPList, width int) string {
+	var b strings.Builder
+	b.WriteString("  " + st.bold.Render("MCP Servers") + "\n")
+	if list.Error != "" {
+		b.WriteString("  " + st.red.Render(list.Error) + "\n")
+	}
+	if len(list.Servers) == 0 {
+		b.WriteString(st.dim.Render("  No MCP servers. Add one with: onlybash mcp add NAME COMMAND [ARGS...]") + "\n")
+	}
+	nameW := 0
+	for _, s := range list.Servers {
+		nameW = max(nameW, len(s.Name))
+	}
+	for _, s := range list.Servers {
+		name := s.Name + strings.Repeat(" ", nameW-len(s.Name))
+		var state string
+		switch s.State {
+		case mcp.StateConnected:
+			state = st.green.Render("✔ connected") + st.dim.Render(" · "+plural(len(s.Tools), "tool", "tools"))
+		case mcp.StateNeedsApproval:
+			state = st.yellow.Render("needs approval") + st.dim.Render(" · /mcp approve "+s.Name)
+		case mcp.StateDisabled:
+			state = st.dim.Render("disabled")
+		default:
+			state = st.red.Render(truncate("✘ failed: "+s.Error, max(10, width-nameW-20)))
+		}
+		b.WriteString("  " + name + "  " + st.dim.Render(fmt.Sprintf("%-7s", s.Scope)) + "  " + state + "\n")
+	}
+	return b.String() + "\n"
+}
+
+// mcpCommand runs /mcp [approve|deny NAME].
+func (m *model) mcpCommand(args string) tea.Cmd {
+	fields := strings.Fields(args)
+	if len(fields) == 0 {
+		m.history = append(m.history, m.styles.dim.Render("  Checking MCP servers…")+"\n")
+		return m.loadMCP(true, false)
+	}
+	if (fields[0] == "approve" || fields[0] == "deny") && len(fields) == 2 {
+		dir := projectDir(m.opts)
+		if dir == "" {
+			m.history = append(m.history, m.errorLine("mcp: no project directory"))
+			return nil
+		}
+		if err := config.ApproveProjectMCP(dir, fields[1], fields[0] == "approve"); err != nil {
+			m.history = append(m.history, m.errorLine("mcp: "+err.Error()))
+			return nil
+		}
+		verb := map[string]string{"approve": "Approved", "deny": "Refused"}[fields[0]]
+		m.history = append(m.history, m.styles.dim.Render(fmt.Sprintf("  %s project MCP server %q", verb, fields[1]))+"\n")
+		return m.loadMCP(true, false)
+	}
+	m.history = append(m.history, m.styles.red.Render("  usage: /mcp [approve|deny NAME]")+"\n\n")
+	return nil
+}
+
+// runSkill sends "/<skill> args" as the turn; the runtime expands it.
+func (m *model) runSkill(name, args string) tea.Cmd {
+	if m.running {
+		m.history = append(m.history, m.styles.dim.Render("  wait for the turn to finish")+"\n\n")
+		return nil
+	}
+	text := strings.TrimSpace(name + " " + args)
+	m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth())))
+	m.startTurn()
+	return m.submit(text)
+}

@@ -70,6 +70,38 @@ came from the provider's `{baseUrl}/models` (`discoverModels`), and `settings`
 when it came from the provider's `models`. Live lists are cached for 10
 minutes. `error` explains a failed discovery.
 
+## Skills and MCP servers
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/v1/skills` | Skills a run would get (`?project_dir=`). |
+| `GET` | `/v1/mcp` | MCP servers a run would get and their live state (`?project_dir=`); connects each startable server. |
+
+`project_dir` is honoured only by the per-user daemon (`onlybash server
+--daemon`); a shared server ignores it and reports user-level skills and
+servers only. See `docs/skills-and-mcp.md`.
+
+```json
+GET /v1/skills?project_dir=/home/me/app
+→ 200 {"skills":[{"name":"release-notes","description":"Write release notes…","dir":"/home/me/app/.claude/skills/release-notes",
+        "scope":"project","source":"/home/me/app/.claude/skills","argument_hint":"[version]",
+        "user_invocable":true,"model_invocable":false}],
+       "problems":["…/bad/SKILL.md: description is required"]}
+
+GET /v1/mcp?project_dir=/home/me/app
+→ 200 {"servers":[
+   {"name":"files","scope":"local","transport":"stdio","target":"npx -y @modelcontextprotocol/server-filesystem .",
+    "state":"connected","tools":["read_file","write_file"],"server_info":"secure-filesystem-server 0.2.0"},
+   {"name":"db","scope":"project","transport":"stdio","target":"uvx my-db-server","state":"needs-approval",
+    "source":"/home/me/app/.mcp.json"},
+   {"name":"github","scope":"user","transport":"http","target":"https://api.githubcopilot.com/mcp/",
+    "state":"failed","error":"HTTP 401 unauthorized: …"}]}
+```
+
+`state` is `connected`, `failed`, `needs-approval` or `disabled`. A connected
+server's tools reach the model as `mcp__<server>__<tool>`; the `skill` tool
+loads skills (`{"name": …, "file": …, "args": …}`).
+
 ## Sessions
 
 | Method | Path | Description |
@@ -115,6 +147,12 @@ GET /v1/tasks/tsk_parent/subagents
 ```
 
 Submission accepts `Idempotency-Key`; replaying it returns the original task.
+
+`metadata.project_dir` (an absolute directory) names the project the task works
+on: on the per-user daemon the run gets that project's skills and MCP servers,
+and delegated children inherit it. A task input of the form `/<skill> [args]`
+runs a user-invocable skill: the model receives the skill's instructions in
+place of the line.
 
 ```json
 POST /v1/agents/research-agent/tasks

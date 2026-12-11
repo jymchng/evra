@@ -54,6 +54,11 @@ typos do not pass silently.
   "promptCacheTTL": "5m",             // 5m | 1h, where the provider lets the caller choose
   "autoCompact": true,                // summarise the conversation when it gets large
   "autoCompactTokens": 400000,        // context size that triggers it
+  "mcpServers": {                     // MCP servers (see docs/skills-and-mcp.md)
+    "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] }
+  },
+  "enabledMcpjsonServers": ["db"],    // approve project (.mcp.json) servers by name
+  "enableAllProjectMcpServers": false,
   "dataDir": "~/.onlybash",
   "executor": "local",                // local | docker | none
   "sandboxImage": "python:3.12-slim",
@@ -251,6 +256,15 @@ Anthropic cache. Cache reads and writes are reported in usage and priced
 `/autocompact [on|off|<tokens>]` toggles automatic compaction at
 `autoCompactTokens` (`ONLYBASH_AUTOCOMPACT_TOKENS`, `off` disables). A
 request a provider rejects as too long is compacted and retried either way.
+
+## Skills and MCP servers
+
+`mcpServers`, `enabledMcpjsonServers`, `disabledMcpjsonServers` and
+`enableAllProjectMcpServers` use Claude Code's names and format. The approval
+keys are ignored in a project's shared `.onlybash/settings.json`, so a
+repository cannot approve its own servers. `onlybash mcp …` edits them for
+you; `MCP_TIMEOUT` (ms) bounds a server's start-up. Skills need no settings:
+see [skills-and-mcp.md](skills-and-mcp.md).
 
 ## Environment variables
 

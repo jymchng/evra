@@ -16,6 +16,7 @@ import (
 	"github.com/jymchng/onlybash/internal/model"
 	"github.com/jymchng/onlybash/internal/runtime"
 	"github.com/jymchng/onlybash/internal/sandbox"
+	"github.com/jymchng/onlybash/internal/skills"
 	"github.com/jymchng/onlybash/internal/store"
 )
 
@@ -177,6 +178,12 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 	}
 	defer func() { _ = executor.Close() }()
 
+	var runSkills []skills.Skill
+	var runTools []runtime.ExternalTool
+	if s.ext != nil {
+		runSkills, runTools = s.ext.forRun(ctx, task.Metadata[ProjectDirKey])
+	}
+
 	// The sandbox root is the session's workspace directory, matching the
 	// executor policy. Memory lives beside it (not inside it) so arbitrary shell
 	// commands cannot rewrite the transcript; only the transcript tool can.
@@ -197,6 +204,8 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Prompt:            task.Input,
 		Execution:         task.Execution,
 		Events:            e.eventSink(ctx, task, session),
+		Skills:            runSkills,
+		ExternalTools:     runTools,
 		Checkpoints:       &checkpointAdapter{st: s.Store},
 		Approvals:         e.approvalGate(task),
 		Clock:             core.Now,

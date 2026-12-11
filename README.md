@@ -106,6 +106,24 @@ See [docs/configuration.md](docs/configuration.md) for every key, the
 provider fields, `onlybash auth` (ChatGPT OAuth and key management) and the
 daemon.
 
+## Skills and MCP servers
+
+OnlyBash reads Claude Code's skill and MCP files, so an existing setup works
+unchanged: `SKILL.md` skills in `~/.claude/skills`, `.claude/skills` (or
+`~/.onlybash/skills`, `.onlybash/skills`), and MCP servers in a project's
+`.mcp.json` or in `mcpServers` in your settings.
+
+```sh
+onlybash mcp add files npx -y @modelcontextprotocol/server-filesystem .
+onlybash mcp add -s user -t http github https://api.githubcopilot.com/mcp/ -H "Authorization: Bearer \${GITHUB_TOKEN}"
+onlybash mcp list          # scope and health of every server
+onlybash mcp approve db    # a project (.mcp.json) server runs only once approved
+onlybash skills            # skills available here
+```
+
+In the TUI, `/mcp` and `/skills` show the same, and `/<skill> [args]` runs a
+skill. See [docs/skills-and-mcp.md](docs/skills-and-mcp.md).
+
 ## What it looks like
 
 ```

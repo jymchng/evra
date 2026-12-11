@@ -22,6 +22,9 @@ Keys (camelCase, as in Claude Code's settings.json):
   provider, model, mode, server, apiToken, apiAddr, dataDir, executor, sandboxImage,
   sandboxNetwork, transport, natsUrl, dbUrl, logLevel, logFormat, daemonIdleMinutes
   env.NAME                       environment variable for OnlyBash and its agents
+  mcpServers.NAME                an MCP server entry (JSON); see "onlybash mcp help"
+  enableAllProjectMcpServers, enabledMcpjsonServers, disabledMcpjsonServers
+                                 approve project (.mcp.json) MCP servers
   providers.NAME.FIELD           define or override a provider. FIELD: title, api
                                  (openai|anthropic|codex), baseUrl, auth (apiKey|optional|
                                  none|chatgpt-oauth), apiKey, apiKeyEnv, apiKeyHelper,

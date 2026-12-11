@@ -103,7 +103,7 @@ func runDaemon() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	srv, err := server.New(ctx, cfg, server.Options{Version: version})
+	srv, err := server.New(ctx, cfg, server.Options{Version: version, LocalProjects: true})
 	if err != nil {
 		return err
 	}
