@@ -549,9 +549,19 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 			m.history = append(m.history, line)
 		}
 	case "tool.end":
-		// Render the ⎿ result line under the call, as the reference does.
+		// Render the ⎿ result line under the call, as the reference does,
+		// including the line-numbered content preview when the tool produced
+		// file content.
 		if summary, _ := ev.Data["summary"].(string); summary != "" {
-			m.history = append(m.history, RenderToolResult(m.opts, summary, nil))
+			var detail []string
+			if raw, ok := ev.Data["preview"].([]any); ok {
+				for _, v := range raw {
+					if line, ok := v.(string); ok {
+						detail = append(detail, line)
+					}
+				}
+			}
+			m.history = append(m.history, RenderToolResult(m.opts, summary, detail))
 		}
 	case "model.delta":
 		if text, ok := ev.Data["text"].(string); ok {

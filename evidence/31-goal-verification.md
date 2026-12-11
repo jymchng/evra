@@ -161,3 +161,26 @@ These are product differences, not parity failures:
 session fabric — and EVRA has no equivalent for Claude Code's billing, effort
 slider, or update notices.** Every element that maps to a real EVRA capability
 is rendered in the reference's visual language.
+
+## 2.4 Content preview under file results (added after the audit)
+
+The last remaining visual gap was Claude Code's line-numbered content echo
+under a Write/Edit result. That is now implemented and verified live:
+
+**EVRA:**
+```
+● Write(greeting.txt)
+  ⎿  Wrote 3 lines to greeting.txt
+      1 hello
+      2 world
+      3 goodbye
+```
+
+**Claude Code reference:**
+```
+● Write(z.md)
+  ⎿  Wrote 1 line to z.md
+      1 hello from claude code
+```
+
+Raw capture: `evidence/33-content-preview.txt`.
