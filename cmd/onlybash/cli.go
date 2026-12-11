@@ -10,8 +10,8 @@ import (
 // 0 success, 1 runtime error, 2 usage error.
 func runCLI(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, usage())
-		return 2
+		// Bare `onlybash` opens the TUI, starting a local server if needed.
+		return subcommands["chat"](nil, stdout, stderr)
 	}
 	// Global flags may appear before the subcommand; move them after so each
 	// subcommand's parser sees them.
@@ -85,6 +85,7 @@ func usage() string {
 	b.WriteString(`onlybash — autonomous agent infrastructure
 
 Usage:
+  onlybash                      Start the TUI (runs a local server if none is reachable)
   onlybash <command> [flags] [args]
 
 Commands:
@@ -94,16 +95,28 @@ Commands:
   agent      Manage agents (create, list, get, delete)
   task       Manage tasks (submit, get, list, watch, cancel, result)
   session    Manage sessions (create, list, get, close, transcript)
+  auth       Sign in (ChatGPT OAuth) and manage API keys
+  config     Show or change settings (~/.onlybash/settings.json) and list providers
+  status     Show the per-user daemon (pid, version, uptime)
+  restart    Restart the daemon (picks up a new binary, settings or credentials)
+  stop       Stop the daemon
+  logs       Print the daemon log
+  update     Install the latest release (--check to only look)
   version    Print build information
   help       Show this help
 
 Global flags:
-  --server URL   API base URL (default http://localhost:8080)
+  --server URL   API base URL (default: the per-user daemon, started on demand)
   --token TOKEN  Bearer token for the API
   --json         Emit machine-readable JSON
 
-Environment:
-  ONLYBASH_API_ADDR, ONLYBASH_PROVIDER, ONLYBASH_MODEL, ONLYBASH_API_KEY,
+Settings:
+  ~/.onlybash/settings.json, then ./.onlybash/settings.json and
+  ./.onlybash/settings.local.json; see "onlybash config help".
+
+Environment (overrides settings):
+  ONLYBASH_HOME, ONLYBASH_PROVIDER, ONLYBASH_MODEL, ONLYBASH_API_KEY,
+  ONLYBASH_BASE_URL, ONLYBASH_SERVER, ONLYBASH_API_ADDR, ONLYBASH_DATA_DIR,
   ONLYBASH_TRANSPORT, ONLYBASH_DB_URL, ONLYBASH_EXECUTOR, ONLYBASH_API_TOKEN
 `)
 	return b.String()

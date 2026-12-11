@@ -34,6 +34,8 @@ type Server struct {
 	Exec TaskExecutor
 	// CancelTask stops an in-flight task. Optional.
 	CancelTask func(taskID string)
+	// catalog serves GET /v1/models. Optional.
+	catalog func(context.Context) ModelCatalog
 }
 
 // TaskExecutor launches a task in a session. It must return promptly after

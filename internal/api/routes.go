@@ -33,6 +33,7 @@ func newServer(deps Deps) *Server {
 // mountRoutes installs every API group. Each group lives in its own file.
 func (s *Server) mountRoutes(r chi.Router) {
 	s.mountAgentRoutes(r)
+	s.mountModelRoutes(r)
 	s.mountSessionRoutes(r)
 	s.mountTaskRoutes(r)
 	s.mountApprovalRoutes(r)

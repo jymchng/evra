@@ -1,0 +1,454 @@
+package config
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+)
+
+// Settings files, modelled on Claude Code's settings.json hierarchy. From
+// lowest to highest precedence:
+//
+//	built-in        internal/config/defaults/providers.json (embedded)
+//	user            ~/.onlybash/settings.json
+//	project         ./.onlybash/settings.json        (shared; commit it)
+//	project local   ./.onlybash/settings.local.json  (personal; do not commit)
+//	managed         /etc/onlybash/managed-settings.json (Linux),
+//	                /Library/Application Support/OnlyBash/managed-settings.json (macOS),
+//	                C:\ProgramData\OnlyBash\managed-settings.json (Windows)
+//
+// Environment variables (ONLYBASH_*) override every file. Keys are camelCase,
+// as in Claude Code.
+const (
+	SettingsFile      = "settings.json"
+	LocalSettingsFile = "settings.local.json"
+	ManagedFile       = "managed-settings.json"
+	// ProjectDir is the per-project settings directory in the working dir.
+	ProjectDir = ".onlybash"
+)
+
+//go:embed defaults/providers.json
+var builtinProviders []byte
+
+// Settings is one settings file, or the merge of all of them.
+type Settings struct {
+	// Provider names the active provider (a key of Providers or an alias).
+	Provider string `json:"provider,omitempty"`
+	// Model is the default model for new agents.
+	Model string `json:"model,omitempty"`
+	// Mode is the TUI's initial autonomy mode (guided|adaptive|autonomous).
+	Mode string `json:"mode,omitempty"`
+	// Server is an OnlyBash API URL to use instead of the per-user daemon.
+	Server string `json:"server,omitempty"`
+	// APIToken is the bearer token for Server.
+	APIToken string `json:"apiToken,omitempty"`
+
+	// Env sets environment variables for OnlyBash and every command its
+	// agents run, like Claude Code's "env". The real environment wins.
+	Env map[string]string `json:"env,omitempty"`
+
+	// Providers defines model providers. Built-ins come from the embedded
+	// defaults; any field may be overridden and new providers added.
+	Providers map[string]ProviderSettings `json:"providers,omitempty"`
+
+	APIAddr        string `json:"apiAddr,omitempty"`
+	DataDir        string `json:"dataDir,omitempty"`
+	Executor       string `json:"executor,omitempty"`
+	SandboxImage   string `json:"sandboxImage,omitempty"`
+	SandboxNetwork *bool  `json:"sandboxNetwork,omitempty"`
+	Transport      string `json:"transport,omitempty"`
+	NATSURL        string `json:"natsUrl,omitempty"`
+	DBURL          string `json:"dbUrl,omitempty"`
+	LogLevel       string `json:"logLevel,omitempty"`
+	LogFormat      string `json:"logFormat,omitempty"`
+	// DaemonIdleMinutes stops the per-user daemon after this many minutes
+	// with no client and no running task (0 = default 60, -1 = never).
+	DaemonIdleMinutes int `json:"daemonIdleMinutes,omitempty"`
+
+	// Comment is ignored; it lets a file document itself.
+	Comment string `json:"$comment,omitempty"`
+	// Schema is ignored; editors use it for completion.
+	Schema string `json:"$schema,omitempty"`
+}
+
+// ProviderSettings defines or overrides one provider.
+type ProviderSettings struct {
+	Title string `json:"title,omitempty"`
+	// API is the wire protocol: "openai" (Chat Completions, also every
+	// OpenAI-compatible server), "anthropic" (Messages) or "codex"
+	// (ChatGPT subscription).
+	API string `json:"api,omitempty"`
+	// BaseURL is the API root. OpenAI-style roots include the version
+	// ("https://host/v1"); Anthropic-style roots do not.
+	BaseURL string `json:"baseUrl,omitempty"`
+	// Auth is "apiKey" (default), "optional", "none" or "chatgpt-oauth".
+	Auth string `json:"auth,omitempty"`
+	// APIKey is the key itself (prefer apiKeyEnv, apiKeyHelper or
+	// `onlybash auth login`).
+	APIKey string `json:"apiKey,omitempty"`
+	// APIKeyEnv lists environment variables that may hold the key.
+	APIKeyEnv StringList `json:"apiKeyEnv,omitempty"`
+	// APIKeyHelper is a shell command whose stdout is the key, as in
+	// Claude Code's apiKeyHelper.
+	APIKeyHelper string `json:"apiKeyHelper,omitempty"`
+	// AuthHeader sends the key raw in this header instead of the API's
+	// default ("Authorization: Bearer" or "x-api-key").
+	AuthHeader string            `json:"authHeader,omitempty"`
+	Headers    map[string]string `json:"headers,omitempty"`
+	// Model is the provider's default model.
+	Model string `json:"model,omitempty"`
+	// Models is the list /model offers when discovery is off or fails.
+	Models []string `json:"models,omitempty"`
+	// DiscoverModels fetches the list from {baseUrl}/models.
+	DiscoverModels *bool `json:"discoverModels,omitempty"`
+	// Aliases are other names that select this provider.
+	Aliases []string `json:"aliases,omitempty"`
+	// Local marks servers that run on this machine.
+	Local bool `json:"local,omitempty"`
+	// Hidden keeps the provider out of listings (it can still be selected).
+	Hidden bool `json:"hidden,omitempty"`
+	// Disabled removes a provider, e.g. a built-in an organisation forbids.
+	Disabled bool `json:"disabled,omitempty"`
+}
+
+// Discover reports whether the model list should be fetched live.
+func (p ProviderSettings) Discover() bool { return p.DiscoverModels != nil && *p.DiscoverModels }
+
+// KeyRequired reports whether the provider needs an API key.
+func (p ProviderSettings) KeyRequired() bool {
+	switch strings.ToLower(p.Auth) {
+	case "none", "optional", "chatgpt-oauth":
+		return false
+	}
+	return p.API != "fake"
+}
+
+// StringList accepts a JSON string or an array of strings.
+type StringList []string
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (l *StringList) UnmarshalJSON(b []byte) error {
+	var one string
+	if json.Unmarshal(b, &one) == nil {
+		*l = StringList{one}
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(b, &many); err != nil {
+		return errors.New("want a string or an array of strings")
+	}
+	*l = many
+	return nil
+}
+
+// Home is OnlyBash's per-user directory: $ONLYBASH_HOME, else ~/.onlybash.
+func Home() string {
+	if h := os.Getenv("ONLYBASH_HOME"); h != "" {
+		return h
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, ".onlybash")
+	}
+	return ".onlybash"
+}
+
+// SettingsPath is the user settings file, the one `onlybash config set`
+// writes.
+func SettingsPath() string { return filepath.Join(Home(), SettingsFile) }
+
+// ManagedSettingsPath is the administrator's settings file, which wins over
+// every other file. ONLYBASH_MANAGED_SETTINGS overrides the location.
+func ManagedSettingsPath() string {
+	if p := os.Getenv("ONLYBASH_MANAGED_SETTINGS"); p != "" {
+		return p
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		return "/Library/Application Support/OnlyBash/" + ManagedFile
+	case "windows":
+		return `C:\ProgramData\OnlyBash\` + ManagedFile
+	default:
+		return "/etc/onlybash/" + ManagedFile
+	}
+}
+
+// SettingsPaths lists the settings files in precedence order, lowest first.
+func SettingsPaths() []string {
+	paths := []string{SettingsPath()}
+	if wd, err := os.Getwd(); err == nil {
+		dir := filepath.Join(wd, ProjectDir)
+		for _, f := range []string{SettingsFile, LocalSettingsFile} {
+			p := filepath.Join(dir, f)
+			if !samePath(p, paths[0]) {
+				paths = append(paths, p)
+			}
+		}
+	}
+	return append(paths, ManagedSettingsPath())
+}
+
+func samePath(a, b string) bool {
+	aa, err1 := filepath.Abs(a)
+	bb, err2 := filepath.Abs(b)
+	return err1 == nil && err2 == nil && aa == bb
+}
+
+// BuiltinSettings is the embedded defaults layer.
+func BuiltinSettings() *Settings {
+	var s Settings
+	if err := decodeSettings(builtinProviders, &s); err != nil {
+		panic("config: embedded providers.json: " + err.Error())
+	}
+	return &s
+}
+
+// LoadSettings merges the built-in layer and every settings file. Missing
+// files are skipped; a malformed one is an error naming it.
+func LoadSettings() (*Settings, error) {
+	merged := BuiltinSettings()
+	for _, p := range SettingsPaths() {
+		s, err := readSettings(p)
+		if err != nil {
+			return nil, err
+		}
+		merged.merge(s)
+	}
+	for name, p := range merged.Providers {
+		if p.Disabled {
+			delete(merged.Providers, name)
+		}
+	}
+	return merged, nil
+}
+
+// merge overlays o onto s: non-empty scalars replace, maps merge per key.
+func (s *Settings) merge(o *Settings) {
+	str := func(dst *string, v string) {
+		if v != "" {
+			*dst = v
+		}
+	}
+	str(&s.Provider, o.Provider)
+	str(&s.Model, o.Model)
+	str(&s.Mode, o.Mode)
+	str(&s.Server, o.Server)
+	str(&s.APIToken, o.APIToken)
+	str(&s.APIAddr, o.APIAddr)
+	str(&s.DataDir, o.DataDir)
+	str(&s.Executor, o.Executor)
+	str(&s.SandboxImage, o.SandboxImage)
+	str(&s.Transport, o.Transport)
+	str(&s.NATSURL, o.NATSURL)
+	str(&s.DBURL, o.DBURL)
+	str(&s.LogLevel, o.LogLevel)
+	str(&s.LogFormat, o.LogFormat)
+	if o.SandboxNetwork != nil {
+		s.SandboxNetwork = o.SandboxNetwork
+	}
+	if o.DaemonIdleMinutes != 0 {
+		s.DaemonIdleMinutes = o.DaemonIdleMinutes
+	}
+	for k, v := range o.Env {
+		if s.Env == nil {
+			s.Env = map[string]string{}
+		}
+		s.Env[k] = v
+	}
+	for name, p := range o.Providers {
+		name = strings.ToLower(name)
+		if s.Providers == nil {
+			s.Providers = map[string]ProviderSettings{}
+		}
+		cur := s.Providers[name]
+		str(&cur.Title, p.Title)
+		str(&cur.API, p.API)
+		str(&cur.BaseURL, p.BaseURL)
+		str(&cur.Auth, p.Auth)
+		str(&cur.APIKey, p.APIKey)
+		str(&cur.APIKeyHelper, p.APIKeyHelper)
+		str(&cur.AuthHeader, p.AuthHeader)
+		str(&cur.Model, p.Model)
+		if len(p.APIKeyEnv) > 0 {
+			cur.APIKeyEnv = p.APIKeyEnv
+		}
+		if len(p.Models) > 0 {
+			cur.Models = p.Models
+		}
+		if len(p.Aliases) > 0 {
+			cur.Aliases = p.Aliases
+		}
+		if p.DiscoverModels != nil {
+			cur.DiscoverModels = p.DiscoverModels
+		}
+		cur.Local = cur.Local || p.Local
+		cur.Hidden = cur.Hidden || p.Hidden
+		cur.Disabled = cur.Disabled || p.Disabled
+		for k, v := range p.Headers {
+			if cur.Headers == nil {
+				cur.Headers = map[string]string{}
+			}
+			cur.Headers[k] = v
+		}
+		s.Providers[name] = cur
+	}
+}
+
+// LookupProvider resolves a provider name or alias (case-insensitive) to its
+// key and merged definition.
+func (s *Settings) LookupProvider(name string) (string, ProviderSettings, bool) {
+	n := strings.ToLower(strings.TrimSpace(name))
+	if p, ok := s.Providers[n]; ok {
+		return n, p, true
+	}
+	for key, p := range s.Providers {
+		for _, a := range p.Aliases {
+			if strings.ToLower(a) == n {
+				return key, p, true
+			}
+		}
+	}
+	return n, ProviderSettings{}, false
+}
+
+// ProviderNames lists the visible providers, sorted by name.
+func (s *Settings) ProviderNames() []string {
+	var names []string
+	for n, p := range s.Providers {
+		if !p.Hidden {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// ApplyEnv exports s.Env into the process environment, skipping variables
+// the real environment already sets. It returns the names it set.
+func (s *Settings) ApplyEnv() []string {
+	var set []string
+	for k, v := range s.Env {
+		if k == "" {
+			continue
+		}
+		if _, ok := os.LookupEnv(k); ok {
+			continue
+		}
+		if os.Setenv(k, v) == nil {
+			set = append(set, k)
+		}
+	}
+	sort.Strings(set)
+	return set
+}
+
+func readSettings(path string) (*Settings, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return &Settings{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("settings: %w", err)
+	}
+	var s Settings
+	if err := decodeSettings(data, &s); err != nil {
+		return nil, fmt.Errorf("settings %s: %w", path, err)
+	}
+	return &s, nil
+}
+
+func decodeSettings(data []byte, s *Settings) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	return dec.Decode(s)
+}
+
+// SetSetting changes one value in the user settings file and writes it back
+// with mode 0600 (it may hold keys). key is a dotted path, e.g. "model",
+// "env.HTTPS_PROXY", "providers.gw.baseUrl" or "providers.gw.headers.X-Team".
+// value is parsed as JSON when it is a JSON literal (true, 3, ["a","b"],
+// {...}) and as a string otherwise; an empty value removes the key. The
+// result must still be valid settings, so typos are rejected.
+func SetSetting(key, value string) error {
+	path := SettingsPath()
+	raw := map[string]any{}
+	if data, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(data, &raw); err != nil {
+			return fmt.Errorf("settings %s: %w", path, err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	parts := splitKey(key)
+	if len(parts) == 0 || parts[0] == "" {
+		return errors.New("empty key")
+	}
+	var val any = value
+	var parsed any
+	if t := strings.TrimSpace(value); t != "" && json.Unmarshal([]byte(t), &parsed) == nil {
+		switch parsed.(type) {
+		case bool, float64, []any, map[string]any:
+			val = parsed
+		}
+	}
+	setPath(raw, parts, val, value == "")
+
+	data, err := json.MarshalIndent(raw, "", "  ")
+	if err != nil {
+		return err
+	}
+	var check Settings
+	if err := decodeSettings(data, &check); err != nil {
+		return fmt.Errorf("%s: %w (see `onlybash config help` for keys)", key, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// splitKey splits on dots, keeping the name after env. or headers. whole
+// (such names may contain dots).
+func splitKey(key string) []string {
+	parts := strings.Split(key, ".")
+	for i, p := range parts {
+		if (p == "env" || p == "headers") && i+1 < len(parts) {
+			return append(parts[:i+1:i+1], strings.Join(parts[i+1:], "."))
+		}
+	}
+	return parts
+}
+
+func setPath(m map[string]any, parts []string, val any, del bool) {
+	if len(parts) == 1 {
+		if del {
+			delete(m, parts[0])
+		} else {
+			m[parts[0]] = val
+		}
+		return
+	}
+	child, _ := m[parts[0]].(map[string]any)
+	if child == nil {
+		if del {
+			return
+		}
+		child = map[string]any{}
+	}
+	setPath(child, parts[1:], val, del)
+	if len(child) == 0 {
+		delete(m, parts[0])
+	} else {
+		m[parts[0]] = child
+	}
+}

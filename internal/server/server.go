@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/jymchng/onlybash/internal/api"
@@ -29,6 +30,8 @@ type Server struct {
 	API      *api.Server
 	Logger   *slog.Logger
 
+	providers  *providerSet
+	lastSeen   atomic.Int64 // unix nanos of the latest request
 	httpServer *http.Server
 	closers    []func() error
 	executor   *Executor
@@ -96,12 +99,7 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 	if opts.Provider != nil {
 		s.Provider = opts.Provider
 	} else {
-		p, err := model.NewFromConfig(model.ProviderConfig{
-			Name:    cfg.Provider,
-			Model:   cfg.Model,
-			APIKey:  cfg.APIKey,
-			BaseURL: cfg.BaseURL,
-		})
+		p, err := model.NewFromConfig(cfg.ProviderConfig())
 		if err != nil {
 			// A server can still serve management endpoints without a provider.
 			slog.Warn("no model provider; task execution disabled", "err", err)
@@ -122,6 +120,8 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 	s.executor = exec
 	apiSrv.SetTaskExecutor(exec.Run)
 	apiSrv.SetTaskCanceller(exec.Cancel)
+	s.providers = newProviderSet(s)
+	apiSrv.SetModelCatalog(s.providers.Catalog)
 	return s, nil
 }
 
@@ -139,8 +139,13 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 
 // Serve runs the HTTP server on an existing listener.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	s.touch()
+	h := s.Handler()
 	s.httpServer = &http.Server{
-		Handler:           s.Handler(),
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.touch()
+			h.ServeHTTP(w, r)
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -159,6 +164,17 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		}
 		return err
 	}
+}
+
+func (s *Server) touch() { s.lastSeen.Store(time.Now().UnixNano()) }
+
+// IdleFor is how long the server has had no request and no running task.
+// A connected TUI polls, so an open client keeps it from going idle.
+func (s *Server) IdleFor() time.Duration {
+	if s.executor != nil && s.executor.Active() > 0 {
+		return 0
+	}
+	return time.Since(time.Unix(0, s.lastSeen.Load()))
 }
 
 // DataDir returns the configured data directory, creating it if needed.

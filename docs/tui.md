@@ -137,6 +137,7 @@ All commands call the real API; none are decorative:
 | `/agents` | List registered agents. |
 | `/sessions` | List live sessions. |
 | `/watch` | Stream events for a task id. |
+| `/model` | Choose a provider and model: every provider from `GET /v1/models` with its models underneath, ready providers first; type to filter, Enter switches this session's agent, Esc clears the filter then closes. Providers that need a key or sign-in are collapsed to one line saying what they need. |
 | `/mode` | Cycle the autonomy mode (same as shift+tab). |
 | `/clear` | Clear the visible transcript and restore the header. |
 | `/subagents` | List the subagents this session spawned (agent, state, brief). |

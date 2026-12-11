@@ -103,7 +103,7 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (*Response, error
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: encode request: %w", err)
 	}
-	url := endpointURL(baseURLOr(a.cfg.BaseURL, "https://api.anthropic.com"), "v1", "messages")
+	url := a.cfg.anthropicURL("messages")
 
 	client := clientOr(a.cfg.HTTPClient)
 	var resp *http.Response
@@ -116,7 +116,7 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (*Response, error
 			return nil, fmt.Errorf("anthropic: build request: %w", err)
 		}
 		httpReq.Header.Set("Content-Type", "application/json")
-		httpReq.Header.Set("x-api-key", a.cfg.APIKey)
+		a.cfg.setAuth(httpReq, "x-api-key", false)
 		httpReq.Header.Set("anthropic-version", "2023-06-01")
 
 		resp, err = client.Do(httpReq)

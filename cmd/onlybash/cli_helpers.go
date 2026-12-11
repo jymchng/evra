@@ -12,12 +12,15 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"text/tabwriter"
 	"time"
 
 	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/daemon"
 )
 
 // Exit codes returned by runCLI and every subcommand.
@@ -37,13 +40,28 @@ type commonFlags struct {
 // addCommon registers --server, --token and --json on fs. Defaults come from
 // the environment so the global flags may also be set once per shell.
 func addCommon(fs *flag.FlagSet, cf *commonFlags) {
-	fs.StringVar(&cf.server, "server", envOr("ONLYBASH_SERVER", "http://localhost:8080"), "API base URL")
-	fs.StringVar(&cf.token, "token", os.Getenv("ONLYBASH_API_TOKEN"), "bearer token for the API")
+	server, token := envOr("ONLYBASH_SERVER", ""), os.Getenv("ONLYBASH_API_TOKEN")
+	if cfg := loadedConfig(); cfg != nil {
+		server, token = cfg.Server, cfg.APIToken
+	}
+	// Empty means the per-user daemon (started on demand).
+	fs.StringVar(&cf.server, "server", server, "API base URL (default: the per-user daemon)")
+	fs.StringVar(&cf.token, "token", token, "bearer token for the API")
 	fs.BoolVar(&cf.json, "json", false, "emit machine-readable JSON")
 }
 
-// newAPIClient builds a typed client from the common flags.
+// newAPIClient builds a typed client from the common flags. With no server
+// named it connects to the per-user daemon, starting it if needed; a daemon
+// that cannot start ends the command.
 func newAPIClient(cf commonFlags) *client.Client {
+	if cf.server == "" {
+		c, err := daemonClient(context.Background())
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "onlybash:", err)
+			os.Exit(exitError)
+		}
+		return c
+	}
 	opts := []client.Option{}
 	if cf.token != "" {
 		opts = append(opts, client.WithToken(cf.token))
@@ -153,13 +171,49 @@ func (s style) accent(text string) string {
 	return "\x1b[38;5;205m" + text + "\x1b[0m"
 }
 
-// defaultModel resolves the model for ephemeral agents.
+// daemonManager is the per-user daemon for this OnlyBash home.
+func daemonManager() daemon.Manager {
+	return daemon.Manager{Home: config.Home(), Version: version}
+}
+
+// daemonClient connects to the per-user daemon, starting it on demand. A
+// daemon from another version keeps running (it may hold live sessions);
+// `onlybash restart` switches it over.
+func daemonClient(ctx context.Context) (*client.Client, error) {
+	c, lock, err := daemonManager().Connect(ctx, "onlybash")
+	if err != nil {
+		return nil, err
+	}
+	if lock.Version != version && version != "dev" && os.Getenv("ONLYBASH_QUIET") == "" {
+		fmt.Fprintf(os.Stderr, "onlybash: the daemon runs %s, this binary is %s; run `onlybash restart` to switch\n", lock.Version, version)
+	}
+	return c, nil
+}
+
+// loadedConfig is config.Load's result, read once per process. A broken
+// settings file leaves it nil, and callers fall back to the environment.
+var loadedConfig = sync.OnceValue(func() *config.Config {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil
+	}
+	return cfg
+})
+
+// defaultModel resolves the model for ephemeral agents: environment,
+// settings.json, then the provider's registry default.
 func defaultModel() string {
+	if cfg := loadedConfig(); cfg != nil && cfg.Model != "" {
+		return cfg.Model
+	}
 	return envOr("ONLYBASH_MODEL", "claude-sonnet-5-5")
 }
 
 // defaultProvider resolves the provider for ephemeral agents.
 func defaultProvider() string {
+	if cfg := loadedConfig(); cfg != nil {
+		return cfg.Provider
+	}
 	return envOr("ONLYBASH_PROVIDER", "anthropic")
 }
 

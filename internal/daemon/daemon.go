@@ -1,0 +1,293 @@
+// Package daemon runs one OnlyBash server per user (per OnlyBash home), the
+// way Claude Code runs its background service: every `onlybash` client finds
+// it through a lock file, starts it on demand, and it exits on its own when
+// no client has talked to it and no task has run for a while.
+//
+//	~/.onlybash/daemon.lock          {pid, version, url, startedAt, origin, spawnedBy, launchTarget}
+//	~/.onlybash/daemon/control.key   bearer token (0600); the API rejects requests without it
+//	~/.onlybash/daemon.log           the daemon's log
+//
+// The server listens on a random loopback port, so several users on one
+// machine each get their own daemon, and the control key keeps other local
+// users from driving it (an agent runs shell commands as its owner).
+package daemon
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/jymchng/onlybash/internal/client"
+)
+
+// Lock is the daemon.lock file.
+type Lock struct {
+	PID          int       `json:"pid"`
+	Version      string    `json:"version"`
+	URL          string    `json:"url"`
+	StartedAt    time.Time `json:"startedAt"`
+	Origin       string    `json:"origin"` // "transient": started on demand
+	SpawnedBy    Spawner   `json:"spawnedBy"`
+	LaunchTarget string    `json:"launchTarget"` // the binary that runs it
+}
+
+// Spawner records which client started the daemon.
+type Spawner struct {
+	Label string `json:"label"`
+	Cwd   string `json:"cwd"`
+	PID   int    `json:"pid"`
+}
+
+// Manager finds, starts and stops the daemon for one home.
+type Manager struct {
+	Home    string // ~/.onlybash
+	Version string // this binary's version, recorded by the daemon it starts
+	Exe     string // binary to launch; os.Executable() when empty
+}
+
+func (m Manager) dir() string { return filepath.Join(m.Home, "daemon") }
+
+// LockPath is daemon.lock.
+func (m Manager) LockPath() string { return filepath.Join(m.Home, "daemon.lock") }
+
+// KeyPath is the control key.
+func (m Manager) KeyPath() string { return filepath.Join(m.dir(), "control.key") }
+
+// LogPath is the daemon log.
+func (m Manager) LogPath() string { return filepath.Join(m.Home, "daemon.log") }
+
+func (m Manager) startLockPath() string { return filepath.Join(m.dir(), "starting") }
+
+// ControlKey returns the control key, creating it on first use.
+func (m Manager) ControlKey() (string, error) {
+	if b, err := os.ReadFile(m.KeyPath()); err == nil && len(strings.TrimSpace(string(b))) >= 32 {
+		return strings.TrimSpace(string(b)), nil
+	}
+	if err := os.MkdirAll(m.dir(), 0o700); err != nil {
+		return "", err
+	}
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	key := hex.EncodeToString(buf)
+	f, err := os.OpenFile(m.KeyPath(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		// Another client created it first; use theirs.
+		b, rerr := os.ReadFile(m.KeyPath())
+		return strings.TrimSpace(string(b)), rerr
+	}
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	_, err = f.WriteString(key + "\n")
+	return key, err
+}
+
+// ReadLock returns the lock file, if present.
+func (m Manager) ReadLock() (*Lock, error) {
+	b, err := os.ReadFile(m.LockPath())
+	if err != nil {
+		return nil, err
+	}
+	var l Lock
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, err
+	}
+	return &l, nil
+}
+
+// WriteLock records a running daemon; the daemon calls it once listening.
+func (m Manager) WriteLock(l Lock) error {
+	if err := os.MkdirAll(m.Home, 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(l, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := m.LockPath() + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, m.LockPath())
+}
+
+// RemoveLock deletes the lock if it still names pid.
+func (m Manager) RemoveLock(pid int) {
+	if l, err := m.ReadLock(); err == nil && l.PID == pid {
+		_ = os.Remove(m.LockPath())
+	}
+}
+
+// Status describes the daemon.
+type Status struct {
+	Lock    *Lock
+	Running bool // the API answers with our key
+}
+
+// Status reads the lock and probes the daemon.
+func (m Manager) Status(ctx context.Context) Status {
+	l, err := m.ReadLock()
+	if err != nil || l.PID == 0 || !alive(l.PID) {
+		return Status{}
+	}
+	st := Status{Lock: l}
+	key, _ := m.ControlKey()
+	hctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	// /healthz is open; /v1/runtime/info proves the key is accepted.
+	if _, err := client.New(l.URL, client.WithToken(key)).RuntimeInfo(hctx); err == nil {
+		st.Running = true
+	}
+	return st
+}
+
+// Connect returns a client for the running daemon, starting it if needed.
+// Concurrent callers (two `onlybash` launched together) share one daemon:
+// a start lock lets exactly one of them spawn it while the others wait.
+func (m Manager) Connect(ctx context.Context, label string) (*client.Client, *Lock, error) {
+	key, err := m.ControlKey()
+	if err != nil {
+		return nil, nil, fmt.Errorf("daemon control key: %w", err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if st := m.Status(ctx); st.Running {
+			return client.New(st.Lock.URL, client.WithToken(key)), st.Lock, nil
+		}
+		if release, ok := m.tryStartLock(); ok {
+			err := m.spawn(label)
+			if err == nil {
+				err = m.waitRunning(ctx, deadline)
+			}
+			release()
+			if err != nil {
+				return nil, nil, err
+			}
+			continue
+		}
+		if time.Now().After(deadline) {
+			return nil, nil, fmt.Errorf("the OnlyBash daemon did not start; see %s", m.LogPath())
+		}
+		select {
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+}
+
+// tryStartLock takes the start mutex; a holder that died leaves a stale
+// file, which expires after 30 s.
+func (m Manager) tryStartLock() (func(), bool) {
+	_ = os.MkdirAll(m.dir(), 0o700)
+	p := m.startLockPath()
+	if fi, err := os.Stat(p); err == nil && time.Since(fi.ModTime()) > 30*time.Second {
+		_ = os.Remove(p)
+	}
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, false
+	}
+	_, _ = fmt.Fprintf(f, "%d\n", os.Getpid())
+	_ = f.Close()
+	return func() { _ = os.Remove(p) }, true
+}
+
+func (m Manager) spawn(label string) error {
+	exe := m.Exe
+	if exe == "" {
+		var err error
+		if exe, err = os.Executable(); err != nil {
+			return err
+		}
+	}
+	logf, err := os.OpenFile(m.LogPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = logf.Close() }()
+	cwd, _ := os.Getwd()
+	cmd := exec.Command(exe, "server", "--daemon")
+	cmd.Dir = m.Home
+	cmd.Stdout, cmd.Stderr = logf, logf
+	cmd.Env = append(os.Environ(),
+		"ONLYBASH_HOME="+m.Home,
+		"ONLYBASH_DAEMON_SPAWNER="+fmt.Sprintf("%s|%d|%s", label, os.Getpid(), cwd))
+	detach(cmd)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start daemon: %w", err)
+	}
+	return cmd.Process.Release()
+}
+
+func (m Manager) waitRunning(ctx context.Context, deadline time.Time) error {
+	for time.Now().Before(deadline) {
+		if m.Status(ctx).Running {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return fmt.Errorf("the OnlyBash daemon did not start; see %s", m.LogPath())
+}
+
+// Stop terminates the daemon and waits for it to exit. It reports whether
+// one was running. Running tasks are cancelled; their state is kept.
+func (m Manager) Stop(ctx context.Context) (bool, error) {
+	l, err := m.ReadLock()
+	if err != nil || l.PID == 0 || !alive(l.PID) {
+		_ = os.Remove(m.LockPath())
+		return false, nil
+	}
+	if err := terminate(l.PID); err != nil {
+		return false, err
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) && alive(l.PID) {
+		select {
+		case <-ctx.Done():
+			return true, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	if alive(l.PID) {
+		return true, fmt.Errorf("daemon (pid %d) did not exit", l.PID)
+	}
+	m.RemoveLock(l.PID)
+	return true, nil
+}
+
+// Restart stops the daemon and starts a fresh one, so it picks up a new
+// binary, settings or credentials.
+func (m Manager) Restart(ctx context.Context, label string) (*Lock, error) {
+	if _, err := m.Stop(ctx); err != nil {
+		return nil, err
+	}
+	_, l, err := m.Connect(ctx, label)
+	return l, err
+}
+
+// SpawnerFromEnv decodes ONLYBASH_DAEMON_SPAWNER for the lock file.
+func SpawnerFromEnv() Spawner {
+	parts := strings.SplitN(os.Getenv("ONLYBASH_DAEMON_SPAWNER"), "|", 3)
+	sp := Spawner{Label: "onlybash"}
+	if len(parts) == 3 {
+		sp.Label, sp.Cwd = parts[0], parts[2]
+		_, _ = fmt.Sscanf(parts[1], "%d", &sp.PID)
+	}
+	return sp
+}

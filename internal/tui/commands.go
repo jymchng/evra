@@ -71,6 +71,8 @@ func (m *model) execCommand(name string) tea.Cmd {
 			}
 			return RenderSubagents(subs), nil
 		})
+	case "/model":
+		return m.openModelPicker()
 	case "/tasks":
 		// The background-agent sheet; enter views an agent in place.
 		m.tasks = &tasksDialog{}
