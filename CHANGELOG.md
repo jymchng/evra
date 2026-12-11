@@ -51,6 +51,10 @@ All notable changes to this project are documented here. The format follows
 - `Config.Redacted` now redacts database credentials properly (it previously
   left the password in place when truncating at `@`).
 - A task cancelled during session setup ends `CANCELLED`, not `FAILED`.
+- Delegated child failures are no longer swallowed: a child that ends `FAILED`
+  returns an error carrying its error text to the parent instead of an empty
+  result, and a child that fails during setup now reports its outcome to the
+  waiting parent rather than leaving the `task` call blocked.
 - A provider failure now persists `FAILED` reliably instead of leaving the task
   `RUNNING`.
 - The executor's completion event carries `output`, so clients can render the
