@@ -70,7 +70,8 @@ type model struct {
 	menuOpen     bool
 	menuSel      int
 	commandStart time.Time
-	agents       int // live session count for the footer badge
+	agents       int      // live session count for the footer badge
+	pasteHead    []string // completed lines of a multi-line paste
 
 	// Animation state: the glyph advances on a timer while the display verb
 	// persists for a few seconds, matching the captured reference.
@@ -150,6 +151,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case tea.KeyMsg:
+		// A bracketed paste with embedded newlines is preserved as stacked
+		// head rows: textinput's sanitizer replaces newlines with spaces by
+		// design, so the model owns the full text and only the last line lives
+		// in the textinput.
+		if msg.Paste && containsNewline(string(msg.Runes)) {
+			m.pasteHead = append(m.pasteHead, splitLines(string(msg.Runes))...)
+			return m, nil
+		}
 		switch msg.String() {
 		case "ctrl+c":
 			if m.running {
@@ -218,12 +227,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.menuOpen = false
 				return m, nil
 			}
-			text := strings.TrimSpace(m.input.Value())
+			text := m.composedInput()
 			if text == "" || m.running {
 				return m, nil
 			}
 			m.interrupts = 0
 			m.input.Reset()
+			m.pasteHead = nil
 			m.history = append(m.history, RenderUserTurn(m.opts, text))
 			m.startTurn()
 			return m, m.submit(text)
@@ -564,7 +574,10 @@ func (m model) View() string {
 			b.WriteString(menu)
 		}
 	}
-	b.WriteString(RenderInputFrame(m.opts, m.input.View(), m.contentWidth(), m.opts.Mode, m.running, m.agents))
+	// Stack completed paste rows above the live input line.
+	inputRows := append([]string{}, m.pasteHead...)
+	inputRows = append(inputRows, m.input.View())
+	b.WriteString(RenderInputFrameLines(m.opts, inputRows, m.contentWidth(), m.opts.Mode, m.running, m.agents))
 	return b.String()
 }
 
