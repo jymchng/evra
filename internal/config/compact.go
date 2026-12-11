@@ -55,3 +55,44 @@ func ParseTokens(s string) (int, error) {
 	}
 	return int(f * mult), nil
 }
+
+// DefaultMaxOutputTokens caps a model reply when nothing names another cap.
+const DefaultMaxOutputTokens = 128_000
+
+// MaxOutputTokens is the per-reply output cap: ONLYBASH_MAX_OUTPUT_TOKENS,
+// else the maxOutputTokens setting, else 128000. Like AutoCompactThreshold it
+// reads the settings on every call, so a change reaches a running daemon.
+func MaxOutputTokens() int {
+	if v := strings.TrimSpace(os.Getenv("ONLYBASH_MAX_OUTPUT_TOKENS")); v != "" {
+		if n, err := ParseTokens(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	if st, err := LoadSettings(); err == nil && st.MaxOutputTokens > 0 {
+		return st.MaxOutputTokens
+	}
+	return DefaultMaxOutputTokens
+}
+
+// PromptCachePolicy reports whether prompt-caching hints are off and the
+// cache TTL to request. DISABLE_PROMPT_CACHING (Claude Code's variable) or
+// ONLYBASH_DISABLE_PROMPT_CACHING turn caching off; ONLYBASH_PROMPT_CACHE_TTL
+// overrides the promptCacheTTL setting.
+func PromptCachePolicy() (disabled bool, ttl string) {
+	for _, k := range []string{"DISABLE_PROMPT_CACHING", "ONLYBASH_DISABLE_PROMPT_CACHING"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" && v != "0" && !strings.EqualFold(v, "false") {
+			disabled = true
+		}
+	}
+	st, err := LoadSettings()
+	if err == nil {
+		if st.PromptCaching != nil && !*st.PromptCaching {
+			disabled = true
+		}
+		ttl = st.PromptCacheTTL
+	}
+	if v := strings.TrimSpace(os.Getenv("ONLYBASH_PROMPT_CACHE_TTL")); v != "" {
+		ttl = v
+	}
+	return disabled, ttl
+}

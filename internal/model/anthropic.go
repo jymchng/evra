@@ -42,6 +42,7 @@ type anthropicRequest struct {
 	Tools       []anthropicTool    `json:"tools,omitempty"`
 	Temperature float64            `json:"temperature,omitempty"`
 	StopSeqs    []string           `json:"stop_sequences,omitempty"`
+	Stream      bool               `json:"stream,omitempty"`
 }
 
 // anthropicSystem is one system prompt block. Marking the final block with
@@ -55,7 +56,11 @@ type anthropicSystem struct {
 // cacheControl requests ephemeral prompt caching for the preceding content.
 type cacheControl struct {
 	Type string `json:"type"`
+	TTL  string `json:"ttl,omitempty"`
 }
+
+// maxCacheBreakpoints is the Messages API's limit per request.
+const maxCacheBreakpoints = 4
 
 type anthropicMessage struct {
 	Role    string          `json:"role"`
@@ -73,6 +78,8 @@ type anthropicPart struct {
 	ToolUseID string          `json:"tool_use_id,omitempty"`
 	Content   string          `json:"content,omitempty"`
 	IsError   bool            `json:"is_error,omitempty"`
+	// CacheControl marks a conversation cache breakpoint on this block.
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
 }
 
 type anthropicTool struct {
@@ -99,13 +106,16 @@ type anthropicResponse struct {
 // Complete performs one Messages API turn.
 func (a *Anthropic) Complete(ctx context.Context, req Request) (*Response, error) {
 	body := a.buildRequest(req)
+	// Stream so large max_tokens are accepted and long replies are not cut
+	// off by a request timeout; the events are folded into one response.
+	body.Stream = true
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: encode request: %w", err)
 	}
 	url := a.cfg.anthropicURL("messages")
 
-	client := clientOr(a.cfg.HTTPClient)
+	client := streamClientOr(a.cfg.HTTPClient)
 	var resp *http.Response
 	for attempt := 1; ; attempt++ {
 		if err := ctx.Err(); err != nil {
@@ -137,6 +147,13 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (*Response, error
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusOK && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		out, err := readAnthropicStream(ctx, resp.Body)
+		if err != nil {
+			return nil, err
+		}
+		return fromAnthropicResponse(out), nil
+	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: read response: %w", err)
@@ -167,14 +184,16 @@ func (a *Anthropic) buildRequest(req Request) anthropicRequest {
 		Temperature: req.Temperature,
 		StopSeqs:    req.Stop,
 	}
-	// The system prompt is static across every turn of a conversation, so it
-	// is the highest-value cache breakpoint: mark it ephemeral and the provider
-	// bills its tokens at the cached rate on all later turns.
+	// Breakpoints follow Claude Code: the system prompt and the tool block
+	// are stable for a conversation, and the newest messages move the
+	// breakpoint forward each turn so the whole history before them is read
+	// from cache. cc is nil when caching is off.
+	cc := a.cacheControl(req.Cache)
 	if req.System != "" {
 		out.System = []anthropicSystem{{
 			Type:         "text",
 			Text:         req.System,
-			CacheControl: &cacheControl{Type: "ephemeral"},
+			CacheControl: cc,
 		}}
 	}
 	for _, t := range req.Tools {
@@ -191,7 +210,7 @@ func (a *Anthropic) buildRequest(req Request) anthropicRequest {
 	// Tool definitions are also stable per agent; a breakpoint on the last one
 	// caches the whole tool block alongside the system prompt.
 	if n := len(out.Tools); n > 0 {
-		out.Tools[n-1].CacheControl = &cacheControl{Type: "ephemeral"}
+		out.Tools[n-1].CacheControl = cc
 	}
 	for _, m := range req.Messages {
 		role := m.Role
@@ -202,7 +221,7 @@ func (a *Anthropic) buildRequest(req Request) anthropicRequest {
 				out.System = []anthropicSystem{{
 					Type:         "text",
 					Text:         m.Content,
-					CacheControl: &cacheControl{Type: "ephemeral"},
+					CacheControl: cc,
 				}}
 			}
 			continue
@@ -236,7 +255,43 @@ func (a *Anthropic) buildRequest(req Request) anthropicRequest {
 		}
 		out.Messages = append(out.Messages, anthropicMessage{Role: role, Content: parts})
 	}
+	if cc != nil {
+		markMessageBreakpoints(&out, cc)
+	}
 	return out
+}
+
+// cacheControl is the breakpoint marker for this request, or nil when
+// caching is off.
+func (a *Anthropic) cacheControl(pc PromptCache) *cacheControl {
+	if pc.Disabled || a.cfg.PromptCache == CacheOff {
+		return nil
+	}
+	return &cacheControl{Type: "ephemeral", TTL: pc.ttlValue()}
+}
+
+// markMessageBreakpoints puts the breakpoints left after the system prompt
+// and tools on the last blocks of the newest messages: the latest one caches
+// the whole conversation for the next turn, the one before it is read back
+// from the previous turn's cache.
+func markMessageBreakpoints(out *anthropicRequest, cc *cacheControl) {
+	used := 0
+	if len(out.System) > 0 && out.System[len(out.System)-1].CacheControl != nil {
+		used++
+	}
+	if n := len(out.Tools); n > 0 && out.Tools[n-1].CacheControl != nil {
+		used++
+	}
+	left := min(2, maxCacheBreakpoints-used)
+	for i := len(out.Messages) - 1; i >= 0 && left > 0; i-- {
+		parts := out.Messages[i].Content
+		last := &parts[len(parts)-1]
+		if last.Type == "text" && last.Text == "" {
+			continue // empty text blocks cannot carry cache_control
+		}
+		last.CacheControl = cc
+		left--
+	}
 }
 
 func fromAnthropicResponse(in *anthropicResponse) *Response {
@@ -262,6 +317,7 @@ func fromAnthropicResponse(in *anthropicResponse) *Response {
 			InputTokens:  in.Usage.InputTokens,
 			OutputTokens: in.Usage.OutputTokens,
 			CacheRead:    in.Usage.CacheReadTokens,
+			CacheWrite:   in.Usage.CacheCreationToken,
 		},
 		StopReason: in.StopReason,
 		Model:      in.Model,

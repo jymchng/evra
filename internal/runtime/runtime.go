@@ -60,8 +60,14 @@ type Config struct {
 	// whose context has reached this many tokens; 0 disables it. A request
 	// the provider rejects as too long is compacted and retried either way.
 	AutoCompactTokens int
-	Prompt            string // the task input
-	Execution         core.ExecutionConfig
+	// MaxOutputTokens caps each reply; 0 uses Options.MaxTokensPerTurn. A
+	// model that rejects it is retried at the limit its error names.
+	MaxOutputTokens int
+	// PromptCache is the caching policy; an empty Key is filled with the
+	// session id so every turn of a conversation shares a cache.
+	PromptCache model.PromptCache
+	Prompt      string // the task input
+	Execution   core.ExecutionConfig
 
 	Events      EventSink
 	Checkpoints CheckpointStore

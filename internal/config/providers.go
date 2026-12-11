@@ -104,6 +104,7 @@ func (c *Config) ProviderConfig() model.ProviderConfig {
 		ExactBaseURL: !c.baseFromEnv,
 		AuthHeader:   c.AuthHeader,
 		Headers:      c.Headers,
+		PromptCache:  cacheStyle(ps.PromptCache),
 	}
 	if strings.EqualFold(ps.Auth, "chatgpt-oauth") {
 		pc.TokenSource = c.Credentials().TokenSource()
@@ -136,6 +137,7 @@ func (c *Config) ProviderConfigFor(name, modelID string) (model.ProviderConfig, 
 		ExactBaseURL: true,
 		AuthHeader:   ps.AuthHeader,
 		Headers:      ps.Headers,
+		PromptCache:  cacheStyle(ps.PromptCache),
 	}
 	if strings.EqualFold(ps.Auth, "chatgpt-oauth") {
 		pc.TokenSource = c.Credentials().TokenSource()
@@ -211,4 +213,14 @@ func runKeyHelper(command string) (string, error) {
 	key := strings.TrimSpace(string(out))
 	helperCache[command] = helperResult{key: key, at: time.Now()}
 	return key, nil
+}
+
+// cacheStyle reads a provider's promptCache setting; an unknown value falls
+// back to automatic.
+func cacheStyle(s string) model.CacheStyle {
+	st, err := model.ParseCacheStyle(s)
+	if err != nil {
+		return model.CacheAuto
+	}
+	return st
 }

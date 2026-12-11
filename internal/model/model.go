@@ -46,6 +46,9 @@ type Usage struct {
 	InputTokens  int64 `json:"input_tokens"`
 	OutputTokens int64 `json:"output_tokens"`
 	CacheRead    int64 `json:"cache_read_tokens,omitempty"`
+	// CacheWrite counts prompt tokens written to the cache this request
+	// (Anthropic's cache_creation_input_tokens); they bill at a premium.
+	CacheWrite int64 `json:"cache_write_tokens,omitempty"`
 }
 
 // Total returns the billable token count.
@@ -61,6 +64,8 @@ type Request struct {
 	Temperature float64
 	// Stop is an optional list of stop sequences.
 	Stop []string
+	// Cache controls prompt caching for this request (see PromptCache).
+	Cache PromptCache
 }
 
 // Response is a completion response.
@@ -95,6 +100,17 @@ type Pricing struct {
 	// CacheReadPerMTok is the rate for prompt tokens served from cache. It is
 	// typically ~10% of the input rate. Zero means "same as input".
 	CacheReadPerMTok float64
+	// CacheWritePerMTok is the rate for prompt tokens written to the cache.
+	// Zero means 1.25x the input rate (Anthropic's 5-minute cache).
+	CacheWritePerMTok float64
+}
+
+// CacheWriteRate returns the effective cache-write rate.
+func (p Pricing) CacheWriteRate() float64 {
+	if p.CacheWritePerMTok > 0 {
+		return p.CacheWritePerMTok
+	}
+	return p.InputPerMTok * 1.25
 }
 
 // CacheReadRate returns the effective cached-input rate.
@@ -139,6 +155,7 @@ func contains(s, sub string) bool {
 func UsageCost(u Usage, p Pricing) float64 {
 	return float64(u.InputTokens)/1e6*p.InputPerMTok +
 		float64(u.CacheRead)/1e6*p.CacheReadRate() +
+		float64(u.CacheWrite)/1e6*p.CacheWriteRate() +
 		float64(u.OutputTokens)/1e6*p.OutputPerMTok
 }
 

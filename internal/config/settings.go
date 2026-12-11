@@ -78,6 +78,15 @@ type Settings struct {
 	// AutoCompactTokens is the context size that triggers auto-compaction
 	// (default 400000).
 	AutoCompactTokens int `json:"autoCompactTokens,omitempty"`
+	// MaxOutputTokens caps each model reply (default 128000), like Claude
+	// Code's CLAUDE_CODE_MAX_OUTPUT_TOKENS. A model with a lower limit is
+	// retried at its own limit.
+	MaxOutputTokens int `json:"maxOutputTokens,omitempty"`
+	// PromptCaching sends prompt-caching hints to providers (default on).
+	PromptCaching *bool `json:"promptCaching,omitempty"`
+	// PromptCacheTTL is the cache lifetime where a provider lets the caller
+	// choose: "5m" (default) or "1h" (writes cost more, reads last longer).
+	PromptCacheTTL string `json:"promptCacheTTL,omitempty"`
 
 	// Comment is ignored; it lets a file document itself.
 	Comment string `json:"$comment,omitempty"`
@@ -109,6 +118,10 @@ type ProviderSettings struct {
 	// default ("Authorization: Bearer" or "x-api-key").
 	AuthHeader string            `json:"authHeader,omitempty"`
 	Headers    map[string]string `json:"headers,omitempty"`
+	// PromptCache is how the provider is told what to cache: "auto"
+	// (default: by API and host), "cache_control" (Anthropic-style
+	// breakpoints), "key" (prompt_cache_key) or "off".
+	PromptCache string `json:"promptCache,omitempty"`
 	// Model is the provider's default model.
 	Model string `json:"model,omitempty"`
 	// Models is the list /model offers when discovery is off or fails.
@@ -269,6 +282,15 @@ func (s *Settings) merge(o *Settings) {
 	}
 	if o.AutoCompactTokens != 0 {
 		s.AutoCompactTokens = o.AutoCompactTokens
+	}
+	if o.MaxOutputTokens != 0 {
+		s.MaxOutputTokens = o.MaxOutputTokens
+	}
+	if o.PromptCaching != nil {
+		s.PromptCaching = o.PromptCaching
+	}
+	if o.PromptCacheTTL != "" {
+		s.PromptCacheTTL = o.PromptCacheTTL
 	}
 	for k, v := range o.Env {
 		if s.Env == nil {

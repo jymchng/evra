@@ -34,6 +34,10 @@ type ProviderConfig struct {
 	// a missing "/v1" is added, the legacy ONLYBASH_BASE_URL behaviour.
 	// Anthropic-style roots never include the version; it is always added.
 	ExactBaseURL bool
+
+	// PromptCache is how this provider is told what to cache; CacheAuto
+	// picks by API and host.
+	PromptCache CacheStyle
 }
 
 // NewFromConfig constructs a provider for cfg.Wire. When Wire is empty the

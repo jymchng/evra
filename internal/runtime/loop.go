@@ -292,16 +292,17 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			System:      system,
 			Messages:    transcriptMessages(tr),
 			Tools:       st.tools.schemas(),
-			MaxTokens:   e.maxTokensPerTurn,
+			MaxTokens:   outputCap(&cfg, e.maxTokensPerTurn),
 			Temperature: e.temperature,
+			Cache:       promptCache(&cfg),
 		}
-		resp, err := cfg.Provider.Complete(runCtx, req)
+		resp, err := completeCapped(runCtx, cfg.Provider, &req)
 		if err != nil && isContextOverflow(err) && runCtx.Err() == nil {
 			// Too long for the model: compact once and retry the turn.
 			if cerr := e.compactRun(runCtx, st, CompactOverflow); cerr == nil {
 				req.System = e.systemPrompt(&cfg, st, now())
 				req.Messages = transcriptMessages(tr)
-				resp, err = cfg.Provider.Complete(runCtx, req)
+				resp, err = completeCapped(runCtx, cfg.Provider, &req)
 			}
 		}
 		if err != nil {
@@ -880,4 +881,57 @@ func (e *EngineImpl) compactRun(ctx context.Context, st *runState, trigger Compa
 		"autocompact_tokens": st.cfg.AutoCompactTokens,
 	})
 	return nil
+}
+
+// outputCaps remembers the output limit a model reported, so later requests
+// do not fail on the configured cap first. Keyed by provider and model.
+var outputCaps sync.Map
+
+// outputCap is the max_tokens for a request: the run's cap, lowered to a
+// limit the model reported earlier.
+func outputCap(cfg *Config, fallback int) int {
+	n := cfg.MaxOutputTokens
+	if n <= 0 {
+		n = fallback
+	}
+	if v, ok := outputCaps.Load(capKey(cfg.Provider, agentModel(cfg))); ok && (n <= 0 || v.(int) < n) {
+		n = v.(int)
+	}
+	return n
+}
+
+func capKey(p model.Provider, modelName string) string {
+	if p == nil {
+		return modelName
+	}
+	return p.Name() + "/" + modelName
+}
+
+// completeCapped sends req and, when the model rejects max_tokens as above
+// its limit, retries once at the limit the error names and remembers it.
+func completeCapped(ctx context.Context, p model.Provider, req *model.Request) (*model.Response, error) {
+	resp, err := p.Complete(ctx, *req)
+	if err == nil || ctx.Err() != nil {
+		return resp, err
+	}
+	if n, ok := model.OutputCapFromError(err, req.MaxTokens); ok {
+		outputCaps.Store(capKey(p, req.Model), n)
+		req.MaxTokens = n
+		return p.Complete(ctx, *req)
+	}
+	return resp, err
+}
+
+// promptCache is the run's caching policy, keyed to the conversation.
+func promptCache(cfg *Config) model.PromptCache {
+	pc := cfg.PromptCache
+	if pc.Key == "" {
+		switch {
+		case cfg.Session != nil:
+			pc.Key = cfg.Session.ID
+		case cfg.Task != nil:
+			pc.Key = cfg.Task.ID
+		}
+	}
+	return pc
 }

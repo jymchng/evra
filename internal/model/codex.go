@@ -97,6 +97,11 @@ func (c *Codex) Complete(ctx context.Context, req Request) (*Response, error) {
 		"tool_choice":         "auto",
 		"parallel_tool_calls": false,
 	}
+	if k := req.Cache.Key; k != "" && !req.Cache.Disabled && c.cfg.PromptCache != CacheOff {
+		// As the Codex CLI does: one key per conversation keeps its turns on
+		// the same prompt cache.
+		body["prompt_cache_key"] = k
+	}
 	if len(req.Tools) > 0 {
 		tools := make([]map[string]any, 0, len(req.Tools))
 		for _, t := range req.Tools {

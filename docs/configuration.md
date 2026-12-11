@@ -49,6 +49,11 @@ typos do not pass silently.
   "server": "",                       // use this API instead of the per-user daemon
   "apiToken": "",                     // bearer token for "server"
   "daemonIdleMinutes": 60,            // daemon exits after this long unused (-1 = never)
+  "maxOutputTokens": 128000,          // cap on each model reply
+  "promptCaching": true,              // send prompt-caching hints to providers
+  "promptCacheTTL": "5m",             // 5m | 1h, where the provider lets the caller choose
+  "autoCompact": true,                // summarise the conversation when it gets large
+  "autoCompactTokens": 400000,        // context size that triggers it
   "dataDir": "~/.onlybash",
   "executor": "local",                // local | docker | none
   "sandboxImage": "python:3.12-slim",
@@ -211,6 +216,42 @@ or re-run the installer:
 curl -fsSL https://raw.githubusercontent.com/jymchng/onlybash/main/install.sh | sh
 ```
 
+## Context: output cap, prompt caching, compaction
+
+All three are read before every run, so a change reaches a running daemon
+without a restart.
+
+**Output cap.** Each reply may use up to `maxOutputTokens` (default
+`128000`; `ONLYBASH_MAX_OUTPUT_TOKENS` overrides it, as
+`CLAUDE_CODE_MAX_OUTPUT_TOKENS` does in Claude Code). When a model's own
+limit is lower, its error names that limit; the request is retried at it,
+and later requests to that model use it from the start. Anthropic replies
+are streamed, so a long reply is not cut off by a request timeout.
+
+**Prompt caching.** The conversation id is the cache key, and each
+provider gets the hints it understands:
+
+| Provider | What is sent |
+| --- | --- |
+| Anthropic | `cache_control` on the system prompt, the last tool, and the two newest messages (4 breakpoints, as Claude Code does). |
+| OpenRouter, OpenCode Zen, Command Code | `cache_control` on the system prompt and the two newest messages' text parts. |
+| OpenAI, Azure | `prompt_cache_key`. |
+| ChatGPT subscription | `prompt_cache_key`, as the Codex CLI does. |
+| xAI | the `x-grok-conv-id` header. |
+| Others (Gemini, DeepSeek, Groq, Mistral, local servers…) | nothing: they cache prompt prefixes automatically. |
+
+A provider's `"promptCache"` (`auto` \| `cache_control` \| `key` \| `off`)
+overrides that choice, e.g. for a custom gateway. `DISABLE_PROMPT_CACHING=1`
+(Claude Code's variable) or `"promptCaching": false` turns caching off;
+`promptCacheTTL: "1h"` (or `ONLYBASH_PROMPT_CACHE_TTL`) requests the longer
+Anthropic cache. Cache reads and writes are reported in usage and priced
+(writes at 1.25x input).
+
+**Compaction.** `/compact [instructions]` summarises the conversation now;
+`/autocompact [on|off|<tokens>]` toggles automatic compaction at
+`autoCompactTokens` (`ONLYBASH_AUTOCOMPACT_TOKENS`, `off` disables). A
+request a provider rejects as too long is compacted and retried either way.
+
 ## Environment variables
 
 These override every settings file:
@@ -221,7 +262,9 @@ These override every settings file:
 `ONLYBASH_SANDBOX_NETWORK`, `ONLYBASH_SANDBOX_CPUS`, `ONLYBASH_SANDBOX_MEMORY`,
 `ONLYBASH_TRANSPORT`, `ONLYBASH_NATS_URL`, `ONLYBASH_DB_URL`,
 `ONLYBASH_LEASE_TTL`, `ONLYBASH_LOG_LEVEL`, `ONLYBASH_LOG_FORMAT`,
-`ONLYBASH_MANAGED_SETTINGS`.
+`ONLYBASH_MANAGED_SETTINGS`, `ONLYBASH_MAX_OUTPUT_TOKENS`,
+`ONLYBASH_AUTOCOMPACT_TOKENS`, `ONLYBASH_PROMPT_CACHE_TTL`,
+`ONLYBASH_DISABLE_PROMPT_CACHING` (or `DISABLE_PROMPT_CACHING`).
 
 ## Code layout
 

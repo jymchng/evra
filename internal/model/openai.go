@@ -39,14 +39,26 @@ type openAIRequest struct {
 	MaxTokens   int             `json:"max_completion_tokens,omitempty"`
 	Temperature float64         `json:"temperature,omitempty"`
 	Stop        []string        `json:"stop,omitempty"`
+	// PromptCacheKey routes requests of one conversation to the same cache
+	// (OpenAI, Azure).
+	PromptCacheKey string `json:"prompt_cache_key,omitempty"`
 }
 
 type openAIMessage struct {
-	Role       string           `json:"role"`
-	Content    string           `json:"content,omitempty"`
+	Role string `json:"role"`
+	// Content is a string, or []openAIPart when a cache breakpoint is set.
+	Content    any              `json:"content,omitempty"`
 	ToolCalls  []openAIToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string           `json:"tool_call_id,omitempty"`
 	Name       string           `json:"name,omitempty"`
+}
+
+// openAIPart is a text content part; gateways that front Anthropic or Gemini
+// (OpenRouter and similar) read cache_control on it.
+type openAIPart struct {
+	Type         string        `json:"type"`
+	Text         string        `json:"text"`
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
 }
 
 type openAIToolCall struct {
@@ -127,6 +139,10 @@ func (o *OpenAI) Complete(ctx context.Context, req Request) (*Response, error) {
 		}
 		httpReq.Header.Set("Content-Type", "application/json")
 		o.cfg.setAuth(httpReq, "Authorization", true)
+		if key := req.Cache.Key; key != "" && !req.Cache.Disabled && o.cfg.PromptCache != CacheOff && strings.Contains(url, "api.x.ai") {
+			// xAI routes a conversation to its cache by this header.
+			httpReq.Header.Set("x-grok-conv-id", key)
+		}
 
 		resp, err = client.Do(httpReq)
 		if err != nil {
@@ -194,9 +210,11 @@ func (o *OpenAI) buildRequest(req Request) openAIRequest {
 	for _, m := range req.Messages {
 		msg := openAIMessage{
 			Role:       m.Role,
-			Content:    m.Content,
 			ToolCallID: m.ToolCallID,
 			Name:       m.Name,
+		}
+		if m.Content != "" {
+			msg.Content = m.Content
 		}
 		if msg.Role == "" {
 			msg.Role = RoleUser
@@ -210,6 +228,14 @@ func (o *OpenAI) buildRequest(req Request) openAIRequest {
 			msg.ToolCalls = append(msg.ToolCalls, call)
 		}
 		out.Messages = append(out.Messages, msg)
+	}
+	if !req.Cache.Disabled {
+		switch openAICacheStyle(o.cfg.PromptCache, o.cfg.BaseURL) {
+		case CacheKey:
+			out.PromptCacheKey = req.Cache.Key
+		case CacheControl:
+			markOpenAIBreakpoints(out.Messages, &cacheControl{Type: "ephemeral", TTL: req.Cache.ttlValue()})
+		}
 	}
 	return out
 }
@@ -258,4 +284,27 @@ func openAIError(status int, body []byte) error {
 		return fmt.Errorf("openai: status %d: %s: %w", status, truncateForError(msg), ErrInvalidRequest)
 	}
 	return fmt.Errorf("openai: status %d: %s", status, truncateForError(msg))
+}
+
+// markOpenAIBreakpoints sets cache_control on the system prompt and the two
+// newest messages with text, as on the Anthropic API: the gateway forwards
+// them to providers that need explicit breakpoints.
+func markOpenAIBreakpoints(msgs []openAIMessage, cc *cacheControl) {
+	mark := func(m *openAIMessage) bool {
+		text, ok := m.Content.(string)
+		if !ok || text == "" {
+			return false
+		}
+		m.Content = []openAIPart{{Type: "text", Text: text, CacheControl: cc}}
+		return true
+	}
+	if len(msgs) > 0 && msgs[0].Role == RoleSystem {
+		mark(&msgs[0])
+	}
+	left := 2
+	for i := len(msgs) - 1; i > 0 && left > 0; i-- {
+		if msgs[i].Role != RoleSystem && mark(&msgs[i]) {
+			left--
+		}
+	}
 }

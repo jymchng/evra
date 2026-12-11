@@ -192,6 +192,8 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		TranscriptPath: filepath.Join(ws, "memory", "transcript.json"),
 		// Read per run so /autocompact applies from the next turn.
 		AutoCompactTokens: config.AutoCompactThreshold(),
+		MaxOutputTokens:   config.MaxOutputTokens(),
+		PromptCache:       promptCachePolicy(),
 		Prompt:            task.Input,
 		Execution:         task.Execution,
 		Events:            func(ev core.Event) { e.recordEvent(ctx, task, session, ev) },
@@ -538,4 +540,11 @@ func (e *Executor) CompactSession(ctx context.Context, sessionID, instructions s
 		return nil, err
 	}
 	return runtime.Compact(ctx, provider, modelName, tr, runtime.CompactManual, instructions)
+}
+
+// promptCachePolicy reads the caching settings for one run; the runtime adds
+// the session id as the cache key.
+func promptCachePolicy() model.PromptCache {
+	disabled, ttl := config.PromptCachePolicy()
+	return model.PromptCache{Disabled: disabled, TTL: ttl}
 }
