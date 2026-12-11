@@ -70,6 +70,7 @@ type model struct {
 	menuOpen     bool
 	menuSel      int
 	commandStart time.Time
+	agents       int // live session count for the footer badge
 
 	// Animation state: the glyph advances on a timer while the display verb
 	// persists for a few seconds, matching the captured reference.
@@ -111,7 +112,30 @@ func newModel(o Options) model {
 // Init implements tea.Model. Focus returns the cursor blink command; calling
 // it here (idempotent) guarantees the input cursor is visible and blinking.
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.input.Focus(), m.animTick())
+	return tea.Batch(m.input.Focus(), m.animTick(), m.refreshAgents())
+}
+
+// agentsRefreshedMsg carries the live session count for the footer badge.
+type agentsRefreshedMsg struct {
+	count int
+	err   error
+}
+
+// refreshAgents fetches the number of live sessions. A failure silently keeps
+// the previous count — the badge is informational.
+func (m model) refreshAgents() tea.Cmd {
+	if m.opts.Client == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		sessions, err := m.opts.Client.ListSessions(ctx, map[string]string{"alive": "true"})
+		if err != nil {
+			return agentsRefreshedMsg{err: err}
+		}
+		return agentsRefreshedMsg{count: len(sessions)}
+	}
 }
 
 // Update implements tea.Model.
@@ -221,12 +245,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cancel = msg.cancel
 		return m, m.readEvent()
 
+	case agentsRefreshedMsg:
+		if msg.err == nil {
+			m.agents = msg.count
+		}
+		return m, nil
+
 	case eventMsg:
 		return m.handleEvent(msg.ev)
 
 	case resultMsg:
 		m.finishTurn(msg.final, msg.res, msg.err)
-		return m, nil
+		return m, m.refreshAgents()
 
 	case commandResultMsg:
 		m.running = false
@@ -499,6 +529,8 @@ func (m *model) finishTurn(final *core.Event, res *client.TaskResult, err error)
 			RenderCost(m.opts, CostVerb(m.turn), elapsed, m.tokens, m.cost))
 }
 
+// refreshAgentsCmd is a no-op placeholder retained for tests.
+
 func (m *model) closeStream() {
 	if m.stream != nil {
 		m.stream.Close()
@@ -532,7 +564,7 @@ func (m model) View() string {
 			b.WriteString(menu)
 		}
 	}
-	b.WriteString(RenderInputFrame(m.opts, m.input.View(), m.contentWidth(), m.opts.Mode, m.running))
+	b.WriteString(RenderInputFrame(m.opts, m.input.View(), m.contentWidth(), m.opts.Mode, m.running, m.agents))
 	return b.String()
 }
 

@@ -342,7 +342,7 @@ func RenderCost(o Options, verb string, elapsed time.Duration, tokens int64, cos
 
 // RenderInputFrame renders the two rules and the prompt line. While a turn is
 // running the footer gains the "esc to interrupt" hint, matching the reference.
-func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode, running bool) string {
+func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode, running bool, agents int) string {
 	st := newStyles(o.Plain)
 	if width <= 0 {
 		width = 80
@@ -358,7 +358,7 @@ func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode
 		rule := strings.Repeat("─", width)
 		b.WriteString(st.dim.Render(rule) + "\n" + input + "\n" + st.dim.Render(rule) + "\n")
 	}
-	b.WriteString(RenderFooter(o, mode, 0, 0, 0, running))
+	b.WriteString(RenderFooter(o, mode, 0, 0, agents, running))
 	return b.String()
 }
 
@@ -391,7 +391,9 @@ func RenderFooter(o Options, mode core.AutonomyMode, ctxPercent int, cost float6
 	if cost > 0 {
 		parts = append(parts, fmt.Sprintf("$%.2f", cost))
 	}
-	parts = append(parts, fmt.Sprintf("%d agents", agents))
+	if agents > 0 {
+		parts = append(parts, fmt.Sprintf("← %d agents", agents))
+	}
 	line := "  " + strings.Join(parts, " · ")
 	if o.Plain {
 		return "  " + chip + "\n" + line + "\n"
