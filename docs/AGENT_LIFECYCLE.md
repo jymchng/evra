@@ -85,11 +85,39 @@ workspace remains on disk for inspection.
 
 ## 7. Delegation
 
-An agent may call the `task` tool to delegate. That produces an AMP
-`task.delegation.request` addressed to another agent. The fabric resolves the
-destination (local or remote), delivers it at least once, and returns the
-response as a tool result. A delegated child session gets its own budget and
-sandbox configuration — it never inherits the parent's credentials.
+An agent may call the `task` tool to delegate a self-contained subtask to
+another agent (`internal/runtime/tools_task.go`). The tool calls the injected
+`runtime.Delegator`; the server-side implementation is
+`internal/server/delegator.go`, installed per run by the executor
+(`internal/server/executor.go`, `Executor.executeTracked`).
+
+### Mechanics
+
+1. **Resolution.** `Delegate(ctx, agentRef, input)` resolves `agentRef` as an
+   agent id first, then as a unique name. If neither matches, a child agent is
+   **spawned on the fly**: a clone of the parent agent with the same model,
+   provider, capabilities and sandbox policy, labelled `delegated=true` and
+   `parent=<agent id>`.
+2. **Halved budgets.** The spawned child's execution config halves the
+   parent's, floored at safe minimums so delegation can never widen the
+   parent's blast radius: `MaxRuntimeSec/2` (floor 60), `MaxBudgetUSD/2`
+   (floor 0.5), `MaxTokens/2` (floor 200k), `MaxTurns/2` (floor 20).
+3. **Parent linkage.** A child task is created with `ParentTaskID` set to the
+   parent task, transitioned `CREATED → ACCEPTED` through
+   `TaskState.TransitionTo`, and a `task.accepted` event is recorded with
+   `parent_task_id` and `delegated` flags for traceability.
+4. **Execution.** The child runs synchronously through the same
+   `executeTracked` path as a top-level task — same state machine, same event
+   log — and its final output is returned to the parent as the tool result.
+5. **Depth cap.** `maxDelegationDepth = 4` bounds recursive spawning; a child
+   of depth 4 gets a `delegation depth limit (4) exceeded` tool result instead
+   of a grandchild.
+6. **Cancellation propagation.** The child runs in the parent's context, so a
+   cancelled (or deadline-expired) parent cancels the child run too.
+7. **No inheritance.** A child never inherits the parent's transcript,
+   credentials or permissions: it gets a fresh session, its own workspace, its
+   own `transcript.json` and its own scoped agent configuration. The only
+   thing it carries from the parent is the task input string.
 
 ## 8. Recovery
 
