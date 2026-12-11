@@ -1081,6 +1081,52 @@ func TestDelegation(t *testing.T) {
 	}
 }
 
+// TestDelegationOptionsReachDelegator checks that the task tool's description
+// and wait flag travel to the delegator on the context, and that a background
+// spawn reports "Backgrounded agent" on its tool.end summary.
+func TestDelegationOptionsReachDelegator(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		toolTurn(call("c1", "task", map[string]any{
+			"agent_id": "helper", "input": "subtask", "description": "Survey code", "wait": false,
+		})),
+		textTurn("done", model.Usage{}),
+	)
+	got := make(chan runtime.DelegationOptions, 1)
+	e := runtime.NewEngine(runtime.Options{})
+	e.SetDelegator(delegatorFunc(func(ctx context.Context, agentID, input string) (string, error) {
+		got <- runtime.DelegationOptionsFrom(ctx)
+		return "child answer", nil
+	}))
+	var mu sync.Mutex
+	var summaries []string
+	run.cfg.Events = func(ev core.Event) {
+		if ev.Type == "tool.end" {
+			mu.Lock()
+			s, _ := ev.Data["summary"].(string)
+			summaries = append(summaries, s)
+			mu.Unlock()
+		}
+	}
+	run.engine = e
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	select {
+	case opts := <-got:
+		if opts.Description != "Survey code" || !opts.Background {
+			t.Fatalf("options = %+v", opts)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("background delegation never ran")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(summaries) != 1 || !strings.HasPrefix(summaries[0], "Backgrounded agent") {
+		t.Fatalf("summaries = %q", summaries)
+	}
+}
+
 func hasTool(tools []model.ToolSchema, name string) bool {
 	for _, t := range tools {
 		if t.Name == name {

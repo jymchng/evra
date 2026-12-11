@@ -1,0 +1,524 @@
+package tui
+
+// The agent panel under the footer and its keyboard/mouse interaction.
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/jymchng/evra/internal/client"
+	"github.com/jymchng/evra/internal/core"
+)
+
+// Panel
+
+// panelRow is one row of the agent panel; index -1 is `main`.
+type panelRow struct {
+	entry int
+}
+
+// panelRows lists the rows the panel shows: main, then live top-level agents
+// (with failed/stopped ones lingering briefly) and whichever agent is viewed.
+func (m model) panelRows() []panelRow {
+	rows := []panelRow{{entry: -1}}
+	now := time.Now()
+	for i, e := range m.subagents {
+		if e.Dismissed && e.TaskID != m.viewKey {
+			continue
+		}
+		viewed := m.viewKey != "" && m.viewKey == e.TaskID
+		// The selected row stays put while focused, so an agent finishing
+		// between ↓ and enter cannot make the selection jump or vanish.
+		show := viewed || (m.panelFocus && m.panelSelKey != "" && e.TaskID == m.panelSelKey)
+		if e.Depth == 0 && e.live() {
+			show = true
+		}
+		if e.Depth == 0 && !e.live() && (e.State == core.TaskFailed || e.State == core.TaskCancelled) &&
+			!e.Finished.IsZero() && now.Sub(e.Finished) < lingerFailed {
+			show = true
+		}
+		if show {
+			rows = append(rows, panelRow{entry: i})
+		}
+	}
+	if m.viewEntry != nil && m.viewKey != "" && m.findEntry(m.viewKey) < 0 {
+		rows = append(rows, panelRow{entry: -2})
+	}
+	if len(rows) == 1 && m.viewKey == "" {
+		return nil
+	}
+	return rows
+}
+
+// findEntry returns the index of the entry with task id key, or -1.
+func (m model) findEntry(key string) int {
+	for i, e := range m.subagents {
+		if e.TaskID == key {
+			return i
+		}
+	}
+	return -1
+}
+
+// rowEntry resolves a panel row to its entry (nil for main).
+func (m model) rowEntry(r panelRow) *subagentEntry {
+	switch {
+	case r.entry >= 0 && r.entry < len(m.subagents):
+		e := m.subagents[r.entry]
+		return &e
+	case r.entry == -2 && m.viewEntry != nil:
+		e := *m.viewEntry
+		return &e
+	}
+	return nil
+}
+
+// viewedEntry is the entry whose transcript is on screen, if any.
+func (m model) viewedEntry() *subagentEntry {
+	if m.viewKey == "" {
+		return nil
+	}
+	if i := m.findEntry(m.viewKey); i >= 0 {
+		e := m.subagents[i]
+		return &e
+	}
+	if m.viewEntry != nil {
+		e := *m.viewEntry
+		return &e
+	}
+	return nil
+}
+
+// selectRow moves the panel selection and remembers which agent it is on.
+func (m *model) selectRow(i int) {
+	m.panelSel = i
+	m.panelSelKey = ""
+	rows := m.panelRows()
+	if i >= 0 && i < len(rows) {
+		if e := m.rowEntry(rows[i]); e != nil {
+			m.panelSelKey = e.TaskID
+		}
+	}
+}
+
+func (m *model) clampPanel() {
+	rows := m.panelRows()
+	if m.panelSelKey != "" {
+		for i, r := range rows {
+			if e := m.rowEntry(r); e != nil && e.TaskID == m.panelSelKey {
+				m.panelSel = i
+				return
+			}
+		}
+	}
+	n := len(rows)
+	if n == 0 {
+		m.panelFocus = false
+		m.panelSel = 0
+		return
+	}
+	if m.panelSel >= n {
+		m.panelSel = n - 1
+	}
+	if m.panelSel < 0 {
+		m.panelSel = 0
+	}
+}
+
+// panelHint is the contextual hint that replaces the status line while the
+// panel has focus (verbatim from the reference).
+func (m model) panelHint() string {
+	rows := m.panelRows()
+	if m.panelSel < 0 || m.panelSel >= len(rows) {
+		return "↑/↓ to select"
+	}
+	r := rows[m.panelSel]
+	e := m.rowEntry(r)
+	if e == nil {
+		if m.viewKey == "" {
+			return "↑/↓ to select"
+		}
+		return "↑/↓ to select · enter to view"
+	}
+	if m.viewKey != "" && (e.TaskID == m.viewKey || r.entry == -2) {
+		return "↑/↓ to select · ctrl+x ctrl+k to stop all agents"
+	}
+	if e.live() {
+		return "enter to view · x to stop"
+	}
+	return "enter to view · x to dismiss"
+}
+
+// renderAgentPanel renders the panel rows and their clickable spans (line
+// numbers relative to the first panel row).
+func (m model) renderAgentPanel(width int) (string, []footerSpan) {
+	rows := m.panelRows()
+	if len(rows) == 0 {
+		return "", nil
+	}
+	st := m.styles
+	now := time.Now()
+	if width <= 0 {
+		width = 80
+	}
+	// Window the agent rows around the selection so the panel stays compact
+	// with many agents; main is always first.
+	agents := rows[1:]
+	start := 0
+	if len(agents) > maxPanelAgents {
+		sel := m.panelSel - 1
+		if sel >= maxPanelAgents {
+			start = sel - maxPanelAgents + 1
+		}
+		if start+maxPanelAgents > len(agents) {
+			start = len(agents) - maxPanelAgents
+		}
+	}
+	end := len(agents)
+	if end-start > maxPanelAgents {
+		end = start + maxPanelAgents
+	}
+	visible := append([]panelRow{rows[0]}, agents[start:end]...)
+	indexOf := func(k int) int {
+		if k == 0 {
+			return 0
+		}
+		return start + k
+	}
+
+	var b strings.Builder
+	var spans []footerSpan
+	for k, r := range visible {
+		ri := indexOf(k)
+		selected := m.panelFocus && ri == m.panelSel
+		e := m.rowEntry(r)
+		viewed := (e == nil && m.viewKey == "") || (e != nil && m.viewKey != "" && (e.TaskID == m.viewKey || r.entry == -2))
+		marker := "◯"
+		if viewed {
+			marker = "●"
+		}
+		pointer := "  "
+		if selected {
+			pointer = "❯ "
+		}
+		var left, right string
+		if e == nil {
+			left = marker + " main"
+		} else {
+			left = marker + " " + e.displayName() + "  " + e.label()
+			right = shortDuration(e.elapsed(now))
+			if e.Tokens > 0 {
+				right += " · ↓ " + humanTokens(e.Tokens) + " tokens"
+			}
+		}
+		// Fit: the label truncates first, the metrics column stays put.
+		avail := width - lipgloss.Width(pointer) - 1
+		if right != "" {
+			avail -= lipgloss.Width(right) + 2
+		}
+		left = fitWidth(left, avail)
+		line := left
+		if right != "" {
+			gap := width - 1 - lipgloss.Width(pointer) - lipgloss.Width(left) - lipgloss.Width(right)
+			if gap < 2 {
+				gap = 2
+			}
+			line = left + strings.Repeat(" ", gap) + right
+		}
+		plainLine := pointer + line
+		switch {
+		case st.plain:
+			b.WriteString(plainLine)
+		case selected:
+			b.WriteString(st.accent.Render("❯ ") + st.accent.Bold(true).Render(line))
+		case viewed:
+			b.WriteString(pointer + st.bold.Render(line))
+		case e != nil && e.State == core.TaskFailed:
+			b.WriteString(pointer + st.red.Render(line))
+		case e != nil && e.State == core.TaskCancelled:
+			b.WriteString(pointer + st.yellow.Render(line))
+		default:
+			b.WriteString(pointer + st.dim.Render(line))
+		}
+		b.WriteString("\n")
+		spans = append(spans, footerSpan{Line: k, Col: 0, End: lipgloss.Width(plainLine), Index: ri})
+	}
+	if hidden := len(agents) - (end - start); hidden > 0 {
+		more := fmt.Sprintf("  … +%d more · /tasks to see all", hidden)
+		b.WriteString(st.dim.Render(more) + "\n")
+	}
+	return b.String(), spans
+}
+
+// fitWidth truncates s to at most w display cells, ending in "…".
+func fitWidth(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if lipgloss.Width(s) <= w {
+		return s
+	}
+	var b strings.Builder
+	used := 0
+	for _, r := range s {
+		rw := lipgloss.Width(string(r))
+		if used+rw > w-1 {
+			break
+		}
+		b.WriteRune(r)
+		used += rw
+	}
+	return b.String() + "…"
+}
+
+// footerSpan records where a clickable region sits on one rendered line.
+type footerSpan struct {
+	Line int
+	Col  int
+	End  int
+	// Index is the panel row this span selects; -1 means the agent hub.
+	Index int
+}
+
+// noHit is returned by hitTestFooter when nothing matched.
+const noHit = -2
+
+func hitTestFooter(spans []footerSpan, y, x int) int {
+	for _, s := range spans {
+		if s.Line == y && x >= s.Col && x <= s.End {
+			return s.Index
+		}
+	}
+	return noHit
+}
+
+// shiftSpans offsets relative spans to absolute view lines.
+func shiftSpans(spans []footerSpan, by int) []footerSpan {
+	out := make([]footerSpan, len(spans))
+	for i, s := range spans {
+		s.Line += by
+		out[i] = s
+	}
+	return out
+}
+
+// handleMouse routes clicks: a panel row views that agent, the `← N agents`
+// segment opens the agent hub.
+func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft {
+		return m, nil
+	}
+	_, spans := m.layout()
+	idx := hitTestFooter(spans, msg.Y, msg.X)
+	switch {
+	case idx == noHit:
+		return m, nil
+	case idx == -1:
+		return m, m.openAgentHub()
+	default:
+		m.selectRow(idx)
+		cmd := m.viewRow(idx)
+		return m, cmd
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Keys
+
+// handlePanelKey handles a key while the panel has focus. ok=false means the
+// key was not consumed and focus returned to the prompt.
+func (m *model) handlePanelKey(key string) (tea.Cmd, bool) {
+	rows := m.panelRows()
+	if len(rows) == 0 {
+		m.panelFocus = false
+		return nil, false
+	}
+	if m.chordX {
+		m.chordX = false
+		if key == "ctrl+k" {
+			return m.stopAll(), true
+		}
+	}
+	switch key {
+	case "up":
+		if m.panelSel == 0 {
+			m.panelFocus = false
+		} else {
+			m.selectRow(m.panelSel - 1)
+		}
+		return nil, true
+	case "down":
+		if m.panelSel < len(rows)-1 {
+			m.selectRow(m.panelSel + 1)
+		}
+		return nil, true
+	case "enter":
+		cmd := m.viewRow(m.panelSel)
+		return cmd, true
+	case "esc":
+		m.panelFocus = false
+		return nil, true
+	case "ctrl+x":
+		m.chordX = true
+		return nil, true
+	case "x":
+		e := m.rowEntry(rows[m.panelSel])
+		if e == nil || (m.viewKey != "" && e.TaskID == m.viewKey) {
+			// On main or the viewed agent, x types into the prompt.
+			m.panelFocus = false
+			return nil, false
+		}
+		if e.live() {
+			return m.stopAgent(*e), true
+		}
+		if i := m.findEntry(e.TaskID); i >= 0 {
+			m.subagents[i].Dismissed = true
+		}
+		m.panelSelKey = ""
+		m.clampPanel()
+		return nil, true
+	}
+	m.panelFocus = false
+	return nil, false
+}
+
+// viewRow switches the transcript area to the agent on panel row idx.
+func (m *model) viewRow(idx int) tea.Cmd {
+	rows := m.panelRows()
+	if idx < 0 || idx >= len(rows) {
+		return nil
+	}
+	e := m.rowEntry(rows[idx])
+	if e == nil {
+		m.viewMain()
+		return nil
+	}
+	if rows[idx].entry == -2 {
+		return nil // already viewed
+	}
+	return m.viewAgent(*e)
+}
+
+// viewMain returns to the main conversation.
+func (m *model) viewMain() {
+	m.viewKey = ""
+	m.viewEntry = nil
+	m.view = nil
+	m.scroll = 0
+	m.panelFocus = false
+	m.selectRow(0)
+	m.syncPlaceholder()
+}
+
+// viewAgent shows an agent's session transcript in place of main's.
+func (m *model) viewAgent(e subagentEntry) tea.Cmd {
+	m.viewKey = e.TaskID
+	if m.viewKey == "" {
+		m.viewKey = "session:" + e.SessionID
+	}
+	m.viewEntry = &e
+	m.view = &agentView{loading: true}
+	m.scroll = 0
+	m.panelFocus = false
+	m.tasks = nil
+	m.overlay = nil
+	m.syncPlaceholder()
+	// Keep the selection on the viewed row, as the reference does.
+	for i, r := range m.panelRows() {
+		if x := m.rowEntry(r); x != nil && x.TaskID == e.TaskID {
+			m.selectRow(i)
+		}
+	}
+	return tea.Batch(m.loadView(), m.ensurePolling())
+}
+
+// syncPlaceholder sets the prompt placeholder for the current view.
+func (m *model) syncPlaceholder() {
+	if e := m.viewedEntry(); e != nil {
+		m.input.Placeholder = "Message @" + e.displayName() + "…"
+		return
+	}
+	m.input.Placeholder = defaultPlaceholder
+}
+
+// agentActionMsg reports the result of a stop or send.
+type agentActionMsg struct {
+	key     string
+	resumed string
+	err     error
+	what    string
+}
+
+// stopAgent cancels an agent's active task.
+func (m *model) stopAgent(e subagentEntry) tea.Cmd {
+	c := m.opts.Client
+	if c == nil {
+		return nil
+	}
+	m.stopRequested[e.TaskID] = true
+	task := e.activeTask()
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+		defer cancel()
+		return agentActionMsg{key: e.TaskID, what: "stop", err: c.CancelTask(ctx, task)}
+	}
+}
+
+// stopAll cancels every live agent (ctrl+x ctrl+k).
+func (m *model) stopAll() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, e := range m.subagents {
+		if e.live() {
+			cmds = append(cmds, m.stopAgent(e))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// sendToAgent continues the viewed agent's session with a follow-up, which
+// resumes it with its full history.
+func (m *model) sendToAgent(e subagentEntry, text string) tea.Cmd {
+	c := m.opts.Client
+	if c == nil || e.AgentID == "" {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		ref, err := c.SubmitTask(ctx, e.AgentID, client.TaskSubmit{Input: text, SessionID: e.SessionID}, "")
+		if err != nil {
+			return agentActionMsg{key: e.TaskID, what: "send", err: err}
+		}
+		return agentActionMsg{key: e.TaskID, what: "send", resumed: ref.TaskID}
+	}
+}
+
+// applyAgentAction folds a stop/send result into the model.
+func (m *model) applyAgentAction(msg agentActionMsg) tea.Cmd {
+	if msg.err != nil {
+		delete(m.stopRequested, msg.key)
+		m.history = append(m.history, m.styles.red.Render("✗ "+msg.what+" failed: "+msg.err.Error())+"\n\n")
+		if m.view != nil && m.viewKey == msg.key {
+			m.view.err = msg.err
+		}
+		return nil
+	}
+	if msg.what == "send" {
+		if i := m.findEntry(msg.key); i >= 0 {
+			e := &m.subagents[i]
+			e.Resumed = msg.resumed
+			e.ResumedAt = time.Now()
+			e.State = core.TaskRunning
+			e.Finished = time.Time{}
+			e.Activity = ""
+			m.history = append(m.history, m.styles.dim.Render(fmt.Sprintf("● Agent %q was resumed by the user", e.Brief))+"\n\n")
+		}
+		return tea.Batch(m.ensurePolling(), m.loadView())
+	}
+	return m.ensurePolling()
+}

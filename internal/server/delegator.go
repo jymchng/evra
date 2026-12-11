@@ -48,6 +48,14 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 
 	// The child task is its own top-level task in the store, linked to the
 	// parent for traceability.
+	opts := runtime.DelegationOptionsFrom(ctx)
+	meta := map[string]string{"delegated": "true"}
+	if opts.Description != "" {
+		meta["description"] = opts.Description
+	}
+	if opts.Background {
+		meta["background"] = "true"
+	}
 	childTask := &core.Task{
 		ID:           core.NewID(core.PrefixTask),
 		AgentID:      child.ID,
@@ -55,6 +63,7 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 		State:        core.TaskCreated,
 		Input:        input,
 		Execution:    child.Execution,
+		Metadata:     meta,
 		CreatedAt:    core.Now(),
 		Version:      1,
 	}
@@ -72,6 +81,23 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 		Type: "task.accepted", At: core.Now(),
 		Data: map[string]any{"parent_task_id": d.parent.ID, "delegated": true},
 	})
+
+	// Announce the child on the parent's stream so clients can show it at
+	// once, without polling for it.
+	started := time.Now()
+	d.announce(ctx, "subagent.started", childTask, child, opts, map[string]any{
+		"depth": d.depth + 1,
+	})
+	defer func() {
+		final := map[string]any{"elapsed_ms": time.Since(started).Milliseconds()}
+		if stored, serr := d.exec.srv.Store.GetTask(context.WithoutCancel(ctx), childTask.ID); serr == nil {
+			final["state"] = string(stored.State)
+			if stored.Error != "" {
+				final["error"] = stored.Error
+			}
+		}
+		d.announce(ctx, "subagent.finished", childTask, child, opts, final)
+	}()
 
 	// Run the child synchronously in a fresh execution context so a cancelled
 	// parent cancels the child too, and record the result against the child
@@ -97,6 +123,22 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 		}
 		return out.output, nil
 	}
+}
+
+// announce records a subagent lifecycle event on the PARENT task, so the
+// parent's event stream reports its children's lifecycle.
+func (d *delegator) announce(ctx context.Context, typ string, childTask *core.Task, child *core.Agent, opts runtime.DelegationOptions, extra map[string]any) {
+	data := map[string]any{
+		"child_task_id": childTask.ID,
+		"agent_id":      child.ID,
+		"agent_name":    child.Name,
+		"description":   opts.Description,
+		"background":    opts.Background,
+	}
+	for k, v := range extra {
+		data[k] = v
+	}
+	d.exec.recordEvent(context.WithoutCancel(ctx), d.parent, nil, core.Event{Type: typ, Data: data})
 }
 
 // runOutcome carries the result of a child run across goroutines.

@@ -1,0 +1,30 @@
+❯ Launch four general-purpose subagents in parallel in a single
+  message with the Agent tool. Descriptions: "Count words in a.txt",
+  "Inspect b.txt contents", "List directory entries carefully with a
+  deliberately very long description to test truncation in the
+  panel", "Read missing file zzz.txt". Each should do its small job
+  with Read/Glob tools and report.
+
+● Agent(Count words in a.txt)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Agent(Inspect b.txt contents)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Agent(List directory entries carefully with a deliberately very long
+       description to test truncation in the panel)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Agent(Read missing file zzz.txt)
+
+✻ Composing… (27s · ↓ 246 tokens)
+  tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.c…
+──────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← 1 age…
+
+  ● main
+  ◯ general-purpose  Count words in a.txt       19s · ↓ 15.5k tokens
+  ◯ general-purpose  Inspect b.txt contents     12s · ↓ 15.5k tokens
+  ◯ general-purpose  List directory entries ca…                   6s

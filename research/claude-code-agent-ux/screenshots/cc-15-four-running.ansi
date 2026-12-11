@@ -1,0 +1,45 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [2m[37mv2.1.345[0m
+[91m▝▜[40m█████[49m█▀[39m  [2m[37mgpt-6-luna · API Usage Billing[0m
+[91m ▝▝   ▝▝ [39m  [2m[37m/tmp/claude-1002/s/892644927811/scratchpad/ccstudy[0m
+
+[93m⚠[39m [93mModel "gpt-6-luna" isn't recognized[2m[37m · context assumed to be 1m tokens · update Claude Code, or see ]8;id=6mdv8p;https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id\the docs[0m]8;;\
+
+[37m[100m❯ [97mLaunch four general-purpose subagents in parallel in a single message with the Agent tool. Descriptions: "Count words in a.txt", "Inspect b.txt contents", [39m
+  [97m"List directory entries carefully with a deliberately very long description to test truncation in the panel", "Read missing file zzz.txt". Each should do its[39m
+  [97msmall job with Read/Glob tools and report.[39m
+
+[92m[49m●[39m [1mAgent[0m(Count words in a.txt)
+[2m[37m  ⎿  [0mBackgrounded agent[2m[37m (↓ to manage · ctrl+o to expand)[0m
+
+[92m●[39m [1mAgent[0m(Inspect b.txt contents)
+[2m[37m  ⎿  [0mBackgrounded agent[2m[37m (↓ to manage · ctrl+o to expand)[0m
+
+[92m●[39m [1mAgent[0m(List directory entries carefully with a deliberately very long description to test truncation in the panel)
+[2m[37m  ⎿  [0mBackgrounded agent[2m[37m (↓ to manage · ctrl+o to expand)[0m
+
+[2m[37m●[0m [1mAgent[0m(Read missing file zzz.txt)
+
+
+
+
+
+
+
+
+
+
+
+
+
+[91m✽[39m [93mComposing…[91m [2m[37m(24s · ↓[0m [2m[37m246 tokens)[0m
+                                                          [2m[37mtmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking[0m
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[2m❯ [0m
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [93m⏵⏵ auto mode on[2m[37m (shift+tab to cycle) · esc to interrupt · ← 1 agent · ↓ to manage[0m
+
+  [1m● main[0m
+  [2m[37m◯ general-purpose[0m  [2m[37mCount words in a.txt[0m                                                                                                 [2m[37m17s · ↓ 15.5k tokens[0m
+  [2m[37m◯ general-purpose[0m  [2m[37mInspect b.txt contents[0m                                                                                               [2m[37m10s · ↓ 15.5k tokens[0m
+  [2m[37m◯ general-purpose[0m  [2m[37mList directory entries carefully with a deliberately very long description to test truncation in the panel[0m                             [2m[37m4s[0m

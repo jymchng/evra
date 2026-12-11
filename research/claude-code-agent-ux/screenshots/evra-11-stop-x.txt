@@ -1,0 +1,45 @@
+ ▐▛███▛█   EVRA v0.1.0-dev
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/claude-1002/s/892644927811/scratchpad/live/ws
+
+❯ Use the task tool FIVE times in ONE response, all wait=false, descriptions "Worker one" through "Worker five", agent_ids w1..w5, each input "run: sleep 30;
+  echo done". Then say Launched.
+
+● Agent(Worker one)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker two)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker three)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker four)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker five)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+Thought for 14s, 5 tool calls
+
+● Launched.
+
+✻ Brewed for 14s · 11.7k tokens · $0.04
+
+● Agent "Worker two" was stopped · 17s
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [AUTONOMOUS]
+  enter to view · x to dismiss
+  ● main
+  ◯ w1  Bash(sleep 30; echo done)                                                                                                                           23s
+❯ ◯ w2  Worker two                                                                                                                                          17s
+  ◯ w3  Bash(sleep 30; echo done)                                                                                                                           17s
+  ◯ w4  Bash(sleep 30; echo done)                                                                                                                           15s
+  ◯ w5  Bash(sleep 30; echo done)                                                                                                                           13s
+

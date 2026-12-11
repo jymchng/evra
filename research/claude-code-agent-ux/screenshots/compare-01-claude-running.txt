@@ -1,0 +1,44 @@
+
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /tmp/claude-1002/s/892644927811/scratchpad/ccstudy
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see
+  the docs
+
+❯ Launch two general-purpose subagents in parallel in one message (Agent tool). "Survey files": use
+  Glob to list files. "Read a.txt": use Read on a.txt. Report both.
+
+● Agent(Survey files)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Agent(Read a.txt)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+· Newspapering… (16s · ↓ 87 tokens)
+  ⚠ claude.ai connectors are disabled because ANTHROPIC_API_KEY or another auth source is set and…
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← 1 agent · ↓ to manage
+
+  ● main
+  ◯ general-purpose  Survey files                                                               3s

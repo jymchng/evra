@@ -1,0 +1,89 @@
+# Interaction map: experiments
+
+Each experiment ran in tmux against the real Claude Code v2.1.345. Captures
+are in `screenshots/` (`cc-*` for Claude Code, `evra-*` for EVRA,
+`compare-*` for the side-by-side run).
+
+## E1. Two parallel background agents (110x45)
+
+* **Initial:** empty prompt, footer `⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent`.
+* **Action:** ask for two general-purpose agents in one message.
+* **Result (cc-01):** a `● Agent(<desc>)` line per agent, each followed by
+  `⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)`. The spinner
+  continues (`✻ Fermenting… (16s · ↓ 117 tokens)`). The footer gains
+  `· ↓ to manage`, and a panel appears under it:
+  `● main` / `◯ general-purpose  Run alpha file read   6s · ↓ 14.7k tokens`.
+* **Loading:** a second row shows `0s` with no tokens until its first
+  response arrives.
+* **Wait:** the parent says it will report, then shows
+  `✻ Waiting for 2 background agents to finish`.
+* **Completion (cc-04):** `› Message from @general-purpose (ctrl+o to expand)`,
+  then `● Agent "Run beta file read" finished · 13s`. The finished row leaves
+  the panel immediately, and the footer shows `/tasks to see subagents`.
+* **Error:** the classifier blocked beta's command. The *agent* reported
+  "blocked"; the row and notice stayed "finished". There is no failed state
+  for an agent that ran to completion with a bad outcome.
+
+## E2. Panel navigation and the agent view
+
+* ↓ on an empty prompt → hint line `↑/↓ to select`, `❯ ● main` selected
+  (cc-06). The status line is replaced by the hint.
+* ↓ again → `❯ ◯ general-purpose …`, hint `enter to view · x to stop` (cc-07).
+  The selected row is bright blue (SGR 94) and bold.
+* Enter → the transcript area shows the agent (cc-08): `› From main`, the
+  agent's prompt as `❯ …`, a live `● Thinking for 6s, reading 1 file…` with a
+  `⎿  Preparing the next listing` sub-line, and the spinner. The prompt's
+  upper rule ends in `── Count and list files ─`, the placeholder becomes
+  `Message @general-purpose…`, and the hint reads `↑/↓ to select · ctrl+x
+  ctrl+k to stop all agents`. In the panel, `◯ main` and `● general-purpose`
+  (● = on screen).
+* Esc → focus returns to the prompt, the view is kept, and the footer reads
+  `esc to stop · ← 1 agent · ↓ to manage` (cc-09).
+* ↓ then Enter on `main` → back to the main transcript (cc-10).
+* **Limitation found:** ↑ in the prompt recalls history, and Enter then sent
+  the recalled text to the viewed agent, which resumed it
+  (`● Agent "…" was resumed by the user`, cc-11).
+
+## E3. Four agents, long description, narrow terminal (160x45 → 70x30)
+
+* Four spawns, staggered (cc-15). The long description fills the row.
+* At 70 columns (cc-16), the description truncates with `…`, the metrics
+  column stays right-aligned, and the footer is ellipsised (`← 1 age…`).
+* The running row's label switched from its description to its current
+  activity, "Reading ccstudy directory" (cc-17).
+* An agent without Glob could not list a directory and said so in its answer
+  (cc-18). A missing file was reported the same way. Neither produced a
+  failed visual state.
+
+## E4. `/tasks`
+
+* With an agent that finished within 30s (cc-13): `Background` / `Completed`
+  / `❯ ✔ Count and list files   done · gpt-6-luna` / `Earlier in this session
+  (3)` / `↑/↓ to navigate · enter to view · esc to close`.
+* With nothing recent (cc-19): `No tasks currently running` and a selected
+  `❯ Earlier in this session (4)` with the hint `enter to show · esc to close`.
+* Expanded (cc-20): rows `<desc>   general-purpose · started 2m ago · last
+  active 1m ago`.
+* Enter on a row opens the agent view (cc-14).
+
+## E5. Agents hub (←)
+
+* With the shared daemon: ← → `∷ Backgrounding after the current tool
+  finishes… · → to stay here`, then the gateway error (cc-11, cc-12).
+* With an isolated config dir (cc-22): a full-screen hub. The current session
+  moves to the background ("Your session moved to the background · enter to
+  open · esc to return · ctrl+c twice to exit and end it"). Groups Needs input
+  / Working / Completed with explanations, a new-session prompt, and the
+  footer `? for shortcuts`. `?` (cc-23) shows the shortcut grid.
+
+## EVRA equivalents (after implementation)
+
+| Experiment | EVRA capture |
+| --- | --- |
+| E1 spawn and panel | evra-01, evra-10 (five agents), compare-01-evra |
+| E2 navigation and view | evra-02 (focus), evra-03 (running view), evra-04 (finished view) |
+| Send to an agent | evra-05 (follow-up running), evra-06 (answer) |
+| Back to main and notices | evra-07 |
+| E3 narrow and stop | evra-11 (x stop), evra-12 (70x30) |
+| E4 `/tasks` | evra-08 |
+| E5 hub | evra-13 (old hub, live sessions), evra-14 (rebuilt hub, new-session prompt) |

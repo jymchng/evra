@@ -11,6 +11,7 @@ import (
 
 	"github.com/jymchng/evra/internal/core"
 	"github.com/jymchng/evra/internal/model"
+	"github.com/jymchng/evra/internal/runtime"
 	"github.com/jymchng/evra/internal/store"
 )
 
@@ -420,5 +421,88 @@ func TestDelegatorChildTaskDiscoverableByParent(t *testing.T) {
 	}
 	if child.State != core.TaskCompleted || child.Result != "child done" {
 		t.Fatalf("child state=%s result=%q", child.State, child.Result)
+	}
+}
+
+// parentEvents returns the parent task's events of the given type.
+func parentEvents(t *testing.T, srv *Server, taskID, typ string) []*core.Event {
+	t.Helper()
+	all, err := srv.Store.ListEvents(context.Background(), taskID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []*core.Event
+	for _, ev := range all {
+		if ev.Type == typ {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+// TestDelegatorAnnouncesLifecycleOnParent checks the subagent.started and
+// subagent.finished events clients use to render the agent panel, and the
+// description/background labels carried on the child task.
+func TestDelegatorAnnouncesLifecycleOnParent(t *testing.T) {
+	srv, exec := executorHarness(t, []model.FakeTurn{{Text: "child done"}})
+	_, task := seedAgentAndTask(t, srv, "delegate please")
+
+	d := &delegator{exec: exec, parent: task, depth: 0}
+	ctx := runtime.WithDelegationOptions(context.Background(),
+		runtime.DelegationOptions{Description: "Survey the code", Background: true})
+	if _, err := d.Delegate(ctx, "helper", "look around"); err != nil {
+		t.Fatalf("Delegate: %v", err)
+	}
+
+	started := parentEvents(t, srv, task.ID, "subagent.started")
+	finished := parentEvents(t, srv, task.ID, "subagent.finished")
+	if len(started) != 1 || len(finished) != 1 {
+		t.Fatalf("started=%d finished=%d, want 1 each", len(started), len(finished))
+	}
+	s := started[0].Data
+	if s["agent_name"] != "helper" || s["description"] != "Survey the code" || s["background"] != true {
+		t.Fatalf("started data = %v", s)
+	}
+	childID, _ := s["child_task_id"].(string)
+	if childID == "" || finished[0].Data["child_task_id"] != childID {
+		t.Fatalf("child ids differ: started=%v finished=%v", s, finished[0].Data)
+	}
+	if finished[0].Data["state"] != string(core.TaskCompleted) {
+		t.Fatalf("finished state = %v", finished[0].Data["state"])
+	}
+	if _, ok := finished[0].Data["elapsed_ms"]; !ok {
+		t.Fatal("finished event lacks elapsed_ms")
+	}
+	if started[0].Seq >= finished[0].Seq {
+		t.Fatal("started must precede finished")
+	}
+
+	child, err := srv.Store.GetTask(context.Background(), childID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if child.Metadata["description"] != "Survey the code" || child.Metadata["background"] != "true" {
+		t.Fatalf("child metadata = %v", child.Metadata)
+	}
+}
+
+// TestDelegatorAnnouncesFailure reports a failed child's state and error.
+func TestDelegatorAnnouncesFailure(t *testing.T) {
+	srv, exec := executorHarness(t, []model.FakeTurn{{Err: errors.New("provider exploded")}})
+	_, task := seedAgentAndTask(t, srv, "delegate please")
+
+	d := &delegator{exec: exec, parent: task, depth: 0}
+	if _, err := d.Delegate(context.Background(), "helper", "doomed"); err == nil {
+		t.Fatal("want failure")
+	}
+	finished := parentEvents(t, srv, task.ID, "subagent.finished")
+	if len(finished) != 1 {
+		t.Fatalf("finished events = %d", len(finished))
+	}
+	if finished[0].Data["state"] != string(core.TaskFailed) {
+		t.Fatalf("state = %v", finished[0].Data["state"])
+	}
+	if msg, _ := finished[0].Data["error"].(string); !strings.Contains(msg, "provider exploded") {
+		t.Fatalf("error = %q", msg)
 	}
 }

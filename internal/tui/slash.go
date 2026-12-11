@@ -21,6 +21,7 @@ var slashCommands = []slashCommand{
 	{Name: "/agents", Description: "List Registered Agents"},
 	{Name: "/sessions", Description: "List Live Sessions"},
 	{Name: "/subagents", Description: "List Spawned Subagents"},
+	{Name: "/tasks", Description: "Show Background Agents and Their Status"},
 	{Name: "/watch", Description: "Stream Events for a Task"},
 	{Name: "/mode", Description: "Cycle Autonomy Mode (Shift+Tab)"},
 	{Name: "/clear", Description: "Clear the Visible Transcript"},

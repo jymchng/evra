@@ -1,0 +1,45 @@
+ ▐▛███▛█   EVRA v0.1.0-dev
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/claude-1002/s/892644927811/scratchpad/live/ws
+
+❯ Use the task tool FIVE times in ONE response, all wait=false, descriptions "Worker one" through "Worker five", agent_ids w1..w5, each input "run: sleep 30;
+  echo done". Then say Launched.
+
+● Agent(Worker one)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker two)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker three)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker four)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker five)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+Thought for 14s, 5 tool calls
+
+● Launched.
+
+✻ Brewed for 14s · 11.7k tokens · $0.04
+
+● Agent "Worker two" was stopped · 17s
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Agents
+❯ ● evra-cli  stopped · gpt-6-luna · ses_mxiqaqtn72ca0eb73f3dfc9a
+  ◯ w1        running · gpt-6-luna · ses_mxiqat4n1fa042e6b347ab2c
+  ◯ w2        running · gpt-6-luna · ses_mxiqavqy632a749fc458d361
+  ◯ w3        running · gpt-6-luna · ses_mxiqaxj8f3393c936d8e7b24
+  ◯ w4        running · gpt-6-luna · ses_mxiqaz8c4bafabd7b2278a53
+  ◯ w5        running · gpt-6-luna · ses_mxiqb0mh89e9f8821c8252ce
+  ↑/↓ to select · enter to view · esc to close
+

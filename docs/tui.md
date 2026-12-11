@@ -88,12 +88,44 @@ fallback, no box drawing).
 | `Ctrl+C` | Interrupt the running turn; press again to exit. |
 | `Ctrl+D` | Exit when input is empty. |
 | `Ctrl+L` | Clear the visible transcript (keeps server history). |
-| `Esc` | Close the slash menu or help overlay. |
+| `Esc` | Close the slash menu or help; interrupt the running turn; while viewing a live agent, stop it (otherwise return to main). |
 | `↑` / `↓` | Scroll history; navigate the slash menu while it is open. |
+| `↓` (empty prompt) | Focus the agent panel. There: `↑`/`↓` select, `Enter` views, `x` stops a live agent or dismisses a finished row, `Esc` returns to the prompt. |
+| `←` (empty prompt) | Open the agent hub (sessions grouped Needs input / Working / Completed). |
+| `Ctrl+O` | View the most recently spawned subagent. |
+| `Ctrl+X Ctrl+K` | Stop all live agents. |
 | `Tab` | Complete the highlighted slash command. |
 | `/` | Open the slash-command menu (filters as you type). |
 | `@` | Open the mention menu: agents by name/id, workspace files by path. Enter completes. |
 | `?` | Toggle shortcut help. |
+
+## Agents
+
+The agent UX follows the observed Claude Code model; the research, captures
+and specification live in `research/claude-code-agent-ux/`.
+
+* **Spawn line.** A delegation renders `● Agent(<description>)`; a background
+  spawn's result reads `⎿  Backgrounded agent (↓ to manage · ctrl+o to view)`.
+* **Panel.** Under the status line: `● main` plus one row per live agent —
+  `◯ <name>  <current activity>   <elapsed> · ↓ <tokens> tokens`. `●` marks the
+  agent on screen. Finished agents leave the panel; failed/stopped rows linger
+  30s. More than six agents scroll with the selection (`… +N more`). The
+  footer adds `↓ to manage` while the panel shows.
+* **Agent view.** Enter swaps the transcript for the agent's session:
+  `› From main`, its prompt, tool lines and answer, a live spinner with the
+  current activity, the description in the prompt's upper rule and the
+  placeholder `Message @<name>…`. Text typed there continues that agent's
+  session (it is "resumed by the user").
+* **Notices.** Background agents announce themselves in the main transcript:
+  `● Agent "<description>" finished · 21s` (failed / was stopped variants).
+  The footer shows `/tasks to see subagents` for 30s afterwards.
+* **Hub.** `← N agents` counts other sessions at work or awaiting input
+  (`← for agents` when none). `←` or a click opens the hub; typing there and
+  pressing Enter starts a task in a new session.
+
+All values come from the API: `subagent.*` events on the parent stream,
+`GET /v1/tasks/{id}/subagents` (walked recursively), each child's events (for
+activity and tokens) and its session transcript.
 
 ## Slash commands
 
@@ -108,6 +140,7 @@ All commands call the real API; none are decorative:
 | `/mode` | Cycle the autonomy mode (same as shift+tab). |
 | `/clear` | Clear the visible transcript and restore the header. |
 | `/subagents` | List the subagents this session spawned (agent, state, brief). |
+| `/tasks` | Background-agent sheet: Running, Completed (last 30s), collapsible "Earlier in this session"; Enter views. |
 | `/quit` | Exit evra. |
 
 ## Working-state animation

@@ -27,9 +27,10 @@ type transcriptArgs struct {
 
 // taskArgs is the argument object for the task delegation tool.
 type taskArgs struct {
-	AgentID string `json:"agent_id"`
-	Input   string `json:"input"`
-	Wait    *bool  `json:"wait,omitempty"`
+	AgentID     string `json:"agent_id"`
+	Input       string `json:"input"`
+	Description string `json:"description,omitempty"`
+	Wait        *bool  `json:"wait,omitempty"`
 }
 
 // finishArgs is the argument object for the guided-mode finish tool.
@@ -154,9 +155,10 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"agent_id": stringSchema("ID of the agent that should do the work."),
-					"input":    stringSchema("Complete instruction for the child agent; it has no access to your transcript."),
-					"wait":     map[string]any{"type": "boolean", "description": "Wait for the child to finish and return its answer (default true)."},
+					"agent_id":    stringSchema("ID of the agent that should do the work."),
+					"input":       stringSchema("Complete instruction for the child agent; it has no access to your transcript."),
+					"description": stringSchema("Short (3-5 word) label for the subtask, shown to the operator while the child works."),
+					"wait":        map[string]any{"type": "boolean", "description": "Wait for the child to finish and return its answer (default true)."},
 				},
 				"required": []string{"agent_id", "input"},
 			},
@@ -176,6 +178,8 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 			if args.Wait != nil {
 				wait = *args.Wait
 			}
+			opts := DelegationOptions{Description: args.Description, Background: !wait}
+			ctx = WithDelegationOptions(ctx, opts)
 			if !wait {
 				go func() {
 					bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Hour)

@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  New sessions: gpt-6-luna · high effort · /tmp/claude-1002/s/892644927811/scratchpad/ccstudy
+ ▝▝   ▝▝   1 awaiting input
+
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and end it
+
+  Needs input
+  Sessions that have a question or need your decision land here
+❯ ✻ current session  ccstudy                                                                                                                                 12s
+
+  Working
+  Sessions at work, even after you exit. New ones default to a git worktree
+
+  Completed
+  Finished sessions wait here for you to review
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  A different way to work with Claude: hand off a bigger task than you would chat through, and Claude organizes it in the sections above so you know when it
+  needs you.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ctrl+r to rename          ctrl+s to switch views    ctrl+t to pin to top    esc to quit
+  ctrl+f to find            ctrl+j to add a line      alt+1 to open           ? to close
+  alt+↑/↓ to jump groups    @ to mention              ctrl+x to stop
