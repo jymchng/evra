@@ -1,0 +1,45 @@
+ ▝▝   ▝▝   ~/.claude/jobs/2e9bfe87/tmp/ccstudy
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Version:           2.1.345
+  Session name:      onlybash main
+  Session ID:        2dbc7fd4-f1c3-4629-9d59-6eeaf200cfdd
+  Session kind:      interactive
+  Peer address:      <socket>
+  cwd:               /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/ccstudy
+  Login method:      Claude Pro account
+  Organization:      <user>'s Organization
+  Email:             <email>
+  Cloud sessions:    Not set up · /web-setup to connect GitHub
+
+  Model:             opus (claude-opus-5-5)
+  MCP servers:       3 connected, 3 need auth · /mcp
+  Setting sources:   User settings
+  Auto mode server:  Enabled
+
+  ←/→ to switch · esc to close
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

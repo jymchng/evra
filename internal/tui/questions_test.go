@@ -36,6 +36,7 @@ func pressKeys(t *testing.T, m model, keys ...tea.KeyMsg) model {
 
 var (
 	kDown  = tea.KeyMsg{Type: tea.KeyDown}
+	kUp    = tea.KeyMsg{Type: tea.KeyUp}
 	kRight = tea.KeyMsg{Type: tea.KeyRight}
 	kEnter = tea.KeyMsg{Type: tea.KeyEnter}
 	kSpace = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}

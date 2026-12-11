@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  New sessions: Opus 5.5 · medium effort · ~/.claude/jobs/2e9bfe87/tmp/ccstudy
+ ▝▝   ▝▝   2 awaiting input · 1 working · 1 completed
+
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and keep it
+  running
+
+  Needs input
+❯ ✻ my-scratch               ccstudy                                                                       18s
+  ✻ Browser link navigation  rate limited — wait and retry · You've hit your 5-hour limit · resets 8:50a…   3d
+
+  Working
+  ✻ onlybash main            ctrl+b works; waiting for both background shells to finish                     4h
+
+  Completed
+  ∙ Running the session      headers, headerEnv and customHeadersEnv work on every branch with this doct…   2m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ send a prompt to start                                                                                     │
+│   waiting 2s                                                                                               │
+│                                                                                                            │
+│ ❯ reply                                                                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  enter to open · space to close · ctrl+x to remove

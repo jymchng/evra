@@ -602,9 +602,10 @@ func footerStatusText(fs footerState) string {
 	case fs.Running:
 		parts = append(parts, "esc to interrupt")
 	}
-	parts = append(parts, fmt.Sprintf("ctx %d%%", fs.CtxPercent))
-	if fs.Cost > 0 {
-		parts = append(parts, fmt.Sprintf("$%.2f", fs.Cost))
+	// As the reference: no context or cost readout, except a warning
+	// when the context is nearly full (/usage shows both).
+	if fs.CtxPercent >= 80 {
+		parts = append(parts, fmt.Sprintf("Context left until auto-compact: %d%%", max(0, 100-fs.CtxPercent)))
 	}
 	// The peer count is the affordance that opens the agent hub.
 	parts = append(parts, agentsLabel(fs.Agents))

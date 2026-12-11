@@ -123,14 +123,25 @@ func (m *model) applySkills(msg skillsLoadedMsg) {
 
 // applyMCP records an MCP fetch.
 func (m *model) applyMCP(msg mcpLoadedMsg) {
+	if p := m.mcpPanel; p != nil && msg.show {
+		p.loading = false
+		p.err = ""
+		if msg.err != nil {
+			p.err = "mcp: " + msg.err.Error()
+		} else if msg.list.Error != "" {
+			p.err = msg.list.Error
+		}
+	}
 	if msg.err != nil {
-		if msg.show {
+		if msg.show && m.mcpPanel == nil {
 			m.history = append(m.history, m.errorLine("mcp: "+msg.err.Error()))
 		}
 		return
 	}
 	m.mcpStatus = msg.list.Servers
 	switch {
+	case msg.show && m.mcpPanel != nil:
+		// The panel draws the fresh state.
 	case msg.show:
 		m.history = append(m.history, renderMCPList(m.styles, msg.list, m.contentWidth()))
 	case msg.startup:
@@ -200,8 +211,7 @@ func renderMCPList(st styles, list *client.MCPList, width int) string {
 func (m *model) mcpCommand(args string) tea.Cmd {
 	fields := strings.Fields(args)
 	if len(fields) == 0 {
-		m.history = append(m.history, m.styles.dim.Render("  Checking MCP servers…")+"\n")
-		return m.loadMCP(true, false)
+		return m.openMCPSheet()
 	}
 	if (fields[0] == "approve" || fields[0] == "deny") && len(fields) == 2 {
 		dir := projectDir(m.opts)

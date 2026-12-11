@@ -1,0 +1,314 @@
+package tui
+
+// The Settings sheet behind /status, /usage and /config, after Claude
+// Code's (research/claude-code-agent-ux/screenshots/cc-65..68): a panel in
+// the prompt box's place with tabs
+//
+//	Settings  Status   Config   Usage   Stats
+//
+// switched with ←/→ and closed with esc. /goal with no condition uses the
+// same sheet with a single "Goal" page.
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/jymchng/onlybash/internal/config"
+	"github.com/jymchng/onlybash/internal/mcp"
+)
+
+var settingsTabs = []string{"Status", "Config", "Usage", "Stats"}
+
+type infoSheet struct {
+	tabs   []string
+	tab    int
+	scroll int
+}
+
+// openInfo opens the sheet on a tab: one of settingsTabs, or "Goal".
+func (m *model) openInfo(tab string) {
+	if tab == "Goal" {
+		m.info = &infoSheet{tabs: []string{"Goal"}}
+		return
+	}
+	s := &infoSheet{tabs: settingsTabs}
+	for i, t := range settingsTabs {
+		if t == tab {
+			s.tab = i
+		}
+	}
+	m.info = s
+	m.menuOpen, m.mentionOpen = false, false
+}
+
+func (m *model) handleInfoKey(msg tea.KeyMsg) tea.Cmd {
+	s := m.info
+	switch msg.String() {
+	case "esc", "ctrl+c", "q":
+		m.info = nil
+	case "left", "shift+tab":
+		s.tab = (s.tab + len(s.tabs) - 1) % len(s.tabs)
+		s.scroll = 0
+	case "right", "tab":
+		s.tab = (s.tab + 1) % len(s.tabs)
+		s.scroll = 0
+	case "down":
+		s.scroll++
+	case "up":
+		if s.scroll > 0 {
+			s.scroll--
+		}
+	}
+	return nil
+}
+
+func (m model) renderInfoSheet(width int) string {
+	s, st := m.info, m.styles
+	var b strings.Builder
+	b.WriteString(st.dim.Render(strings.Repeat("▔", max(1, width))) + "\n")
+	if len(s.tabs) == 1 {
+		b.WriteString("  " + st.bold.Render(s.tabs[0]) + "\n\n")
+	} else {
+		bar := "  " + st.bold.Render("Settings") + "  "
+		for i, t := range s.tabs {
+			bar += tabLabel(st, t, i == s.tab) + " "
+		}
+		b.WriteString(bar + "\n\n")
+	}
+	var lines []string
+	switch s.tabs[s.tab] {
+	case "Goal":
+		lines = m.goalTab()
+	case "Status":
+		lines = m.statusTab()
+	case "Config":
+		lines = m.configTab()
+	case "Usage":
+		lines = m.usageTab(width)
+	case "Stats":
+		lines = m.statsTab()
+	}
+	room := max(5, m.height-10)
+	if s.scroll > max(0, len(lines)-room) {
+		s.scroll = max(0, len(lines)-room)
+	}
+	more := 0
+	if len(lines) > s.scroll+room {
+		more = len(lines) - s.scroll - room
+		lines = lines[s.scroll : s.scroll+room]
+	} else {
+		lines = lines[s.scroll:]
+	}
+	for _, l := range lines {
+		b.WriteString("  " + truncate(l, max(10, width-4)) + "\n")
+	}
+	if more > 0 {
+		b.WriteString("  " + st.dim.Render(fmt.Sprintf("↓ %d more", more)) + "\n")
+	}
+	hint := "←/→ to switch · esc to close"
+	if len(s.tabs) == 1 {
+		hint = "esc to close"
+	}
+	b.WriteString("\n  " + st.dim.Render(hint) + "\n")
+	return b.String()
+}
+
+// kv renders aligned "Label:  value" rows.
+func (m model) kv(rows [][2]string) []string {
+	w := 0
+	for _, r := range rows {
+		w = max(w, lipgloss.Width(r[0])+1)
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r[0] == "" {
+			out = append(out, r[1])
+			continue
+		}
+		label := r[0] + ":"
+		out = append(out, m.styles.bold.Render(label)+strings.Repeat(" ", w-lipgloss.Width(label)+2)+r[1])
+	}
+	return out
+}
+
+func (m model) statusTab() []string {
+	o := m.opts
+	cwd := projectDir(o)
+	if cwd == "" {
+		cwd, _ = os.Getwd()
+	}
+	server := ""
+	if o.Client != nil {
+		server = o.Client.BaseURL()
+	}
+	session := m.sessionID
+	if session == "" {
+		session = "(starts with the first message)"
+	}
+	mode := string(o.Mode)
+	if mode == "" {
+		mode = "autonomous"
+	}
+	var sources []string
+	for _, p := range config.SettingsPaths() {
+		if _, err := os.Stat(p); err == nil {
+			sources = append(sources, settingsSourceName(p))
+		}
+	}
+	if len(sources) == 0 {
+		sources = []string{"defaults only"}
+	}
+	rows := [][2]string{
+		{"Version", versionLabel(o.Version)},
+		{"Session ID", session},
+		{"Session kind", "interactive"},
+		{"cwd", cwd},
+		{"Server", server},
+		{"Agent", o.AgentID},
+		{"Model", o.Model},
+		{"Mode", mode},
+		{"MCP servers", mcpSummary(m.mcpStatus)},
+		{"Skills", fmt.Sprintf("%d · /skills", len(m.skillList))},
+		{"Setting sources", strings.Join(sources, ", ")},
+	}
+	if m.goal != nil {
+		rows = append(rows, [2]string{"Goal", m.goal.cond})
+	}
+	return m.kv(rows)
+}
+
+func settingsSourceName(p string) string {
+	switch {
+	case p == config.SettingsPath():
+		return "User settings"
+	case p == config.ManagedSettingsPath():
+		return "Managed settings"
+	case strings.HasSuffix(p, config.LocalSettingsFile):
+		return "Project local settings"
+	}
+	return "Project settings"
+}
+
+func mcpSummary(st []mcp.Status) string {
+	if len(st) == 0 {
+		return "none · /mcp"
+	}
+	counts := map[string]int{}
+	for _, s := range st {
+		counts[string(s.State)]++
+	}
+	var parts []string
+	if n := counts[string(mcp.StateConnected)]; n > 0 {
+		parts = append(parts, fmt.Sprintf("%d connected", n))
+	}
+	if n := counts[string(mcp.StateFailed)]; n > 0 {
+		parts = append(parts, fmt.Sprintf("%d failed", n))
+	}
+	if n := counts[string(mcp.StateNeedsApproval)]; n > 0 {
+		parts = append(parts, fmt.Sprintf("%d need approval", n))
+	}
+	if len(parts) == 0 {
+		parts = append(parts, plural(len(st), "server", "servers"))
+	}
+	return strings.Join(parts, ", ") + " · /mcp"
+}
+
+func (m model) configTab() []string {
+	s, err := config.LoadSettings()
+	if err != nil {
+		return []string{m.styles.red.Render("settings: " + err.Error())}
+	}
+	onOff := func(b *bool, def bool) string {
+		v := def
+		if b != nil {
+			v = *b
+		}
+		if v {
+			return "on"
+		}
+		return "off"
+	}
+	orDefault := func(v, def string) string {
+		if v == "" {
+			return def + " (default)"
+		}
+		return v
+	}
+	num := func(n int, def string) string {
+		if n == 0 {
+			return def + " (default)"
+		}
+		return fmt.Sprint(n)
+	}
+	rows := [][2]string{
+		{"Provider", orDefault(s.Provider, "auto")},
+		{"Model", orDefault(s.Model, "provider default")},
+		{"Default permission mode", orDefault(s.Mode, "autonomous")},
+		{"Auto-compact", onOff(s.AutoCompact, true)},
+		{"Auto-compact at tokens", num(s.AutoCompactTokens, "auto")},
+		{"Max output tokens", num(s.MaxOutputTokens, "128000")},
+		{"Prompt caching", onOff(s.PromptCaching, true)},
+		{"Prompt cache TTL", orDefault(s.PromptCacheTTL, "5m")},
+		{"Executor", orDefault(s.Executor, "local")},
+		{"Sandbox network", onOff(s.SandboxNetwork, true)},
+		{"Transport", orDefault(s.Transport, "memory")},
+		{"Daemon idle minutes", num(s.DaemonIdleMinutes, "30")},
+		{"Log level", orDefault(s.LogLevel, "info")},
+		{"MCP servers (user)", fmt.Sprint(len(s.MCPServers))},
+		{"Skill overrides", fmt.Sprint(len(s.SkillOverrides))},
+	}
+	out := m.kv(rows)
+	return append(out, "", m.styles.dim.Render("Change with: onlybash config set <key> <value>"))
+}
+
+func (m model) usageTab(width int) []string {
+	st := m.styles
+	barW := min(50, max(10, width-30))
+	fill := m.ctxPercent * barW / 100
+	bar := st.accent.Render(strings.Repeat("█", fill)) + st.dim.Render(strings.Repeat("░", barW-fill))
+	out := []string{
+		st.bold.Render("Context window"),
+		bar + "  " + fmt.Sprintf("%d%% used", m.ctxPercent),
+		st.dim.Render("/compact frees it · /autocompact sets when it happens by itself"),
+		"",
+		st.bold.Render("Session"),
+	}
+	wall := time.Duration(0)
+	if !m.launched.IsZero() {
+		wall = time.Since(m.launched).Round(time.Second)
+	}
+	return append(out, m.kv([][2]string{
+		{"Estimated cost", fmt.Sprintf("$%.4f", m.sessCost)},
+		{"Total duration (API)", shortDuration(m.sessAPI.Round(time.Second))},
+		{"Total duration (wall)", shortDuration(wall)},
+		{"Turns", fmt.Sprint(m.sessTurns)},
+		{"Usage", humanTokens(m.sessTokens) + " tokens"},
+	})...)
+}
+
+func (m model) statsTab() []string {
+	if len(m.sessTools) == 0 {
+		return []string{m.styles.dim.Render("No tool calls yet in this session.")}
+	}
+	names := make([]string, 0, len(m.sessTools))
+	for n := range m.sessTools {
+		names = append(names, n)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if m.sessTools[names[i]] != m.sessTools[names[j]] {
+			return m.sessTools[names[i]] > m.sessTools[names[j]]
+		}
+		return names[i] < names[j]
+	})
+	rows := [][2]string{{"", m.styles.bold.Render("Tool calls this session")}}
+	for _, n := range names {
+		rows = append(rows, [2]string{toolDisplayName(n), fmt.Sprint(m.sessTools[n])})
+	}
+	return m.kv(rows)
+}

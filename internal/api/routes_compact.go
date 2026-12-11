@@ -62,3 +62,40 @@ func (s *Server) compactSession(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, res)
 }
+
+// GoalChecker judges a /goal condition against a session's transcript.
+type GoalChecker func(ctx context.Context, sessionID, goal string) (*runtime.GoalCheck, error)
+
+// SetGoalChecker installs the handler for POST /v1/sessions/{id}/goal/check.
+func (s *Server) SetGoalChecker(fn GoalChecker) { s.goalCheck = fn }
+
+type goalBody struct {
+	Goal string `json:"goal"`
+}
+
+func (s *Server) checkGoal(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r, "session_id")
+	if _, err := s.deps.Store.GetSession(r.Context(), id); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	var in goalBody
+	if err := decodeJSON(w, r, &in); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if in.Goal == "" {
+		respondError(w, r, errBadRequest("goal is required"))
+		return
+	}
+	if s.goalCheck == nil {
+		respondError(w, r, &apiError{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "goal checks are not available on this server"})
+		return
+	}
+	res, err := s.goalCheck(r.Context(), id, in.Goal)
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

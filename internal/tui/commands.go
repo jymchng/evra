@@ -27,6 +27,17 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 		return m.openModelPicker()
 	case "/compact":
 		return m.compactCommand(args)
+	case "/goal":
+		return m.goalCommand(args)
+	case "/status":
+		m.openInfo("Status")
+		return nil
+	case "/config":
+		m.openInfo("Config")
+		return nil
+	case "/usage", "/cost":
+		m.openInfo("Usage")
+		return nil
 	case "/autocompact":
 		if strings.TrimSpace(args) == "" {
 			m.openAutocompactSheet()

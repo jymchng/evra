@@ -18,9 +18,23 @@ All notable changes to this project are documented here. The format follows
   /v1/shells/{id}`, `POST /v1/shells/{id}/kill`, `POST
   /v1/tasks/{id}/background`.
 
+- **`/goal`**, as Claude Code's: set a condition, the agent works toward
+  it, and after each turn the server checks it against the conversation
+  (`POST /v1/sessions/{id}/goal/check`); not met → the reason goes back and
+  the next turn starts; met → `✔ Goal achieved (… · N turns · N tokens)`.
+  `◎ /goal active (5s)` above the prompt; esc pauses; `/goal clear`.
+- **`/status`, `/config`, `/usage`**: Claude Code's tabbed Settings sheet
+  (Status, Config, Usage, Stats).
+- **`/mcp`** is Claude Code's MCP servers panel: grouped by scope, a page
+  per server with View tools, Approve / Deny / Disable, Reconnect.
 - **Start-up banner**: the block-letter ONLYBASH logo with "── THE
   BASH-POWERED WORKSPACE ──" beneath it, then version · model and the
   folder. Windows under 68 columns keep the small wordmark.
+
+### Changed
+
+- The footer no longer shows `ctx N%` or the cost, as Claude Code's: a
+  warning appears past 80% of the auto-compact window; `/usage` has both.
 
 ### Fixed
 
