@@ -119,6 +119,14 @@ func (e *Executor) Tracked(taskID string) bool {
 }
 
 func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Agent) {
+	// Top-level runs report through the task store only.
+	e.executeTracked(ctx, task, agent, 0, nil)
+}
+
+// executeTracked runs a task and, when out is non-nil, also reports the final
+// output/error to the caller. It is shared by top-level tasks and delegated
+// child runs so both go through one state machine.
+func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *core.Agent, depth int, out chan<- runOutcome) {
 	s := e.srv
 	started := core.Now()
 
@@ -173,6 +181,12 @@ func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Age
 		Clock:          core.Now,
 	}
 
+	// Give this run the ability to create subagents. Depth bounds recursion;
+	// the delegator spawns scoped child agents and runs them in child sessions.
+	if engine, ok := e.engine.(*runtime.EngineImpl); ok {
+		engine.SetDelegator(&delegator{exec: e, parent: task, depth: depth})
+	}
+
 	// The runtime owns strategy but not persistence: it annotates the task
 	// cursor, and the executor alone decides the terminal transition. Reset to
 	// the persisted RUNNING state in case an earlier failure in this attempt
@@ -188,6 +202,7 @@ func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Age
 	switch {
 	case err == nil:
 		e.finish(ctx, task, session, result, started)
+		e.report(out, result.Output, nil)
 	case errors.Is(err, runtime.ErrCancelled) || errors.Is(err, context.Canceled) || ctx.Err() != nil:
 		task.Error = "cancelled"
 		task.State = core.TaskRunning
@@ -195,8 +210,21 @@ func (e *Executor) execute(ctx context.Context, task *core.Task, agent *core.Age
 		e.recordEvent(ctx, task, session, core.Event{
 			Type: "task.cancelled", Data: map[string]any{"elapsed_ms": time.Since(started).Milliseconds()},
 		})
+		e.report(out, "", err)
 	default:
 		e.fail(ctx, task, err)
+		e.report(out, "", err)
+	}
+}
+
+// report sends the run outcome to a delegating caller, if any.
+func (e *Executor) report(out chan<- runOutcome, output string, err error) {
+	if out == nil {
+		return
+	}
+	select {
+	case out <- runOutcome{output: output, err: err}:
+	default:
 	}
 }
 

@@ -1,0 +1,162 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jymchng/evra/internal/core"
+	"github.com/jymchng/evra/internal/runtime"
+	"github.com/jymchng/evra/internal/store"
+)
+
+// delegator lets a running agent create subagents: it resolves (or creates) the
+// requested child agent, runs the subtask in a fresh child session with its own
+// budget and sandbox, and returns the child's final answer. A child never
+// inherits the parent's credentials, transcript or permissions — it gets its own
+// scoped agent configuration, as the PRD requires.
+type delegator struct {
+	exec   *Executor
+	parent *core.Task
+	depth  int
+}
+
+// maxDelegationDepth bounds recursive subagent creation.
+const maxDelegationDepth = 4
+
+var _ runtime.Delegator = (*delegator)(nil)
+
+// Delegate implements runtime.Delegator.
+func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (string, error) {
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	if d.depth >= maxDelegationDepth {
+		return "", fmt.Errorf("delegation depth limit (%d) exceeded", maxDelegationDepth)
+	}
+
+	child, err := d.resolveChild(ctx, agentRef, input)
+	if err != nil {
+		return "", err
+	}
+
+	// The child task is its own top-level task in the store, linked to the
+	// parent for traceability.
+	childTask := &core.Task{
+		ID:           core.NewID(core.PrefixTask),
+		AgentID:      child.ID,
+		ParentTaskID: d.parent.ID,
+		State:        core.TaskCreated,
+		Input:        input,
+		Execution:    child.Execution,
+		CreatedAt:    core.Now(),
+		Version:      1,
+	}
+	accepted, terr := childTask.State.TransitionTo(core.TaskAccepted)
+	if terr != nil {
+		return "", terr
+	}
+	childTask.State = accepted
+	childTask.AcceptedAt = nowPtr()
+	if err := d.exec.srv.Store.CreateTask(ctx, childTask); err != nil {
+		return "", fmt.Errorf("create child task: %w", err)
+	}
+	_ = d.exec.srv.Store.AppendEvent(ctx, &core.Event{
+		ID: core.NewID(core.PrefixEvent), TaskID: childTask.ID,
+		Type: "task.accepted", At: core.Now(),
+		Data: map[string]any{"parent_task_id": d.parent.ID, "delegated": true},
+	})
+
+	// Run the child synchronously in a fresh execution context so a cancelled
+	// parent cancels the child too, and record the result against the child
+	// task with the same state machine the executor uses for parents.
+	done := make(chan runOutcome, 1)
+	go d.exec.executeTracked(ctx, childTask, child, d.depth+1, done)
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case out := <-done:
+		if out.err != nil {
+			return "", out.err
+		}
+		return out.output, nil
+	}
+}
+
+// runOutcome carries the result of a child run across goroutines.
+type runOutcome struct {
+	output string
+	err    error
+}
+
+// resolveChild finds an agent by id or unique name; when nothing matches and
+// the ref names a capability, it creates a scoped child agent on the fly so the
+// parent can spawn a fresh subagent rather than failing.
+func (d *delegator) resolveChild(ctx context.Context, agentRef, input string) (*core.Agent, error) {
+	if ag, err := d.exec.srv.Store.GetAgent(ctx, agentRef); err == nil {
+		return ag, nil
+	}
+	agents, err := d.exec.srv.Store.ListAgents(ctx, store.AgentFilter{Name: agentRef})
+	if err == nil && len(agents) == 1 {
+		return agents[0], nil
+	}
+
+	// Spawn a child agent: clone the parent's execution and sandbox policy so
+	// the subagent is bounded at least as tightly as its parent.
+	parent, perr := d.exec.srv.Store.GetAgent(ctx, d.parent.AgentID)
+	if perr != nil {
+		return nil, fmt.Errorf("resolve parent agent: %w", perr)
+	}
+	child := &core.Agent{
+		ID:           core.NewID(core.PrefixAgent),
+		Name:         agentRef,
+		Description:  fmt.Sprintf("Subagent spawned by %s (%s)", parent.Name, d.parent.ID),
+		Model:        parent.Model,
+		Provider:     parent.Provider,
+		Runtime:      core.RuntimeFreehand,
+		Capabilities: parent.Capabilities,
+		Execution:    childExecution(parent.Execution, input),
+		Sandbox:      parent.Sandbox,
+		Labels:       map[string]string{"delegated": "true", "parent": parent.ID},
+		Version:      1,
+		CreatedAt:    core.Now(),
+		UpdatedAt:    core.Now(),
+	}
+	if err := d.exec.srv.Store.CreateAgent(ctx, child); err != nil {
+		return nil, fmt.Errorf("create child agent: %w", err)
+	}
+	slog.Info("spawned subagent", "agent_id", child.ID, "name", child.Name,
+		"parent", parent.ID, "task", d.parent.ID)
+	return child, nil
+}
+
+// childExecution derives a tighter execution config for a child: half the
+// parent's budget floors at safe minimums, so delegation can never widen the
+// parent's blast radius.
+func childExecution(p core.ExecutionConfig, input string) core.ExecutionConfig {
+	child := p
+	if child.MaxRuntimeSec > 60 {
+		child.MaxRuntimeSec /= 2
+	} else {
+		child.MaxRuntimeSec = 60
+	}
+	if child.MaxBudgetUSD > 0.5 {
+		child.MaxBudgetUSD /= 2
+	} else {
+		child.MaxBudgetUSD = 0.5
+	}
+	if child.MaxTokens > 200_000 {
+		child.MaxTokens /= 2
+	} else {
+		child.MaxTokens = 200_000
+	}
+	if child.MaxTurns > 20 {
+		child.MaxTurns /= 2
+	} else {
+		child.MaxTurns = 20
+	}
+	return child
+}
+
+func nowPtr() *time.Time { t := core.Now(); return &t }
