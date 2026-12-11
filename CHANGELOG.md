@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A failed turn's error is wrapped to the screen in the TUI instead of being
+  cut off at the right edge.
+- ChatGPT (Codex) errors name the cause: a model outside the plan's catalogue
+  says so and points at `/model`; a refused session says to sign in again;
+  other errors show the endpoint's code and message instead of raw JSON.
+
 ### Added
 
 - **Zero-setup start.** Bare `onlybash` opens the TUI. An installer
