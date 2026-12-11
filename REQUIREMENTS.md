@@ -20,7 +20,7 @@ Newest additions are at the end of each section.
 | P10 | Claude Code's ask-user tool (AskUserQuestion) in OnlyBash. | ✅ |
 | P12 | A `send_message` tool, as Claude Code's SendMessage: the agent messages its own subagents and other sessions on this machine (now); remote sessions later. | ✅ (send_message: own subagents, parent, other sessions on this machine; remote sessions remain future work; evidence/63) |
 | P13 | The harness's tool set, as Claude Code's: Skills, MCPs, Bash (background and foreground), Subagent / Agent, AskUserQuestion, SendMessage, **WebSearch**, **WebFetch** (implement the missing ones). | 🚧 (WebSearch, WebFetch done; SendMessage next) |
-| P14 | Claude Code's permission modes, cycled with shift+tab: auto mode on, bypass permissions on, manual mode on, accept edits on, plan mode on. | ⏳ |
+| P14 | Claude Code's permission modes, cycled with shift+tab: auto mode on, bypass permissions on, manual mode on, accept edits on, plan mode on. | ✅ (bypass only with `--dangerously-skip-permissions`; evidence/64, 65) |
 | P15 | Slash commands: /autocompact, /compact, /model, /status, /clear, /exit, /skills, /mcp, /usage, /goal (add `/exit`). | ⏳ |
 | P16 | Use Claude Code's system prompt, tool descriptions and prompts. Done as prompts *modelled on* Claude Code's (same structure, guidance and tool contracts) in original wording: Anthropic's prompt text is not copied verbatim into this public repository. | ⏳ |
 | P17 | Subagents run in parallel: several Agent calls in one turn run at once, and the agent can background a subagent (Claude Code's run_in_background), so spawning never blocks the turn. | ✅ (v0.8.30: parallel task calls, run_in_background, answers delivered as task notifications; evidence/56–60) |
@@ -29,6 +29,7 @@ Newest additions are at the end of each section.
 | D5 | Document how WebSearch (and WebFetch) are implemented. | ✅ (`docs/web-tools.md`) |
 | P20 | Agent memory like Claude Code's: project/user memory files (ONLYBASH.md / CLAUDE.md / AGENTS.md) loaded into the prompt, /memory to view and edit them, and auto memory the agent keeps across sessions. | ⏳ |
 | T24 | /background (same as ←: send the running turn to the background), /rename (rename the session), /export (save the conversation as .txt), studied from Claude Code. | ⏳ |
+| P21 | Claude Code's logic is ported, not only its look: each permission mode enforces what Claude Code's does (manual asks before edits and commands, accept edits auto-approves file edits, plan is read-only until the plan is approved, auto approves safe actions, bypass never asks). | ✅ (runtime `permit()`, permission prompt, `exit_plan_mode`; evidence/64, 65) |
 | P11 | Claude Code's `/goal` in OnlyBash. | ✅ |
 
 ## Terminal UI

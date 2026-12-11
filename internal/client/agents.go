@@ -453,3 +453,9 @@ func (c *Client) ListMCP(ctx context.Context, projectDir string) (*MCPList, erro
 func (c *Client) RenameSession(ctx context.Context, id, title string) error {
 	return c.do(ctx, "PATCH", "/v1/sessions/"+id, map[string]string{"title": title}, nil)
 }
+
+// SetPermissionMode changes a session's permission mode (auto, manual,
+// acceptEdits, plan, bypassPermissions), effective at its next tool call.
+func (c *Client) SetPermissionMode(ctx context.Context, id, mode string) error {
+	return c.do(ctx, "PATCH", "/v1/sessions/"+id, map[string]string{"permission_mode": mode}, nil)
+}

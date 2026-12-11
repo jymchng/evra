@@ -153,6 +153,39 @@ type ExecutionConfig struct {
 	MaxTurns       int          `json:"max_turns" yaml:"max_turns"`
 	MaxToolOutput  int          `json:"max_tool_output" yaml:"max_tool_output"`
 	ApprovalPolicy string       `json:"approval_policy" yaml:"approval_policy"` // never | sensitive | always
+	// PermissionMode is Claude Code's permission mode for the run (empty:
+	// auto). See PermissionMode.
+	PermissionMode PermissionMode `json:"permission_mode,omitempty" yaml:"permission_mode,omitempty"`
+}
+
+// PermissionMode decides which actions run without asking, as Claude
+// Code's permission modes (shift+tab cycles them).
+type PermissionMode string
+
+const (
+	// PermAuto runs everything except actions judged risky, which are
+	// refused with a reason.
+	PermAuto PermissionMode = "auto"
+	// PermManual asks before file edits, commands that change anything and
+	// web requests.
+	PermManual PermissionMode = "manual"
+	// PermAcceptEdits edits files without asking; commands still ask
+	// unless read-only or simple file operations.
+	PermAcceptEdits PermissionMode = "acceptEdits"
+	// PermPlan is read-only: the agent researches and presents a plan
+	// (exit_plan_mode) before changing anything.
+	PermPlan PermissionMode = "plan"
+	// PermBypass never asks. Offered only when enabled at launch.
+	PermBypass PermissionMode = "bypassPermissions"
+)
+
+// Valid reports whether m is a known mode (empty counts as auto).
+func (m PermissionMode) Valid() bool {
+	switch m {
+	case "", PermAuto, PermManual, PermAcceptEdits, PermPlan, PermBypass:
+		return true
+	}
+	return false
 }
 
 // DefaultExecutionConfig returns safe defaults for an agent.
@@ -368,7 +401,18 @@ type Question struct {
 	Header      string           `json:"header"`
 	Options     []QuestionOption `json:"options"`
 	MultiSelect bool             `json:"multiSelect"`
+	// Kind is empty for the agent's own questions (ask_user_question);
+	// QuestionPermission and QuestionPlan mark the runtime's permission
+	// prompt and exit_plan_mode's approval, which clients draw as Claude
+	// Code does.
+	Kind string `json:"kind,omitempty"`
 }
+
+// Question kinds.
+const (
+	QuestionPermission = "permission"
+	QuestionPlan       = "plan"
+)
 
 // QuestionOption is one choice.
 type QuestionOption struct {

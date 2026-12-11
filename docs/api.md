@@ -164,6 +164,9 @@ POST /v1/agents/research-agent/tasks
 
 `PATCH /v1/sessions/{session_id}` with `{"title":"tests run"}` renames a
 session (the hub's ctrl+r); `""` clears it. Sessions carry `title` when set.
+`{"permission_mode":"plan"}` changes the session's permission mode
+(shift+tab); a running turn follows it from its next tool call. Either field
+may be sent; neither is `400`, an unknown mode `400`.
 
 ## Goals (`/goal`)
 
@@ -223,6 +226,35 @@ a missing answer is `400`, an approval already decided `409`. Declining is the
 `denied` decision. The model reads `User has answered your questions:
 "Which library?"="React". You can now continue with the user's answers in
 mind.`, or a "declined" error.
+
+The same dialog carries the runtime's permission prompts and plan
+approvals, marked by the question's `kind`: `"permission"` (options `Yes`,
+`Yes, and don't ask again …`, `No, and tell OnlyBash what to do differently
+(esc)`; answering `No…` or declining stops the turn) and `"plan"` (from
+`exit_plan_mode`). Questions the agent asks have no `kind`.
+
+### Permission modes
+
+`execution.permission_mode` on a task (or a session's mode set with
+`PATCH /v1/sessions/{id}`) is Claude Code's permission mode. Empty is
+`auto`; anything else is `400`.
+
+| Mode | File edits | Commands | Web / MCP |
+| --- | --- | --- | --- |
+| `auto` | run | risky ones refused with a reason (the approval policy still applies) | run |
+| `manual` | ask | ask unless read-only (`ls`, `git status`, `grep` …) | ask |
+| `acceptEdits` | run | ask unless read-only or `mkdir`/`touch`/`cp`/`mv` | ask |
+| `plan` | refused | read-only only | web runs, MCP asks |
+| `bypassPermissions` | run | run | run |
+
+"Ask" is a `question.asked` with `kind:"permission"`. "Don't ask again"
+lasts for the session: for edits it switches the session to `acceptEdits`;
+for commands it covers the program (and subcommand, e.g. `git push`); for
+web fetches the host. Where nobody can answer (no interactive client, a
+subagent) the approval gate decides, or the action is refused. In `plan`
+the agent gets `exit_plan_mode`; approving the plan switches the session to
+`acceptEdits` or `manual` and emits `permission.mode {"mode":"…"}`.
+Subagents inherit the parent session's mode.
 
 ## Artifacts
 

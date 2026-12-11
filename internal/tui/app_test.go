@@ -193,13 +193,25 @@ func TestUpdateStreamsEventsIntoTranscript(t *testing.T) {
 	}
 }
 
+// shift+tab cycles Claude Code's permission modes: auto → manual →
+// accept edits → plan → auto; bypass joins only when allowed at launch.
 func TestShiftTabCyclesMode(t *testing.T) {
 	t.Parallel()
 	m := newModel(plainOpts())
-	mm, _ := m.Update(keyMsg("shift+tab"))
-	m = mm.(model)
-	if m.opts.Mode != core.ModeGuided {
-		t.Fatalf("autonomous -> %s", m.opts.Mode)
+	var got []core.PermissionMode
+	for i := 0; i < 4; i++ {
+		mm, _ := m.Update(keyMsg("shift+tab"))
+		m = mm.(model)
+		got = append(got, m.opts.Permission)
+	}
+	want := []core.PermissionMode{core.PermManual, core.PermAcceptEdits, core.PermPlan, core.PermAuto}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("cycle = %v, want %v", got, want)
+		}
+	}
+	if nextPerm(core.PermPlan, true) != core.PermBypass || nextPerm(core.PermBypass, true) != core.PermAuto {
+		t.Fatal("bypass not in the allowed cycle")
 	}
 }
 

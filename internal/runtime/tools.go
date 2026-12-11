@@ -64,6 +64,9 @@ func DelegationOptionsFrom(ctx context.Context) DelegationOptions {
 type toolResult struct {
 	Data    map[string]any
 	IsError bool
+	// stop ends the turn after this tool round: the user said no to a
+	// permission prompt and should say what to do instead.
+	stop bool
 }
 
 func newResult() toolResult { return toolResult{Data: map[string]any{}} }
@@ -197,6 +200,9 @@ func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *too
 	}
 	if cfg.Messenger != nil {
 		r.register(sendMessageTool(cfg))
+	}
+	if cfg.Ask != nil {
+		r.register(e.exitPlanModeTool(cfg))
 	}
 	if !cfg.NoWeb {
 		r.register(e.webFetchTool(cfg))

@@ -217,6 +217,13 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 	e.emit(&cfg, "task.started", map[string]any{"mode": string(exec.Mode)})
 
 	prompt := userPrompt(&cfg)
+	if cfg.Session != nil && cfg.Execution.PermissionMode != "" {
+		// The mode the client sent with this turn is the session's mode.
+		cfg.Modes.Set(cfg.Session.ID, cfg.Execution.PermissionMode)
+	}
+	if permissionMode(&cfg) == core.PermPlan {
+		prompt = planReminder + "\n\n" + prompt
+	}
 	if cfg.Shells != nil && cfg.Session != nil {
 		// Background shells that ended since the last turn, as Claude Code
 		// tells the model.
@@ -377,6 +384,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 
 		toolErrored := false
 		finished := false
+		stopTurn := false
 		var stopErr error
 		// Several subagent calls in one turn run at once, as Claude Code
 		// runs parallel Agent calls; everything else runs in order. Results
@@ -398,6 +406,9 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			}
 			if out.IsError {
 				toolErrored = true
+			}
+			if out.stop {
+				stopTurn = true
 			}
 			// The result is recorded even when the run is stopping, so the
 			// transcript keeps one tool result per tool call.
@@ -439,6 +450,12 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			return finalize(stopErr)
 		}
 
+		if stopTurn && !finished {
+			// The user said no to a permission prompt: stop and let them
+			// say what to do instead, as Claude Code does.
+			finished = true
+			result.Output = "Stopped: you declined a permission prompt. What should OnlyBash do instead?"
+		}
 		if finished {
 			_ = e.checkpoint(runCtx, st, "completed")
 			e.transitionTask(&cfg, core.TaskCompleted, result.Output, "")
@@ -725,6 +742,10 @@ func transcriptMessages(tr *Transcript) []model.Message {
 // resultSummary renders a one-line outcome for a tool call, mirroring the
 // reference's "Wrote 1 line to z.md" / "Read 1 file" result lines.
 func resultSummary(tool string, out toolResult) string {
+	if out.stop {
+		// The user said no at a permission prompt, as Claude Code shows it.
+		return "Interrupted · What should OnlyBash do instead?"
+	}
 	if out.IsError {
 		if msg, ok := out.Data["error"].(string); ok && msg != "" {
 			return "Error: " + firstLine(msg, 120)

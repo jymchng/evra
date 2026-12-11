@@ -215,6 +215,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Skills:            runSkills,
 		Ask:               e.askUser(task, session, depth),
 		Messenger:         &messenger{exec: e, task: task, session: session},
+		Modes:             s.modes,
 		ExternalTools:     runTools,
 		Checkpoints:       &checkpointAdapter{st: s.Store},
 		Approvals:         e.approvalGate(task),

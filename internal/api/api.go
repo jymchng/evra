@@ -43,6 +43,7 @@ type Server struct {
 	// extensions serves GET /v1/skills and GET /v1/mcp. Optional.
 	extensions Extensions
 	shells     *runtime.Shells
+	modes      *runtime.Modes
 	goalCheck  GoalChecker
 }
 
@@ -61,3 +62,7 @@ func (s *Server) SetTaskExecutor(fn TaskExecutor) { s.Exec = fn }
 
 // SetTaskCanceller installs the in-flight cancellation hook.
 func (s *Server) SetTaskCanceller(fn func(taskID string)) { s.CancelTask = fn }
+
+// SetModes gives the API the sessions' permission modes, so PATCH
+// /v1/sessions/{id} {"permission_mode"} changes a running session's mode.
+func (s *Server) SetModes(m *runtime.Modes) { s.modes = m }

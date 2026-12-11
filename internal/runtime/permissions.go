@@ -1,0 +1,519 @@
+package runtime
+
+// Permission modes, ported from Claude Code. Every tool that changes
+// something asks permit() first; what happens depends on the session's
+// mode:
+//
+//	mode          file edits   commands                          web, MCP
+//	auto          run          risky ones refused with a reason   run
+//	manual        ask          ask unless read-only               ask
+//	acceptEdits   run          ask unless read-only or mkdir/…    ask
+//	plan          refused      read-only only                     web runs, MCP asks
+//	bypass        run          run                                run
+//
+// "Ask" is Claude Code's permission prompt, shown through the question
+// dialog: Yes / Yes, and don't ask again … / No. "Don't ask again" lasts
+// for the session (for edits it switches the session to accept edits, as
+// Claude Code does); "No" ends the turn so the user can say what to do
+// instead. Where nobody can answer (a subagent, an API client) the
+// server's approval gate decides, or the action is refused.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/jymchng/onlybash/internal/core"
+)
+
+// Modes holds each session's permission mode and the "don't ask again"
+// rules granted in it. The server keeps one for all runs, so a mode the
+// user changes mid-run applies at the next tool call.
+type Modes struct {
+	mu    sync.Mutex
+	modes map[string]core.PermissionMode
+	rules map[string]map[string]bool
+}
+
+// NewModes returns an empty registry.
+func NewModes() *Modes {
+	return &Modes{modes: map[string]core.PermissionMode{}, rules: map[string]map[string]bool{}}
+}
+
+// Get returns a session's mode, if one was set.
+func (r *Modes) Get(sessionID string) (core.PermissionMode, bool) {
+	if r == nil {
+		return "", false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m, ok := r.modes[sessionID]
+	return m, ok
+}
+
+// Set records a session's mode.
+func (r *Modes) Set(sessionID string, m core.PermissionMode) {
+	if r == nil || sessionID == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.modes[sessionID] = m
+}
+
+func (r *Modes) allowed(sessionID, key string) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rules[sessionID][key]
+}
+
+func (r *Modes) allow(sessionID, key string) {
+	if r == nil || sessionID == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.rules[sessionID] == nil {
+		r.rules[sessionID] = map[string]bool{}
+	}
+	r.rules[sessionID][key] = true
+}
+
+// permClass is what kind of action a tool call is.
+type permClass int
+
+const (
+	permEdit     permClass = iota // write, edit
+	permExec                      // bash
+	permWeb                       // web_fetch, web_search
+	permExternal                  // MCP and other external tools
+)
+
+// permissionMode is the mode in force for this run right now.
+func permissionMode(cfg *Config) core.PermissionMode {
+	if cfg.Session != nil {
+		if m, ok := cfg.Modes.Get(cfg.Session.ID); ok && m != "" {
+			return m
+		}
+	}
+	if m := cfg.Execution.PermissionMode; m != "" {
+		return m
+	}
+	if cfg.Task != nil && cfg.Task.Execution.PermissionMode != "" {
+		return cfg.Task.Execution.PermissionMode
+	}
+	return core.PermAuto
+}
+
+// setPermissionMode changes the session's mode and tells clients.
+func (e *EngineImpl) setPermissionMode(cfg *Config, m core.PermissionMode) {
+	if cfg.Session != nil {
+		cfg.Modes.Set(cfg.Session.ID, m)
+	}
+	cfg.Execution.PermissionMode = m
+	e.emit(cfg, "permission.mode", map[string]any{"mode": string(m)})
+}
+
+// rejected is Claude Code's answer to the model when the user says no.
+const rejectedText = "The user doesn't want to proceed with this tool use. The tool use was rejected (nothing was run or changed). STOP what you are doing and wait for the user to tell you how to proceed."
+
+// permit decides whether a tool call may run. It returns nil to go ahead,
+// or the result to hand the model instead.
+func (e *EngineImpl) permit(ctx context.Context, cfg *Config, class permClass, tool, detail string, sensitive bool) *toolResult {
+	mode := permissionMode(cfg)
+	switch mode {
+	case core.PermBypass:
+		return nil
+	case core.PermPlan:
+		switch class {
+		case permEdit:
+			r := errorResult("Plan mode is on: files cannot be changed yet. Finish researching, then present your plan with exit_plan_mode; the user decides whether you go ahead.")
+			return &r
+		case permExec:
+			if readOnlyCommand(detail) {
+				return nil
+			}
+			r := errorResult("Plan mode is on: only read-only commands run (this one may change something). Finish researching, then present your plan with exit_plan_mode.")
+			return &r
+		case permWeb:
+			return nil
+		}
+		return e.ask(ctx, cfg, class, tool, detail)
+	case core.PermAcceptEdits:
+		switch class {
+		case permEdit:
+			return nil
+		case permExec:
+			if readOnlyCommand(detail) || simpleFileCommand(detail) {
+				return nil
+			}
+		}
+		return e.ask(ctx, cfg, class, tool, detail)
+	case core.PermManual:
+		if class == permExec && readOnlyCommand(detail) {
+			return nil
+		}
+		return e.ask(ctx, cfg, class, tool, detail)
+	}
+	// Auto: run, except what looks risky. Claude Code's auto mode refuses
+	// those with a reason; an approval policy of "always" (API agents)
+	// still goes through the approval gate.
+	policy := e.approvalPolicy(cfg)
+	if policy == core.ApprovalAlways || (sensitive && cfg.Ask == nil && cfg.Approvals != nil && policy != core.ApprovalNever) {
+		if err := e.gate(ctx, cfg, tool, detail); err != nil {
+			r := errorResult("action denied: %v. You may choose a different approach.", err)
+			return &r
+		}
+		return nil
+	}
+	if sensitive && policy != core.ApprovalNever {
+		r := errorResult("Auto mode blocked this action because it could be destructive or reach outside the project: %s. Do not try to get the same effect another way. If it is needed, tell the user what you want to run and why; they can run it themselves or switch modes (shift+tab).", detail)
+		return &r
+	}
+	return nil
+}
+
+// ask shows Claude Code's permission prompt, honouring "don't ask again"
+// rules granted earlier in the session.
+func (e *EngineImpl) ask(ctx context.Context, cfg *Config, class permClass, tool, detail string) *toolResult {
+	sessionID := ""
+	if cfg.Session != nil {
+		sessionID = cfg.Session.ID
+	}
+	key, scope := ruleKey(class, tool, detail)
+	if key != "" && cfg.Modes.allowed(sessionID, key) {
+		return nil
+	}
+	if class == permExec && commandAllowedBySegments(cfg.Modes, sessionID, detail) {
+		return nil
+	}
+	if cfg.Ask == nil {
+		// Nobody here can answer: the approval gate decides, if any.
+		if cfg.Approvals != nil {
+			if err := e.gate(ctx, cfg, tool, detail); err != nil {
+				r := errorResult("action denied: %v. You may choose a different approach.", err)
+				return &r
+			}
+			return nil
+		}
+		r := errorResult("This action needs the user's permission (%s mode), and nobody can be asked here. Report what you need to do instead of doing it.", modeWord(permissionMode(cfg)))
+		return &r
+	}
+	q, always := permissionQuestion(class, tool, detail, scope, cfg)
+	answers, err := cfg.Ask(ctx, []core.Question{q})
+	if err != nil {
+		if errors.Is(err, ErrDeclined) {
+			return stopResult()
+		}
+		r := errorResult("permission prompt failed: %v", err)
+		return &r
+	}
+	switch answers[q.Question] {
+	case "Yes":
+		return nil
+	case always:
+		if class == permEdit {
+			e.setPermissionMode(cfg, core.PermAcceptEdits)
+		} else if key != "" {
+			cfg.Modes.allow(sessionID, key)
+		}
+		return nil
+	}
+	if a := answers[q.Question]; a != "" && !strings.HasPrefix(a, "No") {
+		// "Type something else": the user's words go to the model.
+		r := errorResult("%s The user said: %s", rejectedText, a)
+		r.stop = true
+		return &r
+	}
+	return stopResult()
+}
+
+func stopResult() *toolResult {
+	r := errorResult(rejectedText)
+	r.stop = true
+	return &r
+}
+
+// permissionQuestion is the prompt for one action, and the label of its
+// "don't ask again" choice.
+func permissionQuestion(class permClass, tool, detail, scope string, cfg *Config) (core.Question, string) {
+	var header, what, always string
+	switch class {
+	case permEdit:
+		verb := "Edit"
+		if tool == "write" {
+			verb = "Write"
+		}
+		header, what = "Edit file", verb+" "+detail
+		always = "Yes, allow all edits during this session (shift+tab)"
+	case permExec:
+		header, what = "Bash command", detail
+		always = fmt.Sprintf("Yes, and don't ask again for %s commands this session", scope)
+	case permWeb:
+		header, what = "Web", fmt.Sprintf("%s %s", toolTitle(tool), detail)
+		always = fmt.Sprintf("Yes, and don't ask again for %s this session", scope)
+	default:
+		header, what = "Tool use", fmt.Sprintf("%s %s", tool, previewDetail(detail))
+		always = fmt.Sprintf("Yes, and don't ask again for %s this session", tool)
+	}
+	return core.Question{
+		Kind:     core.QuestionPermission,
+		Header:   header,
+		Question: what + "\n\nDo you want to proceed?",
+		Options: []core.QuestionOption{
+			{Label: "Yes"},
+			{Label: always},
+			{Label: "No, and tell OnlyBash what to do differently (esc)"},
+		},
+	}, always
+}
+
+func toolTitle(tool string) string {
+	switch tool {
+	case "web_fetch":
+		return "Fetch"
+	case "web_search":
+		return "Web Search"
+	}
+	return tool
+}
+
+func previewDetail(s string) string {
+	if r := []rune(s); len(r) > 300 {
+		return string(r[:300]) + "…"
+	}
+	return s
+}
+
+func modeWord(m core.PermissionMode) string {
+	switch m {
+	case core.PermManual:
+		return "manual"
+	case core.PermAcceptEdits:
+		return "accept edits"
+	case core.PermPlan:
+		return "plan"
+	case core.PermBypass:
+		return "bypass permissions"
+	}
+	return "auto"
+}
+
+// ruleKey is what a "don't ask again" answer covers: a command prefix
+// ("git status", "npm"), a web host, or a tool.
+func ruleKey(class permClass, tool, detail string) (key, scope string) {
+	switch class {
+	case permEdit:
+		return "", ""
+	case permExec:
+		p := commandPrefix(firstSegment(detail))
+		if p == "" {
+			return "", ""
+		}
+		return "bash:" + p, "`" + p + "`"
+	case permWeb:
+		host := detail
+		if u, err := url.Parse(detail); err == nil && u.Host != "" {
+			host = u.Hostname()
+		} else if tool == "web_search" {
+			return "web_search", "web searches"
+		}
+		return "web:" + host, host
+	}
+	return "tool:" + tool, tool
+}
+
+// commandAllowedBySegments allows a compound command when every part is
+// read-only or covered by a rule.
+func commandAllowedBySegments(m *Modes, sessionID, cmd string) bool {
+	segs := commandSegments(cmd)
+	if len(segs) < 2 {
+		return false
+	}
+	for _, s := range segs {
+		if readOnlyCommand(s) {
+			continue
+		}
+		if p := commandPrefix(s); p == "" || !m.allowed(sessionID, "bash:"+p) {
+			return false
+		}
+	}
+	return true
+}
+
+// twoWord commands are keyed by their subcommand too.
+var twoWord = map[string]bool{"git": true, "go": true, "npm": true, "pnpm": true, "yarn": true, "cargo": true, "docker": true, "kubectl": true, "make": false, "pip": true, "uv": true, "bun": true}
+
+// commandPrefix is the program (and subcommand) a command runs.
+func commandPrefix(seg string) string {
+	f := commandWords(seg)
+	if len(f) == 0 {
+		return ""
+	}
+	if twoWord[f[0]] && len(f) > 1 && !strings.HasPrefix(f[1], "-") {
+		return f[0] + " " + f[1]
+	}
+	return f[0]
+}
+
+// commandWords splits a segment into words, skipping VAR=value prefixes.
+func commandWords(seg string) []string {
+	f := strings.Fields(seg)
+	for len(f) > 0 && strings.Contains(f[0], "=") && !strings.HasPrefix(f[0], "-") {
+		f = f[1:]
+	}
+	if len(f) > 0 {
+		f[0] = filepath.Base(f[0])
+	}
+	return f
+}
+
+func firstSegment(cmd string) string {
+	if s := commandSegments(cmd); len(s) > 0 {
+		return s[0]
+	}
+	return cmd
+}
+
+// commandSegments splits on ;, &&, || and | (quotes are not parsed, which
+// only makes the checks stricter).
+func commandSegments(cmd string) []string {
+	r := strings.NewReplacer("&&", "\n", "||", "\n", ";", "\n", "|", "\n")
+	var out []string
+	for _, s := range strings.Split(r.Replace(cmd), "\n") {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+var readOnlyPrograms = map[string]bool{
+	"ls": true, "cat": true, "head": true, "tail": true, "wc": true, "grep": true, "rg": true, "ag": true,
+	"pwd": true, "echo": true, "printf": true, "which": true, "whereis": true, "type": true, "file": true,
+	"stat": true, "du": true, "df": true, "tree": true, "less": true, "more": true, "sort": true, "uniq": true,
+	"cut": true, "tr": true, "diff": true, "cmp": true, "basename": true, "dirname": true, "realpath": true,
+	"readlink": true, "date": true, "whoami": true, "id": true, "uname": true, "env": true, "printenv": true,
+	"true": true, "false": true, "test": true, "[": true, "jq": true, "column": true, "nl": true, "od": true,
+	"xxd": true, "hexdump": true, "md5sum": true, "sha256sum": true, "sha1sum": true, "ps": true, "free": true,
+	"uptime": true, "hostname": true, "awk": true, "sed": true, "find": true, "fd": true, "git": true, "go": true,
+}
+
+var readOnlyGit = map[string]bool{
+	"status": true, "log": true, "diff": true, "show": true, "rev-parse": true, "ls-files": true, "blame": true,
+	"grep": true, "describe": true, "shortlog": true, "reflog": true, "ls-tree": true, "cat-file": true,
+	"remote": true, "branch": true, "tag": true, "config": true, "worktree": true,
+}
+
+var readOnlyGo = map[string]bool{"doc": true, "list": true, "version": true, "env": true, "vet": true}
+
+// readOnlyCommand reports whether a command only reads: every part runs a
+// known read-only program, nothing is redirected into a file, and no
+// part uses a writing flag (sed -i, find -delete, git branch -D …).
+func readOnlyCommand(cmd string) bool {
+	segs := commandSegments(cmd)
+	if len(segs) == 0 {
+		return false
+	}
+	for _, s := range segs {
+		if !readOnlySegment(s) {
+			return false
+		}
+	}
+	return true
+}
+
+func readOnlySegment(seg string) bool {
+	if strings.ContainsAny(seg, "`") || strings.Contains(seg, "$(") {
+		return false
+	}
+	if redirectsToFile(seg) {
+		return false
+	}
+	f := commandWords(seg)
+	if len(f) == 0 || !readOnlyPrograms[f[0]] {
+		return false
+	}
+	args := strings.Join(f[1:], " ")
+	switch f[0] {
+	case "sed":
+		return !strings.Contains(" "+args, " -i") && !strings.Contains(args, "--in-place")
+	case "find", "fd":
+		for _, bad := range []string{"-delete", "-exec", "-execdir", "-ok", "-fprint", "-fls", "-x ", "--exec"} {
+			if strings.Contains(args+" ", bad) {
+				return false
+			}
+		}
+	case "awk":
+		return !strings.Contains(args, "system(") && !strings.Contains(args, "print >") && !strings.Contains(args, "printf >")
+	case "env":
+		return len(f) == 1 // env CMD runs CMD
+	case "git":
+		if len(f) < 2 || !readOnlyGit[f[1]] {
+			return false
+		}
+		switch f[1] {
+		case "branch", "tag", "remote", "worktree":
+			for _, a := range f[2:] { // listing only
+				switch a {
+				case "-v", "-vv", "-a", "-r", "--list", "-l", "--show-current", "list", "--all":
+				default:
+					return false
+				}
+			}
+		case "config":
+			return strings.Contains(args, "--get") || strings.Contains(args, "--list") || args == "-l"
+		}
+	case "go":
+		return len(f) > 1 && readOnlyGo[f[1]]
+	}
+	return true
+}
+
+// redirectsToFile reports a > or >> into anything but /dev/null or a
+// file descriptor.
+func redirectsToFile(seg string) bool {
+	for i := 0; i < len(seg); i++ {
+		if seg[i] != '>' {
+			continue
+		}
+		rest := strings.TrimLeft(seg[i+1:], ">")
+		rest = strings.TrimSpace(rest)
+		if strings.HasPrefix(rest, "&") || strings.HasPrefix(rest, "/dev/null") {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// simpleFileCommand is what accept-edits mode also runs without asking,
+// as Claude Code does: creating, copying and moving files.
+func simpleFileCommand(cmd string) bool {
+	segs := commandSegments(cmd)
+	if len(segs) == 0 {
+		return false
+	}
+	for _, s := range segs {
+		if readOnlySegment(s) {
+			continue
+		}
+		f := commandWords(s)
+		if len(f) == 0 || redirectsToFile(s) {
+			return false
+		}
+		switch f[0] {
+		case "mkdir", "touch", "cp", "mv":
+		default:
+			return false
+		}
+	}
+	return true
+}

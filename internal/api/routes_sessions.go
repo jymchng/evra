@@ -326,14 +326,32 @@ func (s *Server) putTranscript(w http.ResponseWriter, r *http.Request) {
 func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r, "session_id")
 	var in struct {
-		Title *string `json:"title"`
+		Title          *string              `json:"title"`
+		PermissionMode *core.PermissionMode `json:"permission_mode"`
 	}
 	if err := decodeJSON(w, r, &in); err != nil {
 		respondError(w, r, err)
 		return
 	}
+	if in.PermissionMode != nil {
+		// The session's mode, effective at its next tool call (shift+tab).
+		if !in.PermissionMode.Valid() || *in.PermissionMode == "" {
+			respondError(w, r, errBadRequest("permission_mode must be auto, manual, acceptEdits, plan or bypassPermissions"))
+			return
+		}
+		sess, err := s.deps.Store.GetSession(r.Context(), id)
+		if err != nil {
+			respondError(w, r, err)
+			return
+		}
+		s.modes.Set(id, *in.PermissionMode)
+		if in.Title == nil {
+			writeJSON(w, http.StatusOK, sess)
+			return
+		}
+	}
 	if in.Title == nil {
-		respondError(w, r, errBadRequest("title is required"))
+		respondError(w, r, errBadRequest("title or permission_mode is required"))
 		return
 	}
 	title := strings.TrimSpace(*in.Title)

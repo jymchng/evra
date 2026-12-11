@@ -127,7 +127,20 @@ status footer.
 
 **Footer.** Dim, one line:
 `⏵⏵ auto mode on (shift+tab to cycle)` plus live facts — context usage, spend,
-connected agents. The first ctrl+c on an idle prompt replaces it with
+connected agents. shift+tab cycles Claude Code's permission modes: auto →
+`⏸ manual mode on · ? for shortcuts` → `⏵⏵ accept edits on` → `⏸ plan mode
+on` → auto; `⏵⏵ bypass permissions on` joins the cycle only when started
+with `--dangerously-skip-permissions` (or `--permission-mode
+bypassPermissions`). `onlybash chat --permission-mode <mode>` picks the
+first one. A change reaches a running turn at its next tool call.
+
+**Permission prompt.** In the prompt box's place, as Claude Code's:
+`Bash command` / the command / `Do you want to proceed?` / `1. Yes`,
+``2. Yes, and don't ask again for `touch` commands this session``,
+`3. No, and tell OnlyBash what to do differently (esc)`. Esc is "No": the
+call's row reads `⎿ Interrupted · What should OnlyBash do instead?` and the
+turn ends. Plan approval (`exit_plan_mode`) uses the same box, titled
+`Plan`, and switches the footer to accept edits or manual. The first ctrl+c on an idle prompt replaces it with
 `Press Ctrl-C again to exit` for two seconds; a second ctrl+c in that time exits.
 
 ## Colour

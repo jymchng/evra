@@ -136,3 +136,39 @@ func TestAskToolHasNoRow(t *testing.T) {
 		t.Fatalf("tool row rendered:\n%s", h)
 	}
 }
+
+// A permission prompt is drawn as Claude Code's: titled by its header,
+// the command on its own line, no free-text row; esc answers "No".
+func TestPermissionPrompt(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	m.width, m.height = 100, 40
+	pq := q("touch b.txt\n\nDo you want to proceed?", "Bash command", false,
+		"Yes", "Yes, and don't ask again for `touch` commands this session", "No, and tell OnlyBash what to do differently (esc)")
+	pq["kind"] = core.QuestionPermission
+	mm, _ := m.handleEvent(questionEvent(pq))
+	m = mm.(model)
+	v := m.View()
+	for _, w := range []string{"  Bash command\n", "  touch b.txt\n\n  Do you want to proceed?", "❯ 1. Yes", "3. No, and tell OnlyBash"} {
+		if !strings.Contains(v, w) {
+			t.Fatalf("missing %q in:\n%s", w, v)
+		}
+	}
+	if strings.Contains(v, "Type something else") || strings.Contains(v, "Ask ·") {
+		t.Fatalf("question-dialog chrome in a permission prompt:\n%s", v)
+	}
+	if m.question.rows() != 3 {
+		t.Fatalf("rows = %d", m.question.rows())
+	}
+	s := m.question
+	m = pressKeys(t, m, kEsc)
+	if m.question != nil {
+		t.Fatal("esc did not answer")
+	}
+	if a := s.answers()[pq["question"].(string)]; !strings.HasPrefix(a, "No") {
+		t.Fatalf("esc answered %q", a)
+	}
+	if strings.Contains(strings.Join(m.history, ""), "Answered") {
+		t.Fatal("permission answer echoed as questions")
+	}
+}

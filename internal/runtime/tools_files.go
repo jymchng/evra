@@ -153,10 +153,8 @@ func (e *EngineImpl) writeTool(cfg *Config, ws *Workspace) tool {
 			if err != nil {
 				return errorResult("cannot write %q: %v", args.Path, err)
 			}
-			if requiresApproval(e.approvalPolicy(cfg), false) {
-				if err := e.gate(ctx, cfg, "write", args.Path); err != nil {
-					return errorResult("action denied: %v. You may choose a different approach.", err)
-				}
+			if r := e.permit(ctx, cfg, permEdit, "write", args.Path, false); r != nil {
+				return *r
 			}
 			if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
 				return errorResult("cannot create parent directories for %q: %v", args.Path, err)
@@ -207,10 +205,8 @@ func (e *EngineImpl) editTool(cfg *Config, ws *Workspace) tool {
 			if err != nil {
 				return errorResult("cannot edit %q: %v", args.Path, err)
 			}
-			if requiresApproval(e.approvalPolicy(cfg), false) {
-				if err := e.gate(ctx, cfg, "edit", args.Path); err != nil {
-					return errorResult("action denied: %v. You may choose a different approach.", err)
-				}
+			if r := e.permit(ctx, cfg, permEdit, "edit", args.Path, false); r != nil {
+				return *r
 			}
 			data, err := os.ReadFile(abs)
 			if err != nil {

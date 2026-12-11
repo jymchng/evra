@@ -27,6 +27,8 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 	}
 	mode := fs.String("mode", defMode, "initial autonomy mode: guided|adaptive|autonomous")
 	workspace := fs.String("workspace", "", "workspace path shown in the header")
+	permMode := fs.String("permission-mode", "auto", "initial permission mode: auto|manual|acceptEdits|plan|bypassPermissions")
+	skipPerms := fs.Bool("dangerously-skip-permissions", false, "start in bypass-permissions mode and allow it in the shift+tab cycle: nothing asks before running")
 
 	code, ok, rest := parseFlags(fs, args, stderr)
 	if !ok {
@@ -38,6 +40,13 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 	autonomy, err := core.ParseAutonomyMode(*mode)
 	if err != nil {
 		return usageError(stderr, "chat: %v", err)
+	}
+	perm := core.PermissionMode(*permMode)
+	if !perm.Valid() {
+		return usageError(stderr, "chat: --permission-mode must be auto, manual, acceptEdits, plan or bypassPermissions")
+	}
+	if *skipPerms {
+		perm = core.PermBypass
 	}
 
 	ctx, cancel := signalContext()
@@ -82,9 +91,12 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 		Provider:  effectiveProvider,
 		Mode:      autonomy,
 		Workspace: ws,
-		Version:   version,
-		Plain:     cf.json, // --json forces the plain renderer for scripting
-		Out:       stdout,
+		// Bypass is offered only when asked for at launch, as Claude Code.
+		Permission:  perm,
+		AllowBypass: *skipPerms || perm == core.PermBypass,
+		Version:     version,
+		Plain:       cf.json, // --json forces the plain renderer for scripting
+		Out:         stdout,
 	}
 	// The TUI draws to the terminal directly; stdout is the logical sink for
 	// the plain fallback.

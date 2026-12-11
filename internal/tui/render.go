@@ -27,7 +27,12 @@ type Options struct {
 	// Provider is the agent's provider (a settings provider name).
 	Provider string
 	Mode     core.AutonomyMode
-	Version  string
+	// Permission is the permission mode shift+tab cycles (empty: auto).
+	Permission core.PermissionMode
+	// AllowBypass adds "bypass permissions" to the cycle
+	// (--dangerously-skip-permissions).
+	AllowBypass bool
+	Version     string
 	// Workspace is shown in the header block.
 	Workspace string
 	// Plain disables styling; it is forced when stdout is not a TTY or NO_COLOR
@@ -528,7 +533,9 @@ func renderInputFrame(o Options, lines []string, width int, fs footerState, titl
 
 // footerState is everything the two footer lines depend on.
 type footerState struct {
-	Mode       core.AutonomyMode
+	Mode core.AutonomyMode
+	// Perm is the permission mode the footer names.
+	Perm       core.PermissionMode
 	CtxPercent int
 	Cost       float64
 	Agents     int
@@ -592,15 +599,15 @@ func footerStatusText(fs footerState) string {
 	if fs.Hint != "" {
 		return "  " + fs.Hint
 	}
-	mode := fs.Mode
-	if mode == "" {
-		mode = core.ModeAutonomous
+	label, cycles := permLabel(fs.Perm)
+	parts := []string{label + " (shift+tab to cycle)"}
+	if !cycles {
+		// Manual mode, as the reference: no cycling hint, the shortcuts one.
+		parts = []string{label, "? for shortcuts"}
 	}
-	glyph, modeWord := modeGlyph(mode)
-	parts := []string{fmt.Sprintf("%s %s mode on (shift+tab to cycle)", glyph, modeWord)}
 	if fs.Shells > 0 {
 		// As the reference: the count takes the cycling hint's room.
-		parts = []string{fmt.Sprintf("%s %s mode on", glyph, modeWord), shellsLabel(fs.Shells, 0)}
+		parts = []string{label, shellsLabel(fs.Shells, 0)}
 		if fs.BgFocus {
 			return "  " + strings.Join(append(parts, "enter to view tasks"), " · ")
 		}
@@ -646,7 +653,62 @@ func renderFooter(o Options, fs footerState, width int) string {
 	if o.Plain {
 		return line + "\n"
 	}
+	// The mode is in its colour, the rest dim, as the reference.
+	if label, _ := permLabel(fs.Perm); fs.Hint == "" && strings.HasPrefix(line, "  "+label) {
+		return "  " + permStyle(fs.Perm).Render(label) + st.dim.Render(strings.TrimPrefix(line, "  "+label)) + "\n"
+	}
 	return st.dim.Render(line) + "\n"
+}
+
+// permLabel is the footer's name for a permission mode, and whether the
+// footer shows the cycling hint with it (not in manual mode).
+func permLabel(p core.PermissionMode) (string, bool) {
+	switch p {
+	case core.PermManual:
+		return "⏸ manual mode on", false
+	case core.PermAcceptEdits:
+		return "⏵⏵ accept edits on", true
+	case core.PermPlan:
+		return "⏸ plan mode on", true
+	case core.PermBypass:
+		return "⏵⏵ bypass permissions on", true
+	}
+	return "⏵⏵ auto mode on", true
+}
+
+// permStyle colours a mode as Claude Code does.
+func permStyle(p core.PermissionMode) lipgloss.Style {
+	switch p {
+	case core.PermManual:
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("7"))
+	case core.PermAcceptEdits:
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("13"))
+	case core.PermPlan:
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("14"))
+	case core.PermBypass:
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("9"))
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color("11"))
+}
+
+// permOrder is the shift+tab cycle, as Claude Code's.
+var permOrder = []core.PermissionMode{core.PermAuto, core.PermManual, core.PermAcceptEdits, core.PermPlan}
+
+// nextPerm is the mode after p; bypass joins the cycle when allowed.
+func nextPerm(p core.PermissionMode, allowBypass bool) core.PermissionMode {
+	order := permOrder
+	if allowBypass {
+		order = append(append([]core.PermissionMode{}, permOrder...), core.PermBypass)
+	}
+	if p == "" {
+		p = core.PermAuto
+	}
+	for i, x := range order {
+		if x == p {
+			return order[(i+1)%len(order)]
+		}
+	}
+	return core.PermAuto
 }
 
 // RenderEvent turns a streamed core.Event into a printable line.

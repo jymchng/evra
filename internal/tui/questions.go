@@ -73,10 +73,28 @@ func (m *model) openQuestions(ev *core.Event) {
 
 func (s *questionSheet) single() bool { return len(s.questions) == 1 }
 
+// hasOther reports whether question i has the free-text row. Permission
+// prompts do not: as in Claude Code, "No" ends the turn and the user
+// types what to do instead in the prompt.
+func (s *questionSheet) hasOther(i int) bool {
+	return s.questions[i].Kind != core.QuestionPermission
+}
+
+// otherRow is the free-text row's index on tab i, -1 without one.
+func (s *questionSheet) otherRow(i int) int {
+	if !s.hasOther(i) {
+		return -1
+	}
+	return len(s.questions[i].Options)
+}
+
 // rows is the number of selectable rows on the current question tab.
 func (s *questionSheet) rows() int {
 	q := s.questions[s.tab]
-	n := len(q.Options) + 1 // + free text
+	n := len(q.Options)
+	if s.hasOther(s.tab) {
+		n++ // free text
+	}
 	if q.MultiSelect {
 		n++ // Next
 	}
@@ -121,6 +139,12 @@ func (m *model) handleQuestionKey(msg tea.KeyMsg) tea.Cmd {
 	s := m.question
 	key := msg.String()
 	if key == "esc" || key == "ctrl+c" {
+		if q := s.questions[0]; s.single() && q.Kind == core.QuestionPermission && len(q.Options) > 0 {
+			// Esc is the prompt's "No": the model is told and the turn
+			// ends, as in Claude Code.
+			s.picked[0] = map[int]bool{len(q.Options) - 1: true}
+			return m.submitAnswers()
+		}
 		return m.declineQuestions()
 	}
 	if s.tab == len(s.questions) { // review
@@ -147,7 +171,7 @@ func (m *model) handleQuestionKey(msg tea.KeyMsg) tea.Cmd {
 	}
 	q := s.questions[s.tab]
 	cur := s.cursor[s.tab]
-	otherRow := len(q.Options)
+	otherRow := s.otherRow(s.tab)
 	switch key {
 	case "up":
 		if cur > 0 {
@@ -265,7 +289,10 @@ func (m model) renderQuestionSheet(width int) string {
 	var b strings.Builder
 	b.WriteString(st.dim.Render(strings.Repeat("─", max(1, width))) + "\n")
 	// Tab bar.
-	if s.single() {
+	if s.single() && s.questions[0].Kind != "" {
+		// Permission and plan prompts are titled by what they are about.
+		b.WriteString("  " + st.bold.Render(s.questions[0].Header) + "\n\n")
+	} else if s.single() {
 		b.WriteString("  " + st.bold.Render("Ask") + st.dim.Render(" · ") + s.questions[0].Header + "\n\n")
 	} else {
 		bar := "  " + st.bold.Render("Ask") + " "
@@ -313,8 +340,14 @@ func (m model) renderQuestionSheet(width int) string {
 	}
 	q := s.questions[s.tab]
 	cur := s.cursor[s.tab]
-	for _, line := range wrapText(q.Question, max(10, width-4)) {
-		b.WriteString("  " + line + "\n")
+	for _, para := range strings.Split(q.Question, "\n") {
+		if strings.TrimSpace(para) == "" {
+			b.WriteString("\n")
+			continue
+		}
+		for _, line := range wrapText(para, max(10, width-4)) {
+			b.WriteString("  " + line + "\n")
+		}
 	}
 	b.WriteString("\n")
 	box := func(i int) string {
@@ -341,9 +374,11 @@ func (m model) renderQuestionSheet(width int) string {
 			b.WriteString(descIndent + st.dim.Render(truncate(o.Description, max(10, width-len(descIndent)-2))) + "\n")
 		}
 	}
-	otherRow := len(q.Options)
+	otherRow := s.otherRow(s.tab)
 	otherText := s.other[s.tab]
-	if otherText == "" {
+	if otherRow < 0 {
+		// No free-text row (permission prompt).
+	} else if otherText == "" {
 		otherText = "Type something else"
 		if cur == otherRow {
 			otherText = st.dim.Render(otherText)
@@ -351,7 +386,9 @@ func (m model) renderQuestionSheet(width int) string {
 	} else if cur == otherRow && !m.plain {
 		otherText += "█"
 	}
-	b.WriteString(cursor(cur == otherRow) + st.dim.Render(fmt.Sprintf("%d. ", otherRow+1)) + box(otherRow) + otherText + "\n")
+	if otherRow >= 0 {
+		b.WriteString(cursor(cur == otherRow) + st.dim.Render(fmt.Sprintf("%d. ", otherRow+1)) + box(otherRow) + otherText + "\n")
+	}
 	if q.MultiSelect {
 		b.WriteString(cursor(cur == otherRow+1) + "   " + selected(cur == otherRow+1, "Next") + "\n")
 	}
@@ -381,13 +418,20 @@ func tabLabel(st styles, label string, active bool) string {
 // renderAnswered is the transcript block after the user answers.
 func renderAnswered(st styles, qs []core.Question, answers map[string]string, width int) string {
 	var b strings.Builder
+	if len(qs) == 1 && qs[0].Kind == core.QuestionPermission {
+		// The tool row shows what ran; a "No" shows as its result.
+		return ""
+	}
+	if len(qs) == 1 && qs[0].Kind == core.QuestionPlan && strings.HasPrefix(answers[qs[0].Question], "Yes") {
+		return st.accent.Render("●") + " User approved OnlyBash's plan " + st.dim.Render("("+answers[qs[0].Question]+")") + "\n\n"
+	}
 	b.WriteString(st.accent.Render("●") + " Answered OnlyBash's questions:\n")
 	for i, q := range qs {
 		prefix := "     "
 		if i == 0 {
 			prefix = "  " + st.dim.Render("⎿ ") + " "
 		}
-		b.WriteString(prefix + st.dim.Render(truncate("· "+q.Question+" → "+answers[q.Question], max(10, width-6))) + "\n")
+		b.WriteString(prefix + st.dim.Render(truncate("· "+oneLine(q.Question)+" → "+answers[q.Question], max(10, width-6))) + "\n")
 	}
 	return b.String() + "\n"
 }
@@ -405,7 +449,7 @@ func renderDeclined(st styles, qs []core.Question, width int) string {
 		for j, o := range q.Options {
 			labels[j] = o.Label
 		}
-		b.WriteString(prefix + st.dim.Render(truncate("· "+q.Question+" ("+strings.Join(labels, " / ")+")", max(10, width-6))) + "\n")
+		b.WriteString(prefix + st.dim.Render(truncate("· "+oneLine(q.Question)+" ("+strings.Join(labels, " / ")+")", max(10, width-6))) + "\n")
 	}
 	return b.String() + "\n"
 }
@@ -428,3 +472,6 @@ func wrapText(s string, width int) []string {
 	}
 	return append(lines, line)
 }
+
+// oneLine collapses a multi-line question for the transcript summary.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }

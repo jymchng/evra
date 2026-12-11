@@ -318,7 +318,7 @@ func (m *model) startHubSession(text string) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if _, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
-			Input: text, Execution: &core.ExecutionConfig{Mode: mode}, Metadata: meta,
+			Input: text, Execution: &core.ExecutionConfig{Mode: mode, PermissionMode: m.opts.Permission}, Metadata: meta,
 		}, ""); err != nil {
 			return agentActionMsg{what: "start", err: err}
 		}
@@ -473,8 +473,8 @@ func (m model) renderAgentHub(width, height int) string {
 			bottom.WriteString("  " + st.dim.Render("enter to open · space to close · ctrl+x to stop") + "\n")
 		}
 	} else {
-		glyph, word := modeGlyph(m.opts.Mode)
-		bottom.WriteString("  " + starStyle.Render(glyph+" "+word+" mode") +
+		label, _ := permLabel(m.opts.Permission)
+		bottom.WriteString("  " + permStyle(m.opts.Permission).Render(label) +
 			st.dim.Render(" · enter to open · space to reply · ctrl+r to rename · ctrl+x to stop · ? for shortcuts") + "\n")
 	}
 	top := b.String()
@@ -625,7 +625,7 @@ func (m *model) replyToSession(h hubSession, text string) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if _, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
-			Input: text, SessionID: h.SessionID, Execution: &core.ExecutionConfig{Mode: mode}, Metadata: meta,
+			Input: text, SessionID: h.SessionID, Execution: &core.ExecutionConfig{Mode: mode, PermissionMode: m.opts.Permission}, Metadata: meta,
 		}, ""); err != nil {
 			return agentActionMsg{key: h.SessionID, what: "reply", err: err}
 		}

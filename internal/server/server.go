@@ -38,6 +38,7 @@ type Server struct {
 	executor   *Executor
 	ext        *extensions
 	shells     *runtime.Shells
+	modes      *runtime.Modes
 }
 
 // Options control assembly, mainly for tests.
@@ -130,6 +131,8 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 	s.shells = runtime.NewShells()
 	s.closers = append([]func() error{func() error { s.shells.Close(); return nil }}, s.closers...)
 	apiSrv.SetShells(s.shells)
+	s.modes = runtime.NewModes()
+	apiSrv.SetModes(s.modes)
 	exec := s.NewExecutor()
 	s.executor = exec
 	apiSrv.SetTaskExecutor(exec.Run)

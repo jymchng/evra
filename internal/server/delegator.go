@@ -82,13 +82,20 @@ func (d *delegator) Delegate(ctx context.Context, agentRef, input string) (strin
 	if opts.Background {
 		meta["background"] = "true"
 	}
+	// The child works under the parent's current permission mode, as
+	// Claude Code's subagents do.
+	childExec := child.Execution
+	childExec.PermissionMode = d.parent.Execution.PermissionMode
+	if m, ok := d.exec.srv.modes.Get(d.parent.SessionID); ok {
+		childExec.PermissionMode = m
+	}
 	childTask := &core.Task{
 		ID:           childID,
 		AgentID:      child.ID,
 		ParentTaskID: d.parent.ID,
 		State:        core.TaskCreated,
 		Input:        input,
-		Execution:    child.Execution,
+		Execution:    childExec,
 		Metadata:     meta,
 		CreatedAt:    core.Now(),
 		Version:      1,
