@@ -276,6 +276,9 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			system = e.systemPrompt(&cfg, st, now())
 		}
 		req := model.Request{
+			// The agent's own model: /model and PATCH /v1/agents switch it,
+			// and a provider client is shared by every agent on it.
+			Model:       agentModel(&cfg),
 			System:      system,
 			Messages:    transcriptMessages(tr),
 			Tools:       st.tools.schemas(),
@@ -822,4 +825,13 @@ func effectiveMaxInputBytes(exec core.ExecutionConfig) int {
 		return 0
 	}
 	return budget
+}
+
+// agentModel is the model the run's agent asked for, or "" for the
+// provider's default.
+func agentModel(cfg *Config) string {
+	if cfg.Agent == nil {
+		return ""
+	}
+	return cfg.Agent.Model
 }

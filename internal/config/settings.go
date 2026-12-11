@@ -116,6 +116,8 @@ type ProviderSettings struct {
 	Hidden bool `json:"hidden,omitempty"`
 	// Disabled removes a provider, e.g. a built-in an organisation forbids.
 	Disabled bool `json:"disabled,omitempty"`
+	// Comment is ignored; it documents the entry.
+	Comment string `json:"$comment,omitempty"`
 }
 
 // Discover reports whether the model list should be fetched live.

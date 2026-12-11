@@ -157,6 +157,11 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		e.report(out, "", err)
 		return
 	}
+	if agent.Model == "" && s.providers != nil {
+		a := *agent
+		a.Model = s.providers.DefaultModel(ctx, agent.Provider)
+		agent = &a
+	}
 	provider, err := s.providerFor(agent.Provider)
 	if err != nil {
 		e.fail(ctx, task, err)

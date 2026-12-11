@@ -129,13 +129,14 @@ func TestExecModeCommand(t *testing.T) {
 
 func TestExecClearCommand(t *testing.T) {
 	m := newModel(plainOpts())
+	m.width, m.height = 100, 30
 	m.history = append(m.history, "garbage")
 	m.execCommand("/clear")
 	joined := strings.Join(m.history, "")
 	if strings.Contains(joined, "garbage") {
 		t.Fatalf("clear did not reset history:\\n%s", joined)
 	}
-	if !strings.Contains(joined, "OnlyBash") {
-		t.Fatalf("clear should restore the header:\\n%s", joined)
+	if !strings.Contains(joined, headerMarker) || !strings.Contains(m.View(), "OnlyBash") {
+		t.Fatalf("clear should restore the header:\\n%s", m.View())
 	}
 }

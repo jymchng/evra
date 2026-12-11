@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"fmt"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/jymchng/onlybash/internal/client"
@@ -209,5 +211,30 @@ func TestEscClosesHelp(t *testing.T) {
 	m = mm.(model)
 	if m.showHelp {
 		t.Fatal("help still open")
+	}
+}
+
+func TestCtrlCTwiceWithFooterNotice(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width, m.height = 100, 30
+	mm, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	m = mm.(model)
+	if cmd == nil || m.exitArmed.IsZero() {
+		t.Fatal("first ctrl+c did not arm exit")
+	}
+	if !strings.Contains(m.View(), "Press Ctrl-C again to exit") {
+		t.Fatalf("no footer notice:\n%s", m.View())
+	}
+	// Expiry disarms and removes the notice.
+	mm, _ = m.Update(exitDisarmMsg{at: m.exitArmed})
+	m = mm.(model)
+	if strings.Contains(m.View(), "Press Ctrl-C again") {
+		t.Fatal("notice survived the timeout")
+	}
+	mm, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	m = mm.(model)
+	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if cmd == nil || fmt.Sprint(cmd()) != fmt.Sprint(tea.Quit()) {
+		t.Fatal("second ctrl+c did not quit")
 	}
 }

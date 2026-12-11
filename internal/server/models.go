@@ -159,3 +159,38 @@ func (s *Server) providerFor(name string) (model.Provider, error) {
 	}
 	return s.providers.forAgent(name)
 }
+
+// DefaultModel is the model a new agent on provider gets when it names none:
+// the configured default, else the first model the provider's catalogue
+// lists (the ChatGPT backend's list depends on the plan, so no fixed default
+// is right for every account).
+func (p *providerSet) DefaultModel(ctx context.Context, provider string) string {
+	cfg := p.srv.Config
+	if cfg == nil {
+		return ""
+	}
+	key, ps, ok := cfg.LookupProvider(provider)
+	if provider == "" {
+		key, ps, ok = cfg.LookupProvider(cfg.Provider)
+	}
+	if !ok {
+		return ""
+	}
+	if key == cfg.Provider && cfg.Model != "" {
+		return cfg.Model
+	}
+	if ps.Model != "" {
+		return ps.Model
+	}
+	if ps.Discover() && cfg.Configured(key) {
+		if pc, err := cfg.ProviderConfigFor(key, ""); err == nil {
+			if ids, err := p.list(ctx, key, pc); err == nil && len(ids) > 0 {
+				return ids[0]
+			}
+		}
+	}
+	if len(ps.Models) > 0 {
+		return ps.Models[0]
+	}
+	return ""
+}

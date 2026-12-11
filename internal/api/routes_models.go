@@ -35,6 +35,11 @@ type ProviderModels struct {
 	Error  string `json:"error,omitempty"`
 }
 
+// SetDefaultModel installs the resolver for agents created without a model.
+func (s *Server) SetDefaultModel(fn func(ctx context.Context, provider string) string) {
+	s.defaultModel = fn
+}
+
 // SetModelCatalog installs the catalog source for GET /v1/models.
 func (s *Server) SetModelCatalog(fn func(context.Context) ModelCatalog) { s.catalog = fn }
 

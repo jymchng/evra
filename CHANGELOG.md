@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `/model` now changes the model the agent's turns use; requests used to
+  carry the provider's default model (e.g. `gpt-5`) whatever was picked.
+- The ChatGPT provider has no fixed default model: an agent created without
+  one gets the first model the account's `/models` catalogue lists (plans
+  differ; a free account offers only `codex-auto-review`).
+
 - A failed turn's error is wrapped to the screen in the TUI instead of being
   cut off at the right edge.
 - ChatGPT (Codex) errors name the cause: a model outside the plan's catalogue
@@ -57,6 +63,15 @@ All notable changes to this project are documented here. The format follows
   (`PATCH /v1/agents/{id}` with `provider`).
 
 ### Changed
+
+- The header shows an `onlyBash` wordmark instead of the mascot, and only the
+  model (no mode or runtime). It is drawn at the window's width and follows
+  `/model`.
+- The footer no longer repeats the mode as an `[AUTONOMOUS]` chip.
+- The first ctrl+c shows `Press Ctrl-C again to exit` in the footer.
+- The agents hub follows Claude Code's layout: spacing between sections, a
+  description under each group, the moved-to-background notice and the
+  "different way to work" note above the prompt.
 
 - **Breaking for client commands:** with no `--server`, the CLI now uses the
   per-user daemon instead of `http://localhost:8080`. Pass

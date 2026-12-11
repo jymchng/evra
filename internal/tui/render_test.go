@@ -24,9 +24,14 @@ func plainOpts() Options {
 func TestRenderHeaderPlain(t *testing.T) {
 	t.Parallel()
 	got := RenderHeader(plainOpts(), 80)
-	for _, want := range []string{"OnlyBash v0.1.0", "claude-sonnet-5-5", "autonomous", "freehand", "/home/user/project"} {
+	for _, want := range []string{"OnlyBash v0.1.0", "claude-sonnet-5-5", "/home/user/project"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("header missing %q:\n%s", want, got)
+		}
+	}
+	for _, gone := range []string{"autonomous", "freehand"} {
+		if strings.Contains(got, gone) {
+			t.Fatalf("header still shows %q:\n%s", gone, got)
 		}
 	}
 	if strings.Contains(got, "\x1b[") {
@@ -39,7 +44,7 @@ func TestRenderHeaderStyledHasLogo(t *testing.T) {
 	o := plainOpts()
 	o.Plain = false
 	got := RenderHeader(o, 80)
-	if !strings.Contains(got, "▐▛███▛█") {
+	if !strings.Contains(got, "╔╗") || strings.Contains(got, "▐▛███▛█") {
 		t.Fatalf("missing logo:\n%s", got)
 	}
 }
@@ -91,8 +96,8 @@ func TestRenderCost(t *testing.T) {
 func TestRenderFooter(t *testing.T) {
 	t.Parallel()
 	got := RenderFooter(plainOpts(), core.ModeAutonomous, 34, 0.04, 2, false)
-	if !strings.Contains(got, "AUTONOMOUS") {
-		t.Fatalf("missing mode chip: %q", got)
+	if strings.Contains(got, "[AUTONOMOUS]") {
+		t.Fatalf("footer repeats the mode as a chip: %q", got)
 	}
 	if !strings.Contains(got, "⏵⏵ auto mode on (shift+tab to cycle)") {
 		t.Fatalf("missing footer text: %q", got)
@@ -232,10 +237,10 @@ func TestNextMode(t *testing.T) {
 	}
 }
 
-func TestModeChipUpper(t *testing.T) {
+func TestFooterNamesModeOnce(t *testing.T) {
 	t.Parallel()
 	got := RenderFooter(plainOpts(), core.ModeGuided, 0, 0, 0, false)
-	if !strings.Contains(got, "GUIDED") {
+	if strings.Contains(got, "GUIDED") || strings.Count(got, "guided") != 1 {
 		t.Fatalf("got %q", got)
 	}
 }

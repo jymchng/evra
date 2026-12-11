@@ -36,6 +36,8 @@ type Server struct {
 	CancelTask func(taskID string)
 	// catalog serves GET /v1/models. Optional.
 	catalog func(context.Context) ModelCatalog
+	// defaultModel picks a model for agents created without one. Optional.
+	defaultModel func(ctx context.Context, provider string) string
 }
 
 // TaskExecutor launches a task in a session. It must return promptly after

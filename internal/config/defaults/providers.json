@@ -16,7 +16,8 @@
     "chatgpt": {
       "title": "ChatGPT subscription", "api": "codex", "auth": "chatgpt-oauth", "aliases": ["chatgpt-oauth", "codex"],
       "baseUrl": "https://chatgpt.com/backend-api/codex",
-      "model": "gpt-5", "models": ["gpt-5", "gpt-5-codex"], "discoverModels": true
+      "$comment": "No default model: the catalogue depends on the ChatGPT plan (measured: a free account offers only codex-auto-review and refuses gpt-5), so the first model the account's /models lists is used.",
+      "discoverModels": true
     },
     "opencode": {
       "title": "OpenCode Zen", "api": "openai", "aliases": ["opencode-zen", "zen"],

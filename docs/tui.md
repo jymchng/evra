@@ -12,9 +12,9 @@ local model via tmux.
 ## Layout
 
 ```
- ▐▛███▛█   OnlyBash v0.1.0
-▝▜██████▀  claude-sonnet-5-5 · autonomous · freehand
- ▝▝   ▝▝   /home/user/project
+┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬   OnlyBash v0.1.0
+│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤  claude-sonnet-5-5
+└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴   /home/user/project
 
 ❯ explain what this repository does
 
@@ -30,7 +30,6 @@ local model via tmux.
 ────────────────────────────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────────────────────────────
-  [AUTONOMOUS]
   ⏵⏵ auto mode on (shift+tab to cycle) · ctx 34% · $0.04 · 2 agents
 ```
 
@@ -60,9 +59,10 @@ and spend. Keep it quiet: one line, low contrast.
 upper rule separates history from input; the lower rule separates input from the
 status footer.
 
-**Footer.** Dim, one or two lines:
+**Footer.** Dim, one line:
 `⏵⏵ auto mode on (shift+tab to cycle)` plus live facts — context usage, spend,
-connected agents. Bracketed mode chip `[AUTONOMOUS]` above it.
+connected agents. The first ctrl+c on an idle prompt replaces it with
+`Press Ctrl-C again to exit` for two seconds; a second ctrl+c in that time exits.
 
 ## Colour
 

@@ -122,6 +122,7 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 	apiSrv.SetTaskCanceller(exec.Cancel)
 	s.providers = newProviderSet(s)
 	apiSrv.SetModelCatalog(s.providers.Catalog)
+	apiSrv.SetDefaultModel(s.providers.DefaultModel)
 	return s, nil
 }
 

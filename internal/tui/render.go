@@ -88,16 +88,17 @@ func newStyles(plain bool) styles {
 	}
 }
 
-// logo is the ASCII mark from docs/tui.md.
+// logoLines is the "onlyBash" wordmark: box-drawing letters, the capital B
+// in double lines.
 var logoLines = []string{
-	" ▐▛███▛█",
-	"▝▜██████▀",
-	" ▝▝   ▝▝",
+	"┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬",
+	"│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤",
+	"└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴",
 }
 
-// logoColumn is the display column at which header facts begin, matching the
-// captured reference in docs/tui.md.
-const logoColumn = 11
+// logoColumn is the display column at which header facts begin: the
+// wordmark plus a three-cell gap.
+const logoColumn = 27
 
 // padLogo pads a logo rune to logoColumn display cells.
 func padLogo(line string) string {
@@ -118,15 +119,8 @@ func RenderHeader(o Options, width int) string {
 	if o.Version != "" {
 		product = "OnlyBash " + versionLabel(o.Version)
 	}
-	facts := []string{}
-	if o.Model != "" {
-		facts = append(facts, o.Model)
-	}
-	if o.Mode != "" {
-		facts = append(facts, string(o.Mode))
-	}
-	facts = append(facts, "freehand")
-	meta := strings.Join(facts, " · ")
+	// The header names the model only; the mode lives in the footer.
+	meta := o.Model
 
 	ws := o.Workspace
 	if ws == "" {
@@ -134,12 +128,38 @@ func RenderHeader(o Options, width int) string {
 	}
 
 	rows := []string{product, meta, ws}
+	// Too narrow for the wordmark and the facts side by side: stack them.
+	if width > 0 && width < logoColumn+24 {
+		for _, line := range logoLines {
+			if o.Plain {
+				b.WriteString(line + "\n")
+			} else {
+				b.WriteString(st.accent.Render(line) + "\n")
+			}
+		}
+		for i, r := range rows {
+			switch {
+			case o.Plain:
+				b.WriteString(r)
+			case i == 0:
+				b.WriteString(st.bold.Render(r))
+			default:
+				b.WriteString(st.dim.Render(r))
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString("\n")
+		return b.String()
+	}
 	for i, line := range logoLines {
 		right := ""
 		if i < len(rows) {
 			right = rows[i]
 		}
 		pad := padLogo(line)
+		if width > 0 {
+			right = fitWidth(right, width-logoColumn)
+		}
 		switch {
 		case o.Plain:
 			b.WriteString(pad)
@@ -573,23 +593,22 @@ func RenderFooter(o Options, mode core.AutonomyMode, ctxPercent int, cost float6
 	return renderFooter(o, footerState{Mode: mode, CtxPercent: ctxPercent, Cost: cost, Agents: agents, Running: running}, 0)
 }
 
-// renderFooter renders the chip line and the status line, ellipsising the
-// status line to width like the reference does on narrow terminals.
+// renderFooter renders the status line, ellipsised to width like the
+// reference does on narrow terminals. The mode is part of that line
+// (⏵⏵ auto mode on / ⏸ adaptive …); there is no separate mode chip.
 func renderFooter(o Options, fs footerState, width int) string {
 	st := newStyles(o.Plain)
-	mode := fs.Mode
-	if mode == "" {
-		mode = core.ModeAutonomous
+	if fs.Mode == "" {
+		fs.Mode = core.ModeAutonomous
 	}
-	chip := "[" + strings.ToUpper(string(mode)) + "]"
 	line := footerStatusText(fs)
 	if width > 0 {
 		line = fitWidth(line, width-1)
 	}
 	if o.Plain {
-		return "  " + chip + "\n" + line + "\n"
+		return line + "\n"
 	}
-	return st.dim.Render("  "+chip) + "\n" + st.dim.Render(line) + "\n"
+	return st.dim.Render(line) + "\n"
 }
 
 // RenderEvent turns a streamed core.Event into a printable line.

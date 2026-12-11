@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
 	"strings"
 )
 
@@ -35,9 +34,6 @@ const CodexBaseURL = "https://chatgpt.com/backend-api/codex"
 func NewCodex(cfg ProviderConfig) (*Codex, error) {
 	if cfg.TokenSource == nil {
 		return nil, errors.New("chatgpt: not signed in; run `onlybash auth login chatgpt`")
-	}
-	if strings.TrimSpace(cfg.Model) == "" {
-		return nil, errors.New("chatgpt: a model is required (pick one with /model)")
 	}
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
@@ -88,6 +84,9 @@ func (c *Codex) Complete(ctx context.Context, req Request) (*Response, error) {
 	modelName := req.Model
 	if modelName == "" {
 		modelName = c.cfg.Model
+	}
+	if modelName == "" {
+		return nil, errors.New("chatgpt: no model chosen; pick one with /model")
 	}
 	body := map[string]any{
 		"model":               modelName,
@@ -339,7 +338,8 @@ func codexModels(ctx context.Context, cfg ProviderConfig) ([]string, error) {
 	for _, d := range body.Data {
 		ids = append(ids, d.ID)
 	}
-	sort.Strings(ids)
+	// Keep the backend's order: it is the account's own ranking, and the
+	// first entry becomes the default when none is configured.
 	return ids, nil
 }
 

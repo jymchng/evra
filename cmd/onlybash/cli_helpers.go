@@ -203,10 +203,10 @@ var loadedConfig = sync.OnceValue(func() *config.Config {
 // defaultModel resolves the model for ephemeral agents: environment,
 // settings.json, then the provider's registry default.
 func defaultModel() string {
-	if cfg := loadedConfig(); cfg != nil && cfg.Model != "" {
-		return cfg.Model
+	if cfg := loadedConfig(); cfg != nil {
+		return cfg.Model // may be empty: the server then picks from the catalogue
 	}
-	return envOr("ONLYBASH_MODEL", "claude-sonnet-5-5")
+	return os.Getenv("ONLYBASH_MODEL")
 }
 
 // defaultProvider resolves the provider for ephemeral agents.

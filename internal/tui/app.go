@@ -65,6 +65,7 @@ type model struct {
 	cost            float64
 	turn            int
 	interrupts      int
+	exitArmed       time.Time // first ctrl+c on an idle prompt; see exitWindow
 	stream          *client.EventStream
 	cancel          context.CancelFunc
 	err             error
@@ -139,7 +140,7 @@ func newModel(o Options) model {
 	m.tip = WorkingTips[0]
 	m.tipStart = now
 	m.lastFrame = now
-	m.history = append(m.history, RenderHeader(o, 80))
+	m.history = append(m.history, headerMarker)
 	return m
 }
 
@@ -216,11 +217,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.interrupt()
 				return m, nil
 			}
-			if m.interrupts > 0 {
+			// As in Claude Code: the first ctrl+c arms exit and says so in
+			// the footer; a second one within exitWindow quits.
+			if !m.exitArmed.IsZero() && time.Since(m.exitArmed) < exitWindow {
 				return m, tea.Quit
 			}
-			m.interrupts++
-			return m, nil
+			m.exitArmed = time.Now()
+			armed := m.exitArmed
+			return m, tea.Tick(exitWindow, func(time.Time) tea.Msg { return exitDisarmMsg{at: armed} })
 		case "ctrl+d":
 			if m.input.Value() == "" {
 				return m, tea.Quit
@@ -427,6 +431,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case agentActionMsg:
 		return m, m.applyAgentAction(msg)
+
+	case exitDisarmMsg:
+		if msg.at.Equal(m.exitArmed) {
+			m.exitArmed = time.Time{}
+		}
+		return m, nil
 
 	case modelCatalogMsg:
 		if m.picker != nil {
@@ -892,6 +902,9 @@ func (m model) layout() (string, []footerSpan) {
 		if m.panelFocus {
 			fs.Hint = m.panelHint()
 		}
+		if !m.exitArmed.IsZero() {
+			fs.Hint = m.styles.yellow.Render("Press Ctrl-C again to exit")
+		}
 		title := ""
 		if viewed != nil {
 			title = viewed.Brief
@@ -923,7 +936,9 @@ func (m model) bodyView(avail int, _ string) string {
 	if m.viewKey != "" {
 		body = m.agentViewBody(m.contentWidth())
 	} else {
-		body = strings.Join(m.history, "")
+		// The header is drawn at view time so it fits the window and shows
+		// the current model after /model.
+		body = strings.Replace(strings.Join(m.history, ""), headerMarker, RenderHeader(m.opts, m.contentWidth()), 1)
 		if m.running {
 			body += m.liveView()
 		}
@@ -1141,3 +1156,13 @@ func (m model) errorLine(text string) string {
 	}
 	return m.styles.red.Render("✗ ") + strings.Join(lines, "\n") + "\n\n"
 }
+
+// exitWindow is how long a first ctrl+c stays armed.
+const exitWindow = 2 * time.Second
+
+// exitDisarmMsg clears an armed exit that was not confirmed in time.
+type exitDisarmMsg struct{ at time.Time }
+
+// headerMarker stands in the transcript for the header block, which is
+// rendered at view time.
+const headerMarker = "\x00onlybash-header\x00"

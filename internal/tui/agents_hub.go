@@ -304,20 +304,29 @@ func (m model) renderAgentHub(width, height int) string {
 	if o.sel < len(flat) {
 		selIdx = flat[o.sel]
 	}
+	// Colours from the captured reference (cc-22-agents-hub.ansi): the
+	// selection is light blue (153), the session star and the mode yellow
+	// (220); everything secondary is dim.
+	selStyle, starStyle := st.accent, st.yellow
+	if !st.plain {
+		selStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("153"))
+		starStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("220"))
+	}
 
 	var b strings.Builder
-	// Header, as the reference: logo, what new sessions get, what waits.
-	logo := []string{" ▐▛███▛█ ", "▝▜██████▀", " ▝▝   ▝▝ "}
+	// Header: wordmark, what new sessions get, what waits.
 	ws := m.opts.Workspace
 	info := []string{
 		st.bold.Render("OnlyBash") + " " + st.dim.Render(versionLabel(m.opts.Version)),
-		st.dim.Render("New sessions: " + m.opts.Model + " · " + string(m.opts.Mode) + " · " + ws),
+		st.dim.Render("New sessions: " + m.opts.Model + " · " + ws),
 		st.dim.Render(fmt.Sprintf("%d awaiting input", len(needs))),
 	}
-	for i := range logo {
-		b.WriteString(st.accent.Render(logo[i]) + "  " + info[i] + "\n")
+	for i, line := range logoLines {
+		right := fitWidth(info[i], width-logoColumn)
+		b.WriteString(st.accent.Render(padLogo(line)) + right + "\n")
 	}
-	b.WriteString("  " + st.dim.Render("Agents · enter to open · esc to return · ctrl+c twice to exit") + "\n")
+	b.WriteString("\n")
+	b.WriteString("  " + st.dim.Render(fitWidth("Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit", width-2)) + "\n")
 	if o.err != nil {
 		b.WriteString("  " + st.red.Render("✗ "+o.err.Error()) + "\n")
 	}
@@ -327,9 +336,9 @@ func (m model) renderAgentHub(width, height int) string {
 		glyph, name := "◯", h.Name
 		switch {
 		case h.Current:
-			glyph, name = st.yellow.Render("✻"), "current session"
+			glyph, name = starStyle.Render("✻"), "current session"
 		case h.State == core.TaskWaitingApproval:
-			glyph = st.yellow.Render("?")
+			glyph = starStyle.Render("?")
 		case h.State == core.TaskCompleted:
 			glyph = st.green.Render("✔")
 		case h.State == core.TaskFailed:
@@ -344,35 +353,28 @@ func (m model) renderAgentHub(width, height int) string {
 		if h.Current && brief == "" {
 			brief = filepathBase(ws)
 		}
-		var right string
+		var age string
 		if !h.Started.IsZero() {
 			end := now
 			if !h.Finished.IsZero() && h.State.Terminal() {
 				end = h.Finished
 			}
-			right = shortDuration(end.Sub(h.Started))
+			age = shortDuration(end.Sub(h.Started))
 		}
-		left := name + "  "
-		avail := width - 4 - lipgloss.Width(left) - lipgloss.Width(right) - 3
-		brief = fitWidth(brief, avail)
-		gap := width - 4 - lipgloss.Width(left) - lipgloss.Width(brief) - lipgloss.Width(right) - 1
-		if gap < 1 {
-			gap = 1
-		}
-		pointer := "  "
-		nameStyle := st.body
+		// "❯ ✻ name  brief ……… age", the age flush right.
+		fixed := 2 + 2 + lipgloss.Width(name) + 2 + lipgloss.Width(age) + 1
+		brief = fitWidth(brief, max(0, width-fixed))
+		gap := max(1, width-fixed-lipgloss.Width(brief)+1)
+		pointer, nameText := "  ", st.bold.Render(name)
 		if i == selIdx {
-			pointer = st.accent.Render("❯ ")
-			nameStyle = st.accent.Bold(true)
+			pointer = selStyle.Render("❯") + " "
+			nameText = selStyle.Bold(true).Render(name)
 		}
-		return pointer + glyph + " " + nameStyle.Render(name) + "  " + st.dim.Render(brief) + strings.Repeat(" ", gap) + st.dim.Render(right) + "\n"
+		return pointer + glyph + " " + nameText + "  " + st.dim.Render(brief) + strings.Repeat(" ", gap) + st.dim.Render(age) + "\n"
 	}
-	group := func(title, empty string, idx []int) {
-		b.WriteString("  " + st.bold.Render(title) + "\n")
-		if len(idx) == 0 {
-			b.WriteString("  " + st.dim.Render(empty) + "\n")
-			return
-		}
+	group := func(title, desc string, idx []int) {
+		b.WriteString("\n  " + st.bold.Render(title) + "\n")
+		b.WriteString("  " + st.dim.Render(fitWidth(desc, width-2)) + "\n")
 		limit := len(idx)
 		if title == "Completed" && limit > 8 {
 			limit = 8
@@ -388,23 +390,42 @@ func (m model) renderAgentHub(width, height int) string {
 	group("Working", "Sessions at work, even after you exit", working)
 	group("Completed", "Finished sessions wait here for you to review", completed)
 
-	// Bottom: prompt for a new session and the footer (or the shortcut sheet).
+	// Bottom: what the hub is for, the new-session prompt, then the footer
+	// or the shortcut sheet.
 	var bottom strings.Builder
+	about := "A different way to work with OnlyBash: hand off a bigger task than you would chat through, " +
+		"and OnlyBash organizes it in the sections above so you know when it needs you."
+	for _, l := range strings.Split(wrap(about, width-4), "\n") {
+		bottom.WriteString("  " + st.dim.Render(l) + "\n")
+	}
+	bottom.WriteString("\n")
 	rule := st.dim.Render(strings.Repeat("─", width))
 	bottom.WriteString(rule + "\n")
 	if o.input == "" {
-		bottom.WriteString(st.accent.Render("❯ ") + st.dim.Render("describe a task for a new session") + "\n")
+		placeholder := "describe a task for a new session"
+		cursor := lipgloss.NewStyle().Reverse(true).Render(placeholder[:1])
+		if st.plain {
+			cursor = placeholder[:1]
+		}
+		bottom.WriteString(st.dim.Render("❯ ") + cursor + st.dim.Render(placeholder[1:]) + "\n")
 	} else {
-		bottom.WriteString(st.accent.Render("❯ ") + o.input + "█\n")
+		bottom.WriteString(selStyle.Render("❯ ") + o.input + lipgloss.NewStyle().Reverse(!st.plain).Render(" ") + "\n")
 	}
 	bottom.WriteString(rule + "\n")
 	if o.shortcuts {
-		bottom.WriteString(st.dim.Render("  ↑/↓ to select            enter to open             ctrl+x to stop") + "\n")
-		bottom.WriteString(st.dim.Render("  type to describe a task  enter to start it         esc to return") + "\n")
-		bottom.WriteString(st.dim.Render("  → to return              ? to close") + "\n")
+		cols := [][3]string{
+			{"↑/↓ to select", "enter to open", "ctrl+x to stop"},
+			{"type to describe a task", "enter to start it", "esc to return"},
+			{"→ to return", "? to close", ""},
+		}
+		for _, c := range cols {
+			line := fmt.Sprintf("  %-26s%-26s%s", c[0], c[1], c[2])
+			bottom.WriteString(st.dim.Render(strings.TrimRight(line, " ")) + "\n")
+		}
 	} else {
 		glyph, word := modeGlyph(m.opts.Mode)
-		bottom.WriteString(st.dim.Render("  "+glyph+" "+word+" mode · enter to open · ctrl+x to stop · ? for shortcuts") + "\n")
+		bottom.WriteString("  " + starStyle.Render(glyph+" "+word+" mode") +
+			st.dim.Render(" · enter to open · ctrl+x to stop · ? for shortcuts") + "\n")
 	}
 	top := b.String()
 	pad := height - strings.Count(top, "\n") - strings.Count(bottom.String(), "\n")

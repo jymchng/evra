@@ -63,6 +63,13 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 	if effectiveModel == "" {
 		effectiveModel = defaultModel()
 	}
+	effectiveProvider := firstNonEmptyStr(*provider, defaultProvider())
+	// The server may have chosen the model (e.g. the first one a ChatGPT
+	// plan offers); show what the agent actually runs.
+	if ag, err := c.GetAgent(ctx, agentID); err == nil {
+		effectiveModel = firstNonEmptyStr(ag.Model, effectiveModel)
+		effectiveProvider = firstNonEmptyStr(ag.Provider, effectiveProvider)
+	}
 	ws := *workspace
 	if ws == "" {
 		ws, _ = os.Getwd()
@@ -72,7 +79,7 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 		Client:    c,
 		AgentID:   agentID,
 		Model:     effectiveModel,
-		Provider:  firstNonEmptyStr(*provider, defaultProvider()),
+		Provider:  effectiveProvider,
 		Mode:      autonomy,
 		Workspace: ws,
 		Version:   version,

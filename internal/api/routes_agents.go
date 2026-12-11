@@ -55,8 +55,17 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {
 		respondError(w, r, errBadRequest("name is required"))
 		return
 	}
+	if in.Model == "" && s.defaultModel != nil {
+		// No model named: the provider's default, or the first one its
+		// catalogue lists (a ChatGPT plan decides what it offers).
+		provider := in.Provider
+		if provider == "" && s.deps.Config != nil {
+			provider = s.deps.Config.Provider
+		}
+		in.Model = s.defaultModel(r.Context(), provider)
+	}
 	if in.Model == "" {
-		respondError(w, r, errBadRequest("model is required"))
+		respondError(w, r, errBadRequest("model is required: name one, or set a default with `onlybash config set model <id>`"))
 		return
 	}
 
@@ -104,6 +113,9 @@ func (s *Server) createAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	if agent.Provider == "" && s.deps.Config != nil {
 		agent.Provider = s.deps.Config.Provider
+	}
+	if agent.Model == "" && s.defaultModel != nil {
+		agent.Model = s.defaultModel(r.Context(), agent.Provider)
 	}
 	if err := s.deps.Store.CreateAgent(r.Context(), agent); err != nil {
 		respondError(w, r, err)

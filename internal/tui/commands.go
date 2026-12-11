@@ -87,7 +87,7 @@ func (m *model) execCommand(name string) tea.Cmd {
 	case "/clear":
 		m.history = m.history[:0]
 		m.scroll = 0
-		m.history = append(m.history, RenderHeader(m.opts, 80))
+		m.history = append(m.history, headerMarker)
 		return nil
 	case "/quit":
 		return tea.Quit
