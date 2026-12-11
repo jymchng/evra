@@ -97,6 +97,13 @@ func newModel(o Options) model {
 		input:  ti,
 		turn:   -1,
 	}
+	// Animation state: seed the verb and tip so the working view is complete
+	// from the first frame.
+	now := time.Now()
+	m.verb, m.verbStart = randomVerbStart()
+	m.tip = WorkingTips[0]
+	m.tipStart = now
+	m.lastFrame = now
 	m.history = append(m.history, RenderHeader(o, 80))
 	return m
 }

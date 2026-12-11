@@ -258,3 +258,16 @@ func TestViewHasFramingRules(t *testing.T) {
 		t.Fatalf("prompt marker missing:\n%s", view)
 	}
 }
+
+// TestNewModelSeedsAnimation guards against an empty working label on the
+// first frame: the spinner must never render as "· …".
+func TestNewModelSeedsAnimation(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	if m.verb == "" {
+		t.Fatal("verb must be seeded at construction")
+	}
+	if m.tip == "" {
+		t.Fatal("tip must be seeded at construction")
+	}
+}
