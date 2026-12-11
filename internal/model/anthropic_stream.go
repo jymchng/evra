@@ -15,13 +15,13 @@ import (
 
 // streamIdleTimeout ends a stream that has sent nothing for this long. A
 // whole-request timeout would cut off long replies that are still arriving.
-const streamIdleTimeout = DefaultRequestTimeout
+var streamIdleTimeout = requestTimeout()
 
 // streamHTTPClient has no overall timeout: it bounds the wait for response
 // headers, and readers bound the gaps between events.
 var streamHTTPClient = func() *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.ResponseHeaderTimeout = DefaultRequestTimeout
+	tr.ResponseHeaderTimeout = requestTimeout()
 	tr.DialContext = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	return &http.Client{Transport: tr}
 }()

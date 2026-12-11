@@ -177,12 +177,25 @@ const (
 	PermPlan PermissionMode = "plan"
 	// PermBypass never asks. Offered only when enabled at launch.
 	PermBypass PermissionMode = "bypassPermissions"
+	// PermDontAsk is manual without prompts: what manual would ask about
+	// is refused unless an allow rule permits it (Claude Code's dontAsk).
+	PermDontAsk PermissionMode = "dontAsk"
 )
+
+// ParsePermissionMode reads a mode by its OnlyBash or Claude Code name
+// ("default" is Claude Code's name for manual).
+func ParsePermissionMode(s string) (PermissionMode, bool) {
+	if strings.EqualFold(strings.TrimSpace(s), "default") {
+		return PermManual, true
+	}
+	m := PermissionMode(strings.TrimSpace(s))
+	return m, m.Valid()
+}
 
 // Valid reports whether m is a known mode (empty counts as auto).
 func (m PermissionMode) Valid() bool {
 	switch m {
-	case "", PermAuto, PermManual, PermAcceptEdits, PermPlan, PermBypass:
+	case "", PermAuto, PermManual, PermAcceptEdits, PermPlan, PermBypass, PermDontAsk:
 		return true
 	}
 	return false

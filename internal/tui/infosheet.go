@@ -284,7 +284,7 @@ func (m model) usageTab(width int) []string {
 		wall = time.Since(m.launched).Round(time.Second)
 	}
 	return append(out, m.kv([][2]string{
-		{"Estimated cost", fmt.Sprintf("$%.4f", m.sessCost)},
+		{"Estimated cost", costText(m.sessCost)},
 		{"Total duration (API)", shortDuration(m.sessAPI.Round(time.Second))},
 		{"Total duration (wall)", shortDuration(wall)},
 		{"Turns", fmt.Sprint(m.sessTurns)},
@@ -311,4 +311,13 @@ func (m model) statsTab() []string {
 		rows = append(rows, [2]string{toolDisplayName(n), fmt.Sprint(m.sessTools[n])})
 	}
 	return m.kv(rows)
+}
+
+// costText is a session's spend, or why there is none: prices come from
+// settings (modelPricing) or the provider's /models list, never from code.
+func costText(c float64) string {
+	if c > 0 {
+		return fmt.Sprintf("$%.4f", c)
+	}
+	return "unknown (no price for this model: set modelPricing)"
 }

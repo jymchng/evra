@@ -1,0 +1,37 @@
+# Claude Code settings and environment variables (reference for P23)
+
+Collected 2026-12-11 from Claude Code's documentation:
+
+* https://code.claude.com/docs/en/settings (file locations, precedence)
+* https://code.claude.com/docs/en/settings-reference.md (every settings.json key)
+* https://code.claude.com/docs/en/env-vars.md (every environment variable)
+
+`settings-keys.txt` and `internal/envvar/claude-code-env-vars.txt` (embedded in the binary for `onlybash config env --all`) are the verbatim names. OnlyBash's
+mapping of each one (implemented, renamed, or not applicable and why) is in
+`docs/configuration.md` and `onlybash config env`.
+
+## Files and precedence (highest first)
+
+1. Managed settings (`managed-settings.json`, MDM, server-managed)
+2. Command line (`--settings <file-or-json>`, one session)
+3. Project local: `.claude/settings.local.json`
+4. Shared project: `.claude/settings.json`
+5. User: `~/.claude/settings.json`
+
+Array keys such as `permissions.allow` merge across files rather than
+override. Environment variables are not a level in the stack; each variable
+is decided per key.
+
+## permissions
+
+* `allow`, `ask`, `deny`: arrays of rules: `Bash(npm run *)`,
+  `Read(./.env)`, `Edit(src/**)`, `WebFetch(domain:example.com)`,
+  `mcp__server__tool`, or a bare tool name.
+* `additionalDirectories`: extra working directories.
+* `defaultMode`: `default`, `acceptEdits`, `plan`, `auto`, `dontAsk`,
+  `bypassPermissions`, `manual` (auto and bypassPermissions only from user
+  or managed settings).
+* `disableBypassPermissionsMode`: `"disable"`.
+* `disableAutoMode`: `"disable"`.
+* `blockReadsOutsideWorkingDirectories`, `blockWritesOutsideWorkingDirectories`,
+  `denyInsteadOfPrompting`: booleans.

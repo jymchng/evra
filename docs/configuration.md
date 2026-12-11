@@ -5,7 +5,7 @@ OnlyBash keeps everything that belongs to a user in **`~/.onlybash`**
 
 | Path | What |
 | --- | --- |
-| `settings.json` | User settings (written by `onlybash config set`). |
+| `settings.json` | User settings (`onlybash config init` writes a starter one; `onlybash config set` edits it). |
 | `auth.json` | Stored credentials: API keys and the ChatGPT session (mode 0600). |
 | `daemon.lock` | The running per-user daemon: pid, version, URL, start time, who started it. |
 | `daemon/control.key` | Bearer token for the daemon (0600). |
@@ -13,7 +13,26 @@ OnlyBash keeps everything that belongs to a user in **`~/.onlybash`**
 | `sessions/` | Session workspaces (the default `dataDir`). |
 
 The design follows Claude Code's `~/.claude` (settings hierarchy, `env`,
-`apiKeyHelper`, managed settings, a lock-file-discovered background daemon).
+`apiKeyHelper`, `permissions`, managed settings, a lock-file-discovered
+background daemon). **The file format is Claude Code's `settings.json`**: a
+file written for Claude Code loads in OnlyBash unchanged (see
+[Claude Code parity](#claude-code-parity)), and Claude Code's environment
+variables work too ([env-vars.md](env-vars.md)).
+
+**Start here:**
+
+```sh
+onlybash config init        # writes ~/.onlybash/settings.json, only if there is none
+onlybash config providers   # which providers are ready, and what the rest need
+```
+
+`config init` never touches an existing file (`config init --print` shows
+the template instead). The file it writes has good defaults (auto
+permission mode with `.env` and `secrets/` reads denied, a prompt before
+`git push`, prompt caching and auto-compaction on) and three commented,
+disabled example providers to copy: an OpenAI-compatible gateway, a local
+model server, and an Anthropic-compatible gateway, each with
+`"discoverModels": true`. See [Add a provider](#add-a-provider).
 
 ## Settings files
 
@@ -33,14 +52,27 @@ Settings are layered like Claude Code's. From **highest** precedence to lowest:
    embedded in the binary.
 
 Scalars in a higher layer replace lower ones; maps (`env`, `providers`,
-`headers`) merge key by key, so a project file can override one provider field
-without restating the rest. Unknown keys are rejected with the file's name, so
-typos do not pass silently.
+`headers`, `modelPricing`) merge key by key, and lists (`permissions.allow`
+… , `availableModels`) are combined, so a project file can override one
+provider field without restating the rest. Claude Code keys that OnlyBash
+has no use for are accepted and listed by `onlybash config`; any other
+unknown key is rejected with the file's name, so typos do not pass silently.
+`"$comment"` (a string or a list of strings) may appear at the top level, in
+a provider and in `permissions`: it is ignored.
 
 ```jsonc
 {
   "provider": "anthropic",            // the active provider (a key of "providers" or an alias)
-  "model": "claude-sonnet-5-5",       // default model for new agents
+  "model": "",                        // default model for new agents; empty = the provider's
+                                      // first model from <baseUrl>/models (nothing is built in)
+  "availableModels": [],              // limit /model to these ids ("prefix*" allowed)
+  "modelPricing": {},                 // USD per million tokens, by model id (see below)
+  "apiKeyHelper": "",                 // command printing the active provider's key
+  "permissions": {                    // Claude Code's block (see "Permissions")
+    "defaultMode": "auto",
+    "allow": [], "ask": [], "deny": ["Read(./.env)"],
+    "additionalDirectories": []
+  },
   "mode": "autonomous",               // TUI start mode: guided | adaptive | autonomous
   "env": {                            // exported to OnlyBash and every command its agents run
     "HTTPS_PROXY": "http://proxy:3128"
@@ -54,10 +86,10 @@ typos do not pass silently.
   "promptCacheTTL": "5m",             // 5m | 1h, where the provider lets the caller choose
   "autoCompact": true,                // summarise the conversation when it gets large
   "autoCompactTokens": 400000,        // context size that triggers it
-  "skillOverrides": { "pdf": "off" },
-  "webTools": true,
+  "skillOverrides": { "pdf": "off" }, // name-only | user-invocable-only | off (see /skills)
+  "webTools": true,                   // web_fetch and web_search (see docs/web-tools.md)
   "projectWorkspace": true,           // agents work in the folder you started from
-  "subagentWorktrees": true,          // each subagent gets its own git worktree                   // web_fetch and web_search (see docs/web-tools.md)  // name-only | user-invocable-only | off (see /skills)
+  "subagentWorktrees": true,          // each subagent gets its own git worktree
   "mcpServers": {                     // MCP servers (see docs/skills-and-mcp.md)
     "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] }
   },
@@ -82,9 +114,12 @@ environment.
 ### Editing from the command line
 
 ```sh
-onlybash config                      # effective configuration and its sources
+onlybash config                      # effective configuration, its sources, ignored Claude Code keys
+onlybash config init                 # starter settings.json (only when there is none)
 onlybash config providers            # every provider, its API, and what it still needs
-onlybash config set model gpt-5
+onlybash config env                  # environment variables OnlyBash reads, and which are set
+onlybash config env --all            # every Claude Code variable and its OnlyBash counterpart
+onlybash config set model MODEL-ID   # an id /model lists
 onlybash config set env.HTTPS_PROXY http://proxy:3128
 onlybash config set providers.openai.discoverModels false
 onlybash config unset model
@@ -98,27 +133,92 @@ else is stored as a string.
 ## Providers are settings
 
 Every provider, built-in or yours, is an entry under `"providers"`. The
-built-ins are ordinary entries in the embedded defaults file, so you override
-or extend them the same way you define a new one:
+built-ins are ordinary entries in the embedded defaults file
+([`providers.json`](../internal/config/defaults/providers.json)), so you
+override or extend them the same way you define a new one.
 
-```jsonc
-{
-  "provider": "gw",
-  "model": "gpt-6-luna",
-  "providers": {
-    "gw": {
-      "title": "Team gateway",
-      "api": "openai",                          // openai | anthropic | codex
-      "baseUrl": "http://localhost:4000/v1",
-      "apiKeyEnv": "GATEWAY_KEY",               // or "apiKey", "apiKeyHelper", `onlybash auth login gw`
-      "headers": { "X-Team": "platform" },
-      "discoverModels": true                    // list models from {baseUrl}/models
-    },
-    "openrouter": { "model": "anthropic/claude-sonnet-5-5" },   // override one built-in field
-    "xai": { "disabled": true }                                  // remove a built-in
-  }
-}
+**OnlyBash builds in no model names, context sizes or prices.** Each
+provider's models come from the provider itself: with
+`"discoverModels": true` OnlyBash asks `<baseUrl>/models` and `/model`
+lists the answer. With no `"model"` set, an agent uses the first model the
+provider lists. Every built-in provider discovers its models.
+
+### Add a provider
+
+1. **Write the entry** in `~/.onlybash/settings.json` (or the project's
+   `.onlybash/settings.json`). `onlybash config init` gives you three to
+   copy. For an OpenAI-compatible API (any `/v1/chat/completions` server:
+   LiteLLM, Portkey, vLLM, a company gateway):
+
+   ```jsonc
+   {
+     "providers": {
+       "gw": {
+         "title": "Team gateway",
+         "api": "openai",                        // openai | anthropic | codex
+         "baseUrl": "https://llm.example.com/v1",// /models is read from here: …/v1/models
+         "apiKeyEnv": ["GATEWAY_KEY"],           // or apiKeyHelper, or `onlybash auth login gw`
+         "discoverModels": true                  // /model lists <baseUrl>/models
+       }
+     }
+   }
+   ```
+
+   The same with the CLI:
+
+   ```sh
+   onlybash config set providers.gw.api openai
+   onlybash config set providers.gw.baseUrl https://llm.example.com/v1
+   onlybash config set providers.gw.apiKeyEnv '["GATEWAY_KEY"]'
+   onlybash config set providers.gw.discoverModels true
+   ```
+
+2. **Check it**: `onlybash config providers` shows `gw`, `READY yes` once
+   the key is found, and `first of /models` as its default model.
+
+3. **Use it**: `onlybash config set provider gw`, or pick a model under
+   *Team gateway* in `/model` in the TUI. `/model` shows exactly what the
+   provider's `/models` returned, in its order; if the request fails, it
+   says so instead of guessing.
+
+What discovery reads, by `api`:
+
+| `api` | Request | Fields used |
+| --- | --- | --- |
+| `openai` | `GET <baseUrl>/models` with `Authorization: Bearer <key>` (or `authHeader`) | `data[].id`; `data[].context_length` and `data[].pricing` (`prompt`, `completion`, `input_cache_read`, `input_cache_write`, USD per token) when the provider publishes them, as OpenRouter does |
+| `anthropic` | `GET <baseUrl>/v1/models?limit=1000` with `x-api-key` (or `authHeader`) and `anthropic-version` | `data[].id` |
+| `codex` | the ChatGPT account's model catalogue | the models the plan includes |
+
+A local server needs no key: set `"auth": "none"` and `"local": true`, and
+`/model` shows "not running" when it does not answer:
+
+```json
+{ "providers": { "box": { "title": "Workstation", "api": "openai",
+  "baseUrl": "http://localhost:9000/v1", "auth": "none", "local": true,
+  "discoverModels": true } } }
 ```
+
+An Anthropic-compatible gateway uses `"api": "anthropic"` and a base URL
+without `/v1`. Claude Code's variables configure the built-in `anthropic`
+provider the same way they configure Claude Code: `ANTHROPIC_BASE_URL`,
+`ANTHROPIC_AUTH_TOKEN` (sent as `Authorization: Bearer`),
+`ANTHROPIC_CUSTOM_HEADERS`, `ANTHROPIC_BETAS`, `ANTHROPIC_MODEL`, and
+`ONLYBASH_ENABLE_GATEWAY_MODEL_DISCOVERY` (Claude Code's
+`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY`).
+
+When a provider has no `/models`, turn discovery off and list the models
+yourself; these are your settings, not built-in data:
+
+```json
+{ "providers": { "old": { "api": "openai", "baseUrl": "https://old.example/v1",
+  "apiKeyEnv": ["OLD_KEY"], "discoverModels": false,
+  "models": ["model-a", "model-b"], "model": "model-a" } } }
+```
+
+Override or remove a built-in with the same keys:
+`{"providers": {"openrouter": {"headers": {"X-Title": "me"}}, "xai": {"disabled": true}}}`.
+
+### Fields
 
 | Field | Meaning |
 | --- | --- |
@@ -128,12 +228,14 @@ or extend them the same way you define a new one:
 | `auth` | `apiKey` (default), `optional`, `none`, or `chatgpt-oauth`. |
 | `apiKey` | The key itself. Prefer one of the next three. |
 | `apiKeyEnv` | Variable(s) holding the key: a string or a list. |
-| `apiKeyHelper` | A shell command that prints the key (cached 5 min), as in Claude Code, e.g. `"op read op://vault/openai/key"`. |
-| `authHeader` | Send the key raw in this header instead of `Authorization: Bearer` / `x-api-key` (Azure uses `api-key`). |
+| `apiKeyHelper` | A shell command that prints the key, as in Claude Code, e.g. `"op read op://vault/gw/key"`. Its result is reused for `ONLYBASH_API_KEY_HELPER_TTL_MS` (default 5 min). A top-level `apiKeyHelper` serves the active provider. |
+| `authHeader` | Send the key as is in this header instead of `Authorization: Bearer` / `x-api-key` (Azure uses `api-key`). |
 | `headers` | Extra request headers. |
-| `model` | The provider's default model. |
-| `models` | Models `/model` offers when discovery is off or fails. |
-| `discoverModels` | Fetch the model list from `{baseUrl}/models` (Codex: the account's catalogue). |
+| `discoverModels` | `true`: the model list is `<baseUrl>/models` (Codex: the account's catalogue). |
+| `model` | The provider's default model. Empty: the first model discovery returns. |
+| `models` | Models `/model` offers when discovery is off. |
+| `modelPricing` | Prices for this provider's models (see below). |
+| `promptCache` | `auto` \| `cache_control` \| `key` \| `off` (see "Prompt caching"). |
 | `aliases` | Other names that select the provider. |
 | `local` | A server on this machine; `/model` shows "not running" when it does not answer. |
 | `hidden` / `disabled` | Leave out of listings / remove entirely. |
@@ -145,6 +247,31 @@ Built-in providers: Anthropic, OpenAI, ChatGPT subscription, OpenCode Zen,
 Command Code, Google Gemini, xAI, Mistral, DeepSeek, Groq, OpenRouter,
 Together, Fireworks, Cerebras, Moonshot, Azure OpenAI, Ollama, LM Studio,
 vLLM, llama.cpp, and a generic `openai-compatible`.
+
+### Prices and costs
+
+A run's cost is only shown when its model has a price. OnlyBash looks for
+one in this order:
+
+1. `providers.NAME.modelPricing.MODEL`,
+2. top-level `modelPricing.MODEL`,
+3. the price the provider publishes in `<baseUrl>/models` (OpenRouter style).
+
+```json
+{ "modelPricing": {
+    "my-model": { "input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75 } } }
+```
+
+Values are USD per million tokens; `cacheRead` and `cacheWrite` default to
+`input`. With no price, the summary line leaves the cost out and the
+session sheet says "unknown". Budgets in dollars (`max_budget_usd`) only
+bind when a price is known.
+
+### Limiting the models: `availableModels`
+
+As in Claude Code, `"availableModels": ["team-*", "model-x"]` limits what
+`/model` offers and what agents may be switched to: an entry is an exact
+id or a prefix ending in `*`. Empty or absent allows every model.
 
 ### `/model`
 
@@ -253,13 +380,78 @@ A provider's `"promptCache"` (`auto` \| `cache_control` \| `key` \| `off`)
 overrides that choice, e.g. for a custom gateway. `DISABLE_PROMPT_CACHING=1`
 (Claude Code's variable) or `"promptCaching": false` turns caching off;
 `promptCacheTTL: "1h"` (or `ONLYBASH_PROMPT_CACHE_TTL`) requests the longer
-Anthropic cache. Cache reads and writes are reported in usage and priced
-(writes at 1.25x input).
+Anthropic cache; `ENABLE_PROMPT_CACHING_1H` and `FORCE_PROMPT_CACHING_5M`
+(Claude Code's variables) choose it from the environment. Cache reads and
+writes are reported in usage and priced with the model's `cacheRead` /
+`cacheWrite` prices.
 
 **Compaction.** `/compact [instructions]` summarises the conversation now;
 `/autocompact [on|off|<tokens>]` toggles automatic compaction at
-`autoCompactTokens` (`ONLYBASH_AUTOCOMPACT_TOKENS`, `off` disables). A
-request a provider rejects as too long is compacted and retried either way.
+`autoCompactTokens` (Claude Code's `autoCompactWindow`;
+`ONLYBASH_AUTOCOMPACT_TOKENS`, `off` disables). Claude Code's variables
+work as there: `DISABLE_AUTO_COMPACT`, `DISABLE_COMPACT` (no compaction,
+`/compact` included), `ONLYBASH_AUTO_COMPACT_WINDOW` and
+`ONLYBASH_AUTOCOMPACT_PCT_OVERRIDE`. A request a provider rejects as too
+long is compacted and retried either way.
+
+## Permissions
+
+The `permissions` block is Claude Code's:
+
+```jsonc
+{
+  "permissions": {
+    "defaultMode": "auto",       // auto | default (= manual) | acceptEdits | plan | dontAsk | bypassPermissions
+    "allow": ["Bash(npm run test *)", "Bash(go test:*)", "WebFetch(domain:pkg.go.dev)", "mcp__files"],
+    "ask":   ["Bash(git push *)"],
+    "deny":  ["Read(./.env)", "Read(./secrets/**)", "Edit(.github/**)", "Bash(rm -rf *)"],
+    "additionalDirectories": ["~/notes"],
+    "disableBypassPermissionsMode": "disable",
+    "disableAutoMode": "disable"
+  }
+}
+```
+
+* **Rules.** Deny wins over ask, ask over allow. A deny rule refuses in
+  every mode, bypass included; an ask rule prompts in every mode but
+  bypass; an allow rule runs without a prompt (plan mode still makes no
+  changes). Forms: `Bash` / `Bash(cmd)` / `Bash(prefix *)` / `Bash(prefix:*)`;
+  `Read(path)`, `Edit(path)` (every file change) and `Write(path)`, with
+  gitignore-style paths (`./x` and `/x` from the project, `//x` absolute,
+  `~/x` home, `*.key` at any depth, `dir/**`); `WebFetch(domain:host)`
+  (`*.host` for subdomains); `WebSearch`; `mcp__server`,
+  `mcp__server__tool`. A compound command (`a && b`) is allowed only when
+  every part is allowed or read-only, and denied when any part is denied.
+* **`defaultMode`** is the mode the TUI starts in (`--permission-mode`
+  overrides it) and the mode of tasks that name none.
+* **`dontAsk`** refuses, instead of asking, whatever manual mode would ask
+  about; allow rules still permit.
+* **`disableBypassPermissionsMode: "disable"`** refuses
+  `--dangerously-skip-permissions` and bypass mode;
+  **`disableAutoMode: "disable"`** runs auto as manual. Put them in managed
+  settings to enforce them.
+* **`additionalDirectories`** are folders outside the project the file
+  tools may read and edit.
+
+## Claude Code parity
+
+Every key of Claude Code's `settings.json` is accepted. These work:
+
+| Claude Code key | In OnlyBash |
+| --- | --- |
+| `model`, `env`, `apiKeyHelper`, `availableModels` | the same |
+| `permissions` (`allow`, `ask`, `deny`, `defaultMode`, `additionalDirectories`, `disableBypassPermissionsMode`, `disableAutoMode`) | the same (above) |
+| `autoCompactEnabled`, `autoCompactWindow`, `promptCacheTtl` | read as `autoCompact`, `autoCompactTokens`, `promptCacheTTL` |
+| `mcpServers`, `enableAllProjectMcpServers`, `enabledMcpjsonServers`, `disabledMcpjsonServers` | the same |
+| `skillOverrides` | the same |
+| `$schema` | ignored, as in Claude Code |
+
+The rest belong to Claude Code features OnlyBash does not have (hooks,
+status line, themes, plugins, OpenTelemetry, cloud and claude.ai options…).
+They are accepted so a shared file loads, and `onlybash config` lists them
+under "Ignored Claude Code keys". The complete list is
+[research/claude-code-settings/settings-keys.txt](../research/claude-code-settings/settings-keys.txt).
+
 
 ## Skills and MCP servers
 
@@ -272,17 +464,19 @@ see [skills-and-mcp.md](skills-and-mcp.md).
 
 ## Environment variables
 
-These override every settings file:
-`ONLYBASH_HOME`, `ONLYBASH_PROVIDER`, `ONLYBASH_MODEL`, `ONLYBASH_API_KEY`,
-`ONLYBASH_BASE_URL` (a missing `/v1` is added), `ONLYBASH_SERVER`,
-`ONLYBASH_API_TOKEN`, `ONLYBASH_MODE`, `ONLYBASH_API_ADDR`,
-`ONLYBASH_DATA_DIR`, `ONLYBASH_EXECUTOR`, `ONLYBASH_SANDBOX_IMAGE`,
-`ONLYBASH_SANDBOX_NETWORK`, `ONLYBASH_SANDBOX_CPUS`, `ONLYBASH_SANDBOX_MEMORY`,
-`ONLYBASH_TRANSPORT`, `ONLYBASH_NATS_URL`, `ONLYBASH_DB_URL`,
-`ONLYBASH_LEASE_TTL`, `ONLYBASH_LOG_LEVEL`, `ONLYBASH_LOG_FORMAT`,
-`ONLYBASH_MANAGED_SETTINGS`, `ONLYBASH_MAX_OUTPUT_TOKENS`,
-`ONLYBASH_AUTOCOMPACT_TOKENS`, `ONLYBASH_PROMPT_CACHE_TTL`,
-`ONLYBASH_DISABLE_PROMPT_CACHING` (or `DISABLE_PROMPT_CACHING`).
+Environment variables beat every settings file. OnlyBash reads Claude Code's
+variables wherever it has the feature: names without a product prefix are
+the same (`ANTHROPIC_BASE_URL`, `API_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`,
+`MCP_TOOL_TIMEOUT`, `DISABLE_AUTO_COMPACT`, `HTTPS_PROXY` …), and
+`CLAUDE_CODE_X` / `CLAUDE_X` are read as `ONLYBASH_X`
+(`ONLYBASH_MAX_RETRIES`, `ONLYBASH_SHELL_PREFIX`, `ONLYBASH_CONFIG_DIR` …).
+The `CLAUDE_CODE_*` names themselves are not read, because Claude Code
+exports some of them to the commands it runs.
+
+[env-vars.md](env-vars.md) lists every variable OnlyBash reads and maps
+each of Claude Code's to its counterpart or says why there is none; it is
+generated from `internal/envvar`. `onlybash config env` shows the same in
+the terminal, with the values that are set.
 
 ## Code layout
 
@@ -291,7 +485,9 @@ model:
 
 | Module | Controller | Service and model |
 | --- | --- | --- |
-| Settings and providers | `cmd/onlybash/cli_config.go` | `internal/config` (`settings.go`, `providers.go`, `defaults/providers.json`) |
+| Settings and providers | `cmd/onlybash/cli_config.go` | `internal/config` (`settings.go`, `providers.go`, `claudecode.go`, `init.go`, `defaults/providers.json`, `defaults/settings-init.json`) |
+| Environment variables | `cmd/onlybash/cli_config.go` (`config env`) | `internal/envvar` (registry, generated `docs/env-vars.md`) |
+| Permission rules | (none) | `internal/runtime/permission_rules.go`, `permissions.go` |
 | Credentials and ChatGPT OAuth | `cmd/onlybash/cli_auth.go` | `internal/auth` |
 | Daemon | `cmd/onlybash/cli_lifecycle.go`, `server.go --daemon` | `internal/daemon` |
 | Self-update | `cmd/onlybash/cli_lifecycle.go` | `internal/update` |

@@ -1,0 +1,40 @@
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · acme-large-2
+/tmp/obtest/proj
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Select model  current: my-local · acme-large-2
+  ⌕ type to filter providers and models
+  My local server (default)  my-local  ● ready · 3 models
+  ❯ acme-large-2 ✔
+    acme-small-1
+    acme-coder-3
+  Anthropic  anthropic  ○ needs $ANTHROPIC_API_KEY
+  Azure OpenAI  azure  ○ needs $AZURE_OPENAI_API_KEY
+  Cerebras  cerebras  ○ needs $CEREBRAS_API_KEY
+  ChatGPT subscription  chatgpt  ○ onlybash auth login chatgpt
+  Command Code  commandcode  ○ needs $COMMANDCODE_API_KEY
+  DeepSeek  deepseek  ○ needs $DEEPSEEK_API_KEY
+  Fireworks AI  fireworks  ○ needs $FIREWORKS_API_KEY
+  Google Gemini  gemini  ○ needs $GEMINI_API_KEY
+  Groq  groq  ○ needs $GROQ_API_KEY
+  llama.cpp server  llamacpp  ○ not running
+  LM Studio  lmstudio  ○ not running
+  Mistral  mistral  ○ needs $MISTRAL_API_KEY
+  Moonshot AI  moonshot  ○ needs $MOONSHOT_API_KEY
+  Ollama  ollama  ○ not running
+  ↓ 7 more
+  ↑/↓ to select · enter to use · type to filter · esc to close
+

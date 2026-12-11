@@ -173,3 +173,37 @@ func TestExitPlanMode(t *testing.T) {
 		t.Fatalf("after approval: file=%v events=%v", exists(tr, "a.txt"), events)
 	}
 }
+
+// Settings rules: allow skips the prompt in manual mode, deny refuses even
+// in bypass mode, and dontAsk refuses what it would otherwise ask about.
+func TestPermissionRulesAndDontAsk(t *testing.T) {
+	run := func(mode core.PermissionMode, rules *runtime.PermissionRules) ([]string, int) {
+		tr := newTestRun(t,
+			toolTurn(call("c1", "bash", map[string]any{"command": "touch b.txt"})),
+			textTurn("done", model.Usage{InputTokens: 1, OutputTokens: 1}),
+		)
+		tr.cfg.Execution.PermissionMode = mode
+		tr.cfg.Rules = rules
+		prompts := 0
+		tr.cfg.Ask = func(_ context.Context, qs []core.Question) (map[string]string, error) {
+			prompts++
+			return map[string]string{qs[0].Question: "Yes"}, nil
+		}
+		if _, err := tr.engine.Run(context.Background(), tr.cfg); err != nil {
+			t.Fatal(err)
+		}
+		return toolResults(tr.script.requests[1]), prompts
+	}
+	if res, n := run(core.PermManual, &runtime.PermissionRules{Allow: []string{"Bash(touch *)"}}); n != 0 || strings.Contains(res[0], "error") {
+		t.Fatalf("allow rule: prompts %d, %v", n, res)
+	}
+	if res, n := run(core.PermBypass, &runtime.PermissionRules{Deny: []string{"Bash(touch:*)"}}); n != 0 || !strings.Contains(res[0], "denied by the rule") {
+		t.Fatalf("deny in bypass: prompts %d, %v", n, res)
+	}
+	if res, n := run(core.PermDontAsk, nil); n != 0 || !strings.Contains(res[0], "dontAsk") {
+		t.Fatalf("dontAsk: prompts %d, %v", n, res)
+	}
+	if _, n := run(core.PermAcceptEdits, &runtime.PermissionRules{Ask: []string{"Bash(touch *)"}}); n != 1 {
+		t.Fatalf("ask rule: prompts %d", n)
+	}
+}

@@ -3,10 +3,12 @@ package server
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/jymchng/onlybash/internal/api"
+	"github.com/jymchng/onlybash/internal/envvar"
 	"github.com/jymchng/onlybash/internal/model"
 )
 
@@ -25,6 +27,7 @@ type providerSet struct {
 
 type cachedList struct {
 	models []string
+	infos  []model.ModelInfo
 	err    error
 	at     time.Time
 }
@@ -118,6 +121,7 @@ func (p *providerSet) entry(ctx context.Context, name string) api.ProviderModels
 	if e.DefaultModel != "" && !contains(e.Models, e.DefaultModel) {
 		e.Models = append([]string{e.DefaultModel}, e.Models...)
 	}
+	e.Models = allowedModels(cfg.Settings().AvailableModels, e.Models)
 	if e.Models == nil {
 		e.Models = []string{}
 	}
@@ -131,13 +135,53 @@ func (p *providerSet) list(ctx context.Context, name string, pc model.ProviderCo
 	if ok && time.Since(c.at) < modelCatalogTTL {
 		return c.models, c.err
 	}
-	lctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	timeout := 4 * time.Second
+	if d, ok := envvar.Millis("ONLYBASH_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS"); ok && d > 0 {
+		timeout = d // Claude Code's CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS
+	}
+	lctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	models, err := model.ListModels(lctx, pc)
+	infos, err := model.ListModelInfo(lctx, pc)
+	models := make([]string, len(infos))
+	for i, m := range infos {
+		models[i] = m.ID
+	}
 	p.mu.Lock()
-	p.lists[name] = cachedList{models: models, err: err, at: time.Now()}
+	p.lists[name] = cachedList{models: models, infos: infos, err: err, at: time.Now()}
 	p.mu.Unlock()
 	return models, err
+}
+
+// pricing is a model's price: settings (modelPricing) first, then what the
+// provider's /models list publishes. Unknown prices are zero: spend is not
+// counted and the TUI shows none.
+func (p *providerSet) pricing(ctx context.Context, provider, modelID string) model.Pricing {
+	cfg := p.srv.Config
+	if cfg == nil {
+		return model.Pricing{}
+	}
+	if pr, ok := cfg.PricingFor(provider, modelID); ok {
+		return pr
+	}
+	key, ps, ok := cfg.LookupProvider(firstNonEmpty(provider, cfg.Provider))
+	if !ok || !ps.Discover() || !cfg.Configured(key) {
+		return model.Pricing{}
+	}
+	pc, err := cfg.ProviderConfigFor(key, "")
+	if err != nil {
+		return model.Pricing{}
+	}
+	if _, err := p.list(ctx, key, pc); err != nil {
+		return model.Pricing{}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, m := range p.lists[key].infos {
+		if m.ID == modelID && m.Pricing != nil {
+			return *m.Pricing
+		}
+	}
+	return model.Pricing{}
 }
 
 func contains(list []string, s string) bool {
@@ -182,15 +226,49 @@ func (p *providerSet) DefaultModel(ctx context.Context, provider string) string 
 	if ps.Model != "" {
 		return ps.Model
 	}
+	allow := cfg.Settings().AvailableModels
 	if ps.Discover() && cfg.Configured(key) {
 		if pc, err := cfg.ProviderConfigFor(key, ""); err == nil {
-			if ids, err := p.list(ctx, key, pc); err == nil && len(ids) > 0 {
-				return ids[0]
+			if ids, err := p.list(ctx, key, pc); err == nil {
+				if ids = allowedModels(allow, ids); len(ids) > 0 {
+					return ids[0]
+				}
 			}
 		}
 	}
-	if len(ps.Models) > 0 {
-		return ps.Models[0]
+	if ids := allowedModels(allow, ps.Models); len(ids) > 0 {
+		return ids[0]
 	}
 	return ""
+}
+
+// pricingFor prices an agent's model (see providerSet.pricing).
+func (s *Server) pricingFor(ctx context.Context, provider, modelID string) model.Pricing {
+	if s.providers == nil {
+		if s.Config == nil {
+			return model.Pricing{}
+		}
+		pr, _ := s.Config.PricingFor(provider, modelID)
+		return pr
+	}
+	return s.providers.pricing(ctx, provider, modelID)
+}
+
+// allowedModels keeps the models settings' availableModels allows (Claude
+// Code's key); an empty allow list keeps all. Entries match a model id
+// exactly or as a prefix ending in "*".
+func allowedModels(allow, models []string) []string {
+	if len(allow) == 0 {
+		return models
+	}
+	out := []string{}
+	for _, m := range models {
+		for _, a := range allow {
+			if a == m || (strings.HasSuffix(a, "*") && strings.HasPrefix(m, strings.TrimSuffix(a, "*"))) {
+				out = append(out, m)
+				break
+			}
+		}
+	}
+	return out
 }

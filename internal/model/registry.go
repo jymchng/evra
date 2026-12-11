@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
 	"strings"
 )
 
@@ -30,17 +29,50 @@ const (
 	WireFake Wire = "fake"
 )
 
+// ModelInfo is what a provider's /models endpoint says about one model.
+// Only the ID is always there; pricing and context length are filled when
+// the provider publishes them (OpenRouter and some gateways do). OnlyBash
+// keeps no table of its own: model details come from the provider or from
+// settings, never from code.
+type ModelInfo struct {
+	ID string `json:"id"`
+	// Pricing is in USD per million tokens; nil when the provider does
+	// not say.
+	Pricing *Pricing `json:"pricing,omitempty"`
+	// ContextLength is the context window in tokens, 0 when unknown.
+	ContextLength int `json:"context_length,omitempty"`
+}
+
 // ListModels asks the provider for its model ids (GET {base}/models, which
-// the OpenAI and Anthropic APIs and most compatible servers implement).
+// the OpenAI and Anthropic APIs and most compatible servers implement), in
+// the provider's own order.
 func ListModels(ctx context.Context, cfg ProviderConfig) ([]string, error) {
+	infos, err := ListModelInfo(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(infos))
+	for i, m := range infos {
+		ids[i] = m.ID
+	}
+	return ids, nil
+}
+
+// ListModelInfo is ListModels with whatever details the provider returns.
+func ListModelInfo(ctx context.Context, cfg ProviderConfig) ([]ModelInfo, error) {
 	wire := cfg.wire()
 	if wire == WireCodex {
-		return codexModels(ctx, cfg)
+		ids, err := codexModels(ctx, cfg)
+		out := make([]ModelInfo, len(ids))
+		for i, id := range ids {
+			out[i] = ModelInfo{ID: id}
+		}
+		return out, err
 	}
 	var url string
 	switch wire {
 	case WireAnthropic:
-		url = cfg.anthropicURL("models?limit=100")
+		url = cfg.anthropicURL("models?limit=1000")
 	case WireOpenAI:
 		url = cfg.openaiURL("models")
 	default:
@@ -66,26 +98,73 @@ func ListModels(ctx context.Context, cfg ProviderConfig) ([]string, error) {
 	}
 	var body struct {
 		Data []struct {
-			ID string `json:"id"`
+			ID            string `json:"id"`
+			ContextLength int    `json:"context_length"`
+			ContextWindow int    `json:"context_window"`
+			// OpenRouter-style prices: USD per token, as strings.
+			Pricing map[string]any `json:"pricing"`
 		} `json:"data"`
 		Models []struct { // Gemini native shape, for completeness
-			Name string `json:"name"`
+			Name            string `json:"name"`
+			InputTokenLimit int    `json:"inputTokenLimit"`
 		} `json:"models"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&body); err != nil {
 		return nil, fmt.Errorf("%s: %w", url, err)
 	}
-	var ids []string
-	for _, d := range body.Data {
-		if d.ID != "" {
-			ids = append(ids, d.ID)
+	var out []ModelInfo
+	seen := map[string]bool{}
+	add := func(m ModelInfo) {
+		if m.ID != "" && !seen[m.ID] {
+			seen[m.ID] = true
+			out = append(out, m)
 		}
+	}
+	for _, d := range body.Data {
+		add(ModelInfo{ID: d.ID, ContextLength: max(d.ContextLength, d.ContextWindow), Pricing: perTokenPricing(d.Pricing)})
 	}
 	for _, m := range body.Models {
-		if m.Name != "" {
-			ids = append(ids, strings.TrimPrefix(m.Name, "models/"))
-		}
+		add(ModelInfo{ID: strings.TrimPrefix(m.Name, "models/"), ContextLength: m.InputTokenLimit})
 	}
-	sort.Strings(ids)
-	return ids, nil
+	return out, nil
+}
+
+// perTokenPricing reads an OpenRouter-style pricing object (USD per token,
+// numbers or strings) into per-million rates; nil when absent or unusable.
+func perTokenPricing(p map[string]any) *Pricing {
+	if len(p) == 0 {
+		return nil
+	}
+	num := func(keys ...string) (float64, bool) {
+		for _, k := range keys {
+			switch v := p[k].(type) {
+			case float64:
+				return v * 1e6, true
+			case string:
+				var f float64
+				if _, err := fmt.Sscan(v, &f); err == nil {
+					return f * 1e6, true
+				}
+			}
+		}
+		return 0, false
+	}
+	in, ok1 := num("prompt", "input")
+	outRate, ok2 := num("completion", "output")
+	if !ok1 || !ok2 || in < 0 || outRate < 0 {
+		return nil // e.g. "-1" for a router whose price varies
+	}
+	pr := &Pricing{InputPerMTok: in, OutputPerMTok: outRate}
+	pr.CacheReadPerMTok, _ = num("input_cache_read", "cache_read")
+	pr.CacheWritePerMTok, _ = num("input_cache_write", "cache_write")
+	return pr
+}
+
+// errNoModel is returned when neither the request nor the provider names a
+// model: OnlyBash has no built-in model names to fall back on.
+func errNoModel(provider string) error {
+	if provider == "" {
+		provider = "provider"
+	}
+	return fmt.Errorf("%s: no model chosen: set \"model\" in settings (or providers.%s.model), pick one with /model, or enable discoverModels so the provider's /models list supplies one", provider, provider)
 }

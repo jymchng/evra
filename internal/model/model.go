@@ -121,22 +121,6 @@ func (p Pricing) CacheReadRate() float64 {
 	return p.InputPerMTok
 }
 
-// DefaultPricing returns conservative list prices for a model name.
-func DefaultPricing(modelName string) Pricing {
-	switch {
-	case contains(modelName, "opus"):
-		return Pricing{InputPerMTok: 15, OutputPerMTok: 75}
-	case contains(modelName, "sonnet"):
-		return Pricing{InputPerMTok: 3, OutputPerMTok: 15}
-	case contains(modelName, "haiku"):
-		return Pricing{InputPerMTok: 0.8, OutputPerMTok: 4}
-	case contains(modelName, "gpt-5"), contains(modelName, "gpt5"):
-		return Pricing{InputPerMTok: 2, OutputPerMTok: 10}
-	default:
-		return Pricing{InputPerMTok: 3, OutputPerMTok: 15}
-	}
-}
-
 func contains(s, sub string) bool {
 	if len(sub) == 0 || len(s) < len(sub) {
 		return false

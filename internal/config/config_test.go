@@ -217,7 +217,8 @@ func TestRegistryProviderDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.APIKey != "gsk" || cfg.KeySource != "$GROQ_API_KEY" || cfg.Model == "" || cfg.Wire != "openai" {
+	// No model is built in: it comes from settings or the provider's /models.
+	if cfg.APIKey != "gsk" || cfg.KeySource != "$GROQ_API_KEY" || cfg.Model != "" || cfg.Wire != "openai" {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 	t.Setenv("ONLYBASH_PROVIDER", "nosuch")

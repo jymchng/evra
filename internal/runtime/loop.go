@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/envvar"
 	"github.com/jymchng/onlybash/internal/model"
 )
 
@@ -696,6 +697,9 @@ func effectiveExecution(cfg *Config) core.ExecutionConfig {
 		merge(cfg.Task.Execution)
 	}
 	merge(cfg.Execution)
+	if n, ok := envvar.Int("ONLYBASH_MAX_TURNS"); ok && n > 0 && (out.MaxTurns == 0 || n < out.MaxTurns) {
+		out.MaxTurns = n // Claude Code's CLAUDE_CODE_MAX_TURNS
+	}
 	return out
 }
 

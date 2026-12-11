@@ -2,10 +2,14 @@ package model
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/jymchng/onlybash/internal/envvar"
 )
 
 // ProviderConfig selects and configures a model provider. BaseURL overrides the
@@ -125,14 +129,23 @@ const DefaultRequestTimeout = 5 * time.Minute
 // defaultHTTPClient is used when the caller supplies none. It has a bounded
 // timeout so a hung provider fails the turn instead of blocking until the run
 // deadline.
-var defaultHTTPClient = &http.Client{Timeout: DefaultRequestTimeout}
+var defaultHTTPClient = sync.OnceValue(func() *http.Client { return &http.Client{Timeout: requestTimeout()} })
+
+// requestTimeout is API_TIMEOUT_MS (Claude Code's variable), else
+// DefaultRequestTimeout.
+func requestTimeout() time.Duration {
+	if d, ok := envvar.Millis("API_TIMEOUT_MS"); ok && d > 0 {
+		return d
+	}
+	return DefaultRequestTimeout
+}
 
 // clientOr returns cfg.Client or a bounded default HTTP client.
 func clientOr(c *http.Client) *http.Client {
 	if c != nil {
 		return c
 	}
-	return defaultHTTPClient
+	return defaultHTTPClient()
 }
 
 // baseURLOr returns cfg.BaseURL without a trailing slash, or def.
@@ -160,9 +173,39 @@ type retryPolicy struct {
 }
 
 // defaultRetry attempts each request three times, backing off exponentially.
+// ONLYBASH_MAX_RETRIES (Claude Code's CLAUDE_CODE_MAX_RETRIES) sets the
+// number of retries after the first attempt.
 var defaultRetry = retryPolicy{
-	attempts: 3,
-	backoff:  func(n int) int { return 100 * (1 << (n - 1)) },
+	attempts: retryAttempts(),
+	backoff:  func(n int) int { return 100 * (1 << min(n-1, 8)) },
+}
+
+func retryAttempts() int {
+	if n, ok := envvar.Int("ONLYBASH_MAX_RETRIES"); ok {
+		return n + 1
+	}
+	return 3
+}
+
+// withExtraBody merges ONLYBASH_EXTRA_BODY (Claude Code's
+// CLAUDE_CODE_EXTRA_BODY), a JSON object, into the top level of a request
+// body. A malformed value is ignored.
+func withExtraBody(payload []byte) []byte {
+	extra := envvar.Get("ONLYBASH_EXTRA_BODY")
+	if extra == "" {
+		return payload
+	}
+	var add, body map[string]any
+	if json.Unmarshal([]byte(extra), &add) != nil || json.Unmarshal(payload, &body) != nil {
+		return payload
+	}
+	for k, v := range add {
+		body[k] = v
+	}
+	if out, err := json.Marshal(body); err == nil {
+		return out
+	}
+	return payload
 }
 
 // isRetryableStatus reports whether an HTTP status warrants a retry.

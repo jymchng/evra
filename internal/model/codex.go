@@ -113,6 +113,7 @@ func (c *Codex) Complete(ctx context.Context, req Request) (*Response, error) {
 		body["tools"] = tools
 	}
 	payload, err := json.Marshal(body)
+	payload = withExtraBody(payload)
 	if err != nil {
 		return nil, fmt.Errorf("chatgpt: encode request: %w", err)
 	}

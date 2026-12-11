@@ -69,7 +69,8 @@ func TestOpenAIExactBaseURLAndListModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ids) != 2 || ids[0] != "a-model" || paths[0] != "/v1beta/openai/models" {
+	// The provider's own order is kept: its first model is the default.
+	if len(ids) != 2 || ids[0] != "b-model" || paths[0] != "/v1beta/openai/models" {
 		t.Fatalf("ids %v paths %v", ids, paths)
 	}
 }

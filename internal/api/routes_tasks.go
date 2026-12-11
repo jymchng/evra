@@ -61,9 +61,13 @@ func (s *Server) submitTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	execution := agent.Execution
-	if in.Execution != nil && !in.Execution.PermissionMode.Valid() {
-		respondError(w, r, errBadRequest("execution.permission_mode must be auto, manual, acceptEdits, plan or bypassPermissions"))
-		return
+	if in.Execution != nil {
+		m, ok := core.ParsePermissionMode(string(in.Execution.PermissionMode))
+		if !ok {
+			respondError(w, r, errBadRequest("execution.permission_mode must be auto, manual, acceptEdits, plan, dontAsk or bypassPermissions"))
+			return
+		}
+		in.Execution.PermissionMode = m
 	}
 	if in.Execution != nil {
 		execution = *in.Execution

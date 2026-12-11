@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jymchng/onlybash/internal/auth"
+	"github.com/jymchng/onlybash/internal/envvar"
 	"github.com/jymchng/onlybash/internal/model"
 )
 
@@ -70,8 +71,12 @@ func (c *Config) resolveKey(key string, ps ProviderSettings) (string, string) {
 	if ps.APIKey != "" {
 		return ps.APIKey, "settings providers." + key + ".apiKey"
 	}
-	if ps.APIKeyHelper != "" {
-		if v, err := runKeyHelper(ps.APIKeyHelper); err == nil && v != "" {
+	helper := ps.APIKeyHelper
+	if helper == "" && key == c.Provider {
+		helper = c.Settings().APIKeyHelper // Claude Code's top-level apiKeyHelper
+	}
+	if helper != "" {
+		if v, err := runKeyHelper(helper); err == nil && v != "" {
 			return v, "apiKeyHelper"
 		}
 	}
@@ -195,7 +200,11 @@ const helperTTL = 5 * time.Minute
 func runKeyHelper(command string) (string, error) {
 	helperMu.Lock()
 	defer helperMu.Unlock()
-	if r, ok := helperCache[command]; ok && time.Since(r.at) < helperTTL {
+	ttl := helperTTL
+	if d, ok := envvar.Millis("ONLYBASH_API_KEY_HELPER_TTL_MS"); ok {
+		ttl = d // Claude Code's CLAUDE_CODE_API_KEY_HELPER_TTL_MS
+	}
+	if r, ok := helperCache[command]; ok && time.Since(r.at) < ttl {
 		return r.key, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -223,4 +232,22 @@ func cacheStyle(s string) model.CacheStyle {
 		return model.CacheAuto
 	}
 	return st
+}
+
+// PricingFor is a model's price from settings: the provider's own
+// modelPricing, then the top-level table. ok is false when settings do not
+// price it (the provider's /models list may; see the server's catalog).
+func (c *Config) PricingFor(provider, modelID string) (model.Pricing, bool) {
+	st := c.Settings()
+	var tables []map[string]PriceSettings
+	if _, ps, ok := st.LookupProvider(firstNonEmpty(provider, c.Provider)); ok {
+		tables = append(tables, ps.ModelPricing)
+	}
+	tables = append(tables, st.ModelPricing)
+	for _, t := range tables {
+		if p, ok := t[modelID]; ok {
+			return model.Pricing{InputPerMTok: p.Input, OutputPerMTok: p.Output, CacheReadPerMTok: p.CacheRead, CacheWritePerMTok: p.CacheWrite}, true
+		}
+	}
+	return model.Pricing{}, false
 }

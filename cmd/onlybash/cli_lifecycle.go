@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"time"
 
+	"github.com/jymchng/onlybash/internal/envvar"
 	"github.com/jymchng/onlybash/internal/update"
 )
 
@@ -98,6 +100,10 @@ func runUpdate(args []string, stdout, stderr io.Writer) int {
 	force := fs.Bool("force", false, "reinstall even when already up to date")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
+	}
+	if !*check && envvar.Truthy("DISABLE_UPDATES") {
+		// Claude Code's variable: no installs, even by hand.
+		return fail(stderr, errors.New("updates are turned off (DISABLE_UPDATES); `onlybash update --check` still reports"))
 	}
 	ctx, cancel := signalContext()
 	defer cancel()

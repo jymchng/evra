@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -117,10 +116,54 @@ type Settings struct {
 	// panel writes the project's settings.local.json).
 	SkillOverrides map[string]string `json:"skillOverrides,omitempty"`
 
+	// ModelPricing prices models for spend accounting and budgets, USD per
+	// million tokens, keyed by model id (Claude Code's "modelPricing").
+	// Prices a provider publishes in its /models list are used when a
+	// model has none here; with neither, spend is not counted.
+	ModelPricing map[string]PriceSettings `json:"modelPricing,omitempty"`
+
+	// APIKeyHelper is a shell command whose stdout is the active
+	// provider's key (Claude Code's top-level "apiKeyHelper"); a
+	// provider's own apiKeyHelper wins.
+	APIKeyHelper string `json:"apiKeyHelper,omitempty"`
+	// Permissions is Claude Code's "permissions" block: allow/ask/deny
+	// rules and the default permission mode.
+	Permissions *PermissionSettings `json:"permissions,omitempty"`
+	// AvailableModels limits the models /model offers and agents may use
+	// (Claude Code's "availableModels"); empty allows all.
+	AvailableModels []string `json:"availableModels,omitempty"`
+
 	// Comment is ignored; it lets a file document itself.
-	Comment string `json:"$comment,omitempty"`
+	Comment Comment `json:"$comment,omitempty"`
 	// Schema is ignored; editors use it for completion.
 	Schema string `json:"$schema,omitempty"`
+
+	// Ignored lists the Claude Code keys this file had that OnlyBash does
+	// not use (not written back).
+	Ignored []string `json:"-"`
+}
+
+// PermissionSettings is Claude Code's "permissions" object.
+type PermissionSettings struct {
+	// Comment is ignored; it documents the block.
+	Comment Comment `json:"$comment,omitempty"`
+	// Allow, Ask and Deny are rules such as "Bash(npm run *)",
+	// "Read(./.env)", "Edit(src/**)", "WebFetch(domain:example.com)",
+	// "mcp__server__tool" or a bare tool name. Deny wins, then ask, then
+	// allow. Arrays merge across settings files.
+	Allow []string `json:"allow,omitempty"`
+	Ask   []string `json:"ask,omitempty"`
+	Deny  []string `json:"deny,omitempty"`
+	// AdditionalDirectories are extra folders file tools may use.
+	AdditionalDirectories []string `json:"additionalDirectories,omitempty"`
+	// DefaultMode is the permission mode new sessions start in: auto,
+	// manual (Claude Code's "default" too), acceptEdits, plan, dontAsk or
+	// bypassPermissions.
+	DefaultMode string `json:"defaultMode,omitempty"`
+	// DisableBypassPermissionsMode "disable" forbids bypassPermissions.
+	DisableBypassPermissionsMode string `json:"disableBypassPermissionsMode,omitempty"`
+	// DisableAutoMode "disable" forbids auto mode.
+	DisableAutoMode string `json:"disableAutoMode,omitempty"`
 }
 
 // ProviderSettings defines or overrides one provider.
@@ -157,6 +200,9 @@ type ProviderSettings struct {
 	Models []string `json:"models,omitempty"`
 	// DiscoverModels fetches the list from {baseUrl}/models.
 	DiscoverModels *bool `json:"discoverModels,omitempty"`
+	// ModelPricing prices this provider's models (see Settings.ModelPricing);
+	// it wins over the top-level table.
+	ModelPricing map[string]PriceSettings `json:"modelPricing,omitempty"`
 	// Aliases are other names that select this provider.
 	Aliases []string `json:"aliases,omitempty"`
 	// Local marks servers that run on this machine.
@@ -166,7 +212,15 @@ type ProviderSettings struct {
 	// Disabled removes a provider, e.g. a built-in an organisation forbids.
 	Disabled bool `json:"disabled,omitempty"`
 	// Comment is ignored; it documents the entry.
-	Comment string `json:"$comment,omitempty"`
+	Comment Comment `json:"$comment,omitempty"`
+}
+
+// PriceSettings is one model's price in USD per million tokens.
+type PriceSettings struct {
+	Input      float64 `json:"input"`
+	Output     float64 `json:"output"`
+	CacheRead  float64 `json:"cacheRead,omitempty"`
+	CacheWrite float64 `json:"cacheWrite,omitempty"`
 }
 
 // Discover reports whether the model list should be fetched live.
@@ -199,10 +253,13 @@ func (l *StringList) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Home is OnlyBash's per-user directory: $ONLYBASH_HOME, else ~/.onlybash.
+// Home is OnlyBash's per-user directory: $ONLYBASH_HOME, else
+// $ONLYBASH_CONFIG_DIR (Claude Code's CLAUDE_CONFIG_DIR), else ~/.onlybash.
 func Home() string {
-	if h := os.Getenv("ONLYBASH_HOME"); h != "" {
-		return h
+	for _, k := range []string{"ONLYBASH_HOME", "ONLYBASH_CONFIG_DIR"} {
+		if h := os.Getenv(k); h != "" {
+			return h
+		}
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		return filepath.Join(home, ".onlybash")
@@ -271,6 +328,7 @@ func LoadSettings() (*Settings, error) {
 		}
 		merged.merge(s)
 	}
+	merged.applyEnvLayer()
 	for name, p := range merged.Providers {
 		if p.Disabled {
 			delete(merged.Providers, name)
@@ -330,6 +388,29 @@ func (s *Settings) merge(o *Settings) {
 	if o.PromptCacheTTL != "" {
 		s.PromptCacheTTL = o.PromptCacheTTL
 	}
+	str(&s.APIKeyHelper, o.APIKeyHelper)
+	if len(o.AvailableModels) > 0 {
+		s.AvailableModels = o.AvailableModels
+	}
+	if o.Permissions != nil {
+		if s.Permissions == nil {
+			s.Permissions = &PermissionSettings{}
+		}
+		p, q := s.Permissions, o.Permissions
+		p.Allow = appendNew(p.Allow, q.Allow...)
+		p.Ask = appendNew(p.Ask, q.Ask...)
+		p.Deny = appendNew(p.Deny, q.Deny...)
+		p.AdditionalDirectories = appendNew(p.AdditionalDirectories, q.AdditionalDirectories...)
+		str(&p.DefaultMode, q.DefaultMode)
+		str(&p.DisableBypassPermissionsMode, q.DisableBypassPermissionsMode)
+		str(&p.DisableAutoMode, q.DisableAutoMode)
+	}
+	for k, v := range o.ModelPricing {
+		if s.ModelPricing == nil {
+			s.ModelPricing = map[string]PriceSettings{}
+		}
+		s.ModelPricing[k] = v
+	}
 	for k, v := range o.SkillOverrides {
 		if s.SkillOverrides == nil {
 			s.SkillOverrides = map[string]string{}
@@ -378,6 +459,12 @@ func (s *Settings) merge(o *Settings) {
 		}
 		if p.DiscoverModels != nil {
 			cur.DiscoverModels = p.DiscoverModels
+		}
+		for k, v := range p.ModelPricing {
+			if cur.ModelPricing == nil {
+				cur.ModelPricing = map[string]PriceSettings{}
+			}
+			cur.ModelPricing[k] = v
 		}
 		cur.Local = cur.Local || p.Local
 		cur.Hidden = cur.Hidden || p.Hidden
@@ -453,12 +540,6 @@ func readSettings(path string) (*Settings, error) {
 		return nil, fmt.Errorf("settings %s: %w", path, err)
 	}
 	return &s, nil
-}
-
-func decodeSettings(data []byte, s *Settings) error {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	return dec.Decode(s)
 }
 
 // SetSetting changes one value in the user settings file and writes it back
@@ -566,4 +647,23 @@ func ProjectWorkspaceEnabled() bool {
 func SubagentWorktreesEnabled() bool {
 	st, err := LoadSettings()
 	return err != nil || st.SubagentWorktrees == nil || *st.SubagentWorktrees
+}
+
+// Comment is a "$comment" value: a string, or an array of strings for a
+// note of several lines. It is ignored.
+type Comment []string
+
+// UnmarshalJSON accepts a string or an array of strings.
+func (c *Comment) UnmarshalJSON(b []byte) error {
+	var one string
+	if err := json.Unmarshal(b, &one); err == nil {
+		*c = Comment{one}
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(b, &many); err != nil {
+		return fmt.Errorf("$comment must be a string or an array of strings")
+	}
+	*c = many
+	return nil
 }

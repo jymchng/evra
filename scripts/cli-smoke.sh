@@ -62,6 +62,11 @@ step "logs" 0 "daemon listening" -- "$B" logs
 iso() { (cd "$PROJ" && ONLYBASH_HOME=$FAKEHOME "$@"); }
 step "config" 0 "" -- iso "$B" config
 step "config path" 0 "$FAKEHOME" -- iso "$B" config path
+step "config init --print" 0 "discoverModels" -- iso "$B" config init --print
+step "config init" 0 "wrote" -- iso "$B" config init
+step "config init (exists)" 1 "already exists" -- iso "$B" config init
+step "config env" 0 "ONLYBASH_MAX_RETRIES" -- iso "$B" config env
+step "config env --all" 0 "CLAUDE_CODE_SHELL_PREFIX" -- iso "$B" config env --all
 step "config providers" 0 "chatgpt" -- iso "$B" config providers
 step "config set logLevel debug" 0 "" -- iso "$B" config set logLevel debug
 step "config (shows logLevel)" 0 "debug" -- iso "$B" config

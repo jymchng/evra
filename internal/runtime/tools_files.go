@@ -67,6 +67,9 @@ func (e *EngineImpl) readTool(cfg *Config, ws *Workspace) tool {
 			if err != nil {
 				return errorResult("cannot read %q: %v", args.Path, err)
 			}
+			if r := e.permitRead(ctx, cfg, abs); r != nil {
+				return *r
+			}
 			info, err := os.Stat(abs)
 			if err != nil {
 				if errors.Is(err, os.ErrNotExist) {

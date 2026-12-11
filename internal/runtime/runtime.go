@@ -92,7 +92,19 @@ type Config struct {
 	Messenger Messenger
 	// Modes holds the sessions' permission modes (shift+tab), shared by
 	// all runs so a change applies mid-run. Nil: the task's own mode.
-	Modes     *Modes
+	Modes *Modes
+	// Rules are the settings' permission rules (allow/ask/deny).
+	Rules *PermissionRules
+	// DefaultPermission is the mode when neither the session nor the task
+	// names one (settings permissions.defaultMode; empty: auto).
+	DefaultPermission core.PermissionMode
+	// NoBypass and NoAuto are permissions.disableBypassPermissionsMode and
+	// disableAutoMode: such a mode runs as manual instead.
+	NoBypass, NoAuto bool
+	// ExtraDirs are absolute folders outside the workspace that the file
+	// tools may use (permissions.additionalDirectories).
+	ExtraDirs []string
+
 	Execution core.ExecutionConfig
 
 	Events      EventSink

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/envvar"
 )
 
 // Config is the complete server configuration.
@@ -94,7 +95,7 @@ func Load() (*Config, error) {
 		SandboxImage:     pick("ONLYBASH_SANDBOX_IMAGE", st.SandboxImage, "python:3.12-slim"),
 		SandboxCPUs:      env("ONLYBASH_SANDBOX_CPUS", "2"),
 		SandboxMemory:    env("ONLYBASH_SANDBOX_MEMORY", "2g"),
-		LogLevel:         strings.ToLower(pick("ONLYBASH_LOG_LEVEL", st.LogLevel, "info")),
+		LogLevel:         strings.ToLower(pick("ONLYBASH_LOG_LEVEL", st.LogLevel, debugLevel())),
 		LogFormat:        strings.ToLower(pick("ONLYBASH_LOG_FORMAT", st.LogFormat, "json")),
 		Server:           pick("ONLYBASH_SERVER", st.Server, ""),
 		Mode:             strings.ToLower(pick("ONLYBASH_MODE", st.Mode, "")),
@@ -244,4 +245,13 @@ func defaultMachineID() string {
 		return "machine-local"
 	}
 	return h
+}
+
+// debugLevel is the default log level: debug when DEBUG is on (Claude
+// Code's variable), else info.
+func debugLevel() string {
+	if envvar.Truthy("DEBUG") {
+		return "debug"
+	}
+	return "info"
 }

@@ -148,7 +148,7 @@ func TestAnthropicSystemMessageFolds(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p, _ := NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: srv.URL})
+	p, _ := NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: srv.URL, Model: "test-model"})
 	_, err := p.Complete(context.Background(), Request{
 		Messages: []Message{{Role: RoleSystem, Content: "sys"}, {Role: RoleUser, Content: "hi"}},
 	})
@@ -235,7 +235,7 @@ func TestOpenAIBaseURLWithVersion(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p, _ := NewOpenAI(ProviderConfig{BaseURL: srv.URL + "/v1"})
+	p, _ := NewOpenAI(ProviderConfig{BaseURL: srv.URL + "/v1", Model: "test-model"})
 	if _, err := p.Complete(context.Background(), Request{}); err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestRetryOnTransientErrors(t *testing.T) {
 			statuses:  []int{500, 200},
 			wantCalls: 2,
 			newProider: func(base string) (Provider, error) {
-				return NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: base})
+				return NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: base, Model: "test-model"})
 			},
 		},
 		{
@@ -267,7 +267,7 @@ func TestRetryOnTransientErrors(t *testing.T) {
 			statuses:  []int{503, 200},
 			wantCalls: 2,
 			newProider: func(base string) (Provider, error) {
-				return NewOpenAI(ProviderConfig{BaseURL: base})
+				return NewOpenAI(ProviderConfig{BaseURL: base, Model: "test-model"})
 			},
 		},
 		{
@@ -276,7 +276,7 @@ func TestRetryOnTransientErrors(t *testing.T) {
 			wantErr:   ErrRateLimited,
 			wantCalls: 3,
 			newProider: func(base string) (Provider, error) {
-				return NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: base})
+				return NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: base, Model: "test-model"})
 			},
 		},
 		{
@@ -285,7 +285,7 @@ func TestRetryOnTransientErrors(t *testing.T) {
 			wantAnyErr: true,
 			wantCalls:  3,
 			newProider: func(base string) (Provider, error) {
-				return NewOpenAI(ProviderConfig{BaseURL: base})
+				return NewOpenAI(ProviderConfig{BaseURL: base, Model: "test-model"})
 			},
 		},
 	}
@@ -356,9 +356,9 @@ func TestErrorMapping(t *testing.T) {
 			defer srv.Close()
 
 			providers := []Provider{}
-			a, _ := NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: srv.URL})
+			a, _ := NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: srv.URL, Model: "test-model"})
 			providers = append(providers, a)
-			o, _ := NewOpenAI(ProviderConfig{BaseURL: srv.URL})
+			o, _ := NewOpenAI(ProviderConfig{BaseURL: srv.URL, Model: "test-model"})
 			providers = append(providers, o)
 
 			for _, p := range providers {
@@ -378,14 +378,14 @@ func TestContextCancellation(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	p, _ := NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: srv.URL})
+	p, _ := NewAnthropic(ProviderConfig{APIKey: "k", BaseURL: srv.URL, Model: "test-model"})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := p.Complete(ctx, Request{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 
-	o, _ := NewOpenAI(ProviderConfig{BaseURL: srv.URL})
+	o, _ := NewOpenAI(ProviderConfig{BaseURL: srv.URL, Model: "test-model"})
 	if _, err := o.Complete(ctx, Request{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("openai err = %v, want context.Canceled", err)
 	}
@@ -523,7 +523,7 @@ func TestEndpointURL(t *testing.T) {
 // TestDefaultClientHasTimeout guards against an unbounded provider call that
 // would silently consume the whole run budget.
 func TestDefaultClientHasTimeout(t *testing.T) {
-	if defaultHTTPClient.Timeout <= 0 {
+	if defaultHTTPClient().Timeout <= 0 {
 		t.Fatal("default HTTP client must have a timeout")
 	}
 }

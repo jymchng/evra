@@ -23,9 +23,7 @@ var _ Provider = (*OpenAI)(nil)
 // https://api.openai.com; APIKey is optional so that local compatible servers
 // can run without authentication.
 func NewOpenAI(cfg ProviderConfig) (*OpenAI, error) {
-	if strings.TrimSpace(cfg.Model) == "" {
-		cfg.Model = "gpt-5"
-	}
+	// No built-in model: see NewAnthropic.
 	return &OpenAI{cfg: cfg}, nil
 }
 
@@ -121,7 +119,11 @@ func cachedTokens(candidates ...int64) int64 {
 // Complete performs one chat-completions turn.
 func (o *OpenAI) Complete(ctx context.Context, req Request) (*Response, error) {
 	body := o.buildRequest(req)
+	if body.Model == "" {
+		return nil, errNoModel(o.cfg.Name)
+	}
 	payload, err := json.Marshal(body)
+	payload = withExtraBody(payload)
 	if err != nil {
 		return nil, fmt.Errorf("openai: encode request: %w", err)
 	}

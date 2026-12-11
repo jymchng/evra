@@ -4,6 +4,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/jymchng/onlybash/internal/envvar"
 )
 
 // DefaultAutoCompactTokens is the context size at which a conversation is
@@ -18,6 +20,19 @@ const DefaultAutoCompactTokens = 400_000
 // restart. ONLYBASH_AUTOCOMPACT_TOKENS wins over the files ("0" or "off"
 // disables).
 func AutoCompactThreshold() int {
+	// Claude Code's DISABLE_AUTO_COMPACT and DISABLE_COMPACT turn it off.
+	if envvar.Truthy("DISABLE_AUTO_COMPACT") || envvar.Truthy("DISABLE_COMPACT") {
+		return 0
+	}
+	// ONLYBASH_AUTO_COMPACT_WINDOW (CLAUDE_CODE_AUTO_COMPACT_WINDOW) is the
+	// window compaction works against; ONLYBASH_AUTOCOMPACT_PCT_OVERRIDE
+	// (CLAUDE_AUTOCOMPACT_PCT_OVERRIDE) compacts at that share of it.
+	if pct, ok := envvar.Int("ONLYBASH_AUTOCOMPACT_PCT_OVERRIDE"); ok && pct > 0 && pct <= 100 {
+		return compactWindow() * pct / 100
+	}
+	if w, err := ParseTokens(envvar.Get("ONLYBASH_AUTO_COMPACT_WINDOW")); err == nil && w > 0 {
+		return w
+	}
 	if v := strings.TrimSpace(os.Getenv("ONLYBASH_AUTOCOMPACT_TOKENS")); v != "" {
 		if strings.EqualFold(v, "off") || strings.EqualFold(v, "false") {
 			return 0
@@ -79,6 +94,15 @@ func MaxOutputTokens() int {
 // ONLYBASH_DISABLE_PROMPT_CACHING turn caching off; ONLYBASH_PROMPT_CACHE_TTL
 // overrides the promptCacheTTL setting.
 func PromptCachePolicy() (disabled bool, ttl string) {
+	defer func() {
+		// Claude Code's ENABLE_PROMPT_CACHING_1H and FORCE_PROMPT_CACHING_5M.
+		if envvar.Truthy("ENABLE_PROMPT_CACHING_1H") {
+			ttl = "1h"
+		}
+		if envvar.Truthy("FORCE_PROMPT_CACHING_5M") {
+			ttl = "5m"
+		}
+	}()
 	for _, k := range []string{"DISABLE_PROMPT_CACHING", "ONLYBASH_DISABLE_PROMPT_CACHING"} {
 		if v := strings.TrimSpace(os.Getenv(k)); v != "" && v != "0" && !strings.EqualFold(v, "false") {
 			disabled = true
@@ -112,3 +136,20 @@ func AutoCompactSettings() (enabled bool, tokens int, envOverride bool) {
 	}
 	return enabled, tokens, strings.TrimSpace(os.Getenv("ONLYBASH_AUTOCOMPACT_TOKENS")) != ""
 }
+
+// compactWindow is the context window auto-compaction measures against:
+// ONLYBASH_AUTO_COMPACT_WINDOW, else the autoCompactTokens setting, else
+// the default threshold.
+func compactWindow() int {
+	if w, err := ParseTokens(envvar.Get("ONLYBASH_AUTO_COMPACT_WINDOW")); err == nil && w > 0 {
+		return w
+	}
+	if st, err := LoadSettings(); err == nil && st.AutoCompactTokens > 0 {
+		return st.AutoCompactTokens
+	}
+	return DefaultAutoCompactTokens
+}
+
+// CompactDisabled reports Claude Code's DISABLE_COMPACT: no compaction at
+// all, /compact included.
+func CompactDisabled() bool { return envvar.Truthy("DISABLE_COMPACT") }

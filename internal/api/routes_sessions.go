@@ -335,10 +335,12 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.PermissionMode != nil {
 		// The session's mode, effective at its next tool call (shift+tab).
-		if !in.PermissionMode.Valid() || *in.PermissionMode == "" {
-			respondError(w, r, errBadRequest("permission_mode must be auto, manual, acceptEdits, plan or bypassPermissions"))
+		m, ok := core.ParsePermissionMode(string(*in.PermissionMode))
+		if !ok || m == "" {
+			respondError(w, r, errBadRequest("permission_mode must be auto, manual, acceptEdits, plan, dontAsk or bypassPermissions"))
 			return
 		}
+		*in.PermissionMode = m
 		sess, err := s.deps.Store.GetSession(r.Context(), id)
 		if err != nil {
 			respondError(w, r, err)

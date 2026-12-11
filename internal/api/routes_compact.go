@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/runtime"
 	"github.com/jymchng/onlybash/internal/store"
 )
@@ -22,6 +23,10 @@ type compactBody struct {
 }
 
 func (s *Server) compactSession(w http.ResponseWriter, r *http.Request) {
+	if config.CompactDisabled() {
+		respondError(w, r, errConflict("compaction is turned off (DISABLE_COMPACT)"))
+		return
+	}
 	id := pathID(r, "session_id")
 	if _, err := s.deps.Store.GetSession(r.Context(), id); err != nil {
 		respondError(w, r, err)
