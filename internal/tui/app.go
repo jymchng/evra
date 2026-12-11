@@ -59,6 +59,7 @@ type model struct {
 	// delegatedAgents records the agent ids passed to `task` tool calls this
 	// turn, so `/subagents` can explain a list the server has not recorded yet.
 	delegatedAgents []string
+	lastTaskID      string
 	answer          string
 	tokens          int64
 	cost            float64
@@ -328,6 +329,9 @@ func (m *model) startTurn() {
 	m.tools = 0
 	m.toolNames = nil
 	m.delegatedAgents = nil
+	if m.taskID != "" {
+		m.lastTaskID = m.taskID
+	}
 	m.answer = ""
 	m.tokens = 0
 	m.cost = 0

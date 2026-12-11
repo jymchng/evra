@@ -70,11 +70,15 @@ func (m *model) execCommand(name string) tea.Cmd {
 			return strings.TrimRight(b.String(), "\n"), nil
 		})
 	case "/subagents":
-		if m.taskID == "" {
-			m.history = append(m.history, m.styles.dim.Render("  no active task")+"\n\n")
+		// Fall back to the last task so the command works between turns.
+		taskID := m.taskID
+		if taskID == "" {
+			taskID = m.lastTaskID
+		}
+		if taskID == "" {
+			m.history = append(m.history, m.styles.dim.Render("  no task yet in this session")+"\n\n")
 			return nil
 		}
-		taskID := m.taskID
 		seen := append([]string(nil), m.delegatedAgents...)
 		m.commandStart = time.Now()
 		return m.listCommand("subagents", func(ctx context.Context) (string, error) {
