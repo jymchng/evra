@@ -200,6 +200,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		TranscriptPath: filepath.Join(ws, "memory", "transcript.json"),
 		// Read per run so /autocompact applies from the next turn.
 		AutoCompactTokens: config.AutoCompactThreshold(),
+		NoWeb:             !config.WebToolsEnabled(),
 		MaxOutputTokens:   config.MaxOutputTokens(),
 		PromptCache:       promptCachePolicy(),
 		Prompt:            task.Input,

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -736,6 +737,16 @@ func resultSummary(tool string, out toolResult) string {
 	case "edit", "str_replace":
 		path, _ := out.Data["path"].(string)
 		return "Updated " + path
+	case "web_fetch":
+		if to, _ := out.Data["redirect"].(string); to != "" {
+			return "Redirected to " + to
+		}
+		n, _ := out.Data["bytes"].(int)
+		code, _ := out.Data["status"].(int)
+		return fmt.Sprintf("Received %s (%d %s)", humanBytes(n), code, http.StatusText(code))
+	case "web_search":
+		n, _ := out.Data["count"].(int)
+		return fmt.Sprintf("Did 1 search · %d %s", n, pluralWord(n, "result", "results"))
 	case "shell_output":
 		state, _ := out.Data["state"].(string)
 		return "Shell " + state
@@ -877,7 +888,7 @@ func commandPreview(tool, rawArgs string) string {
 			return n
 		}
 	}
-	for _, key := range []string{"command", "path", "action", "agent_id"} {
+	for _, key := range []string{"command", "path", "action", "agent_id", "url", "query"} {
 		if v, ok := args[key].(string); ok && v != "" {
 			// Clients clip to their width; this only bounds the event.
 			if r := []rune(v); len(r) > 400 {
@@ -1068,4 +1079,15 @@ func argsPreview(args map[string]any) string {
 		s = string(r[:400]) + "…"
 	}
 	return s
+}
+
+// humanBytes renders a size as Claude Code does: "512B", "12.3KB", "1.2MB".
+func humanBytes(n int) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1fMB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1fKB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%dB", n)
 }

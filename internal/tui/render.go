@@ -360,6 +360,8 @@ var previewKeys = map[string][]string{
 	"transcript": {"action", "command"},
 	"task":       {"agent_id", "command"},
 	"skill":      {"command"},
+	"web_fetch":  {"url", "command"},
+	"web_search": {"query", "command"},
 }
 
 // previewOneLine collapses a multi-line value to its first line.
@@ -408,6 +410,10 @@ func toolDisplayName(name string) string {
 		return "Transcript"
 	case "shell_output":
 		return "BashOutput"
+	case "web_fetch":
+		return "Fetch"
+	case "web_search":
+		return "Web Search"
 	case "kill_shell":
 		return "KillShell"
 	case "finish":

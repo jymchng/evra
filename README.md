@@ -124,6 +124,10 @@ onlybash skills            # skills available here
 In the TUI, `/mcp` and `/skills` show the same, and `/<skill> [args]` runs a
 skill. See [docs/skills-and-mcp.md](docs/skills-and-mcp.md).
 
+The agent can also read the web: `web_fetch` (fetch a page and answer a
+question about it) and `web_search` (Brave with `BRAVE_API_KEY`, else Bing,
+else DuckDuckGo). See [docs/web-tools.md](docs/web-tools.md).
+
 ## What it looks like
 
 ```

@@ -18,6 +18,12 @@ All notable changes to this project are documented here. The format follows
   /v1/shells/{id}`, `POST /v1/shells/{id}/kill`, `POST
   /v1/tasks/{id}/background`.
 
+- **`web_fetch` and `web_search`**, Claude Code's WebFetch and WebSearch:
+  fetch a page (HTML to text, 15-minute cache, cross-host redirects
+  reported) and answer a prompt about it with the agent's model; search
+  with Brave (`BRAVE_API_KEY`), else Bing, else DuckDuckGo, with
+  allowed/blocked domains. They run in the server; `"webTools": false`
+  withholds them. See `docs/web-tools.md`.
 - **Agents hub**: `ctrl+r` renames a session in place and `space` opens a
   reply box that sends the next turn without leaving the hub, as Claude
   Code's. API: `PATCH /v1/sessions/{id}` `{"title":…}`; sessions carry
