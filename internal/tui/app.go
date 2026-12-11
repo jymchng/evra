@@ -56,6 +56,9 @@ type model struct {
 	started    time.Time
 	tools      int
 	toolNames  []string
+	toolActs   []toolAct      // this turn's tool calls, for the summary line
+	actIndex   map[string]int // tool_call_id → toolActs index
+	agentRows  map[string]*agentRow
 	lastTaskID string
 	answer     string
 	tokens     int64
@@ -95,10 +98,13 @@ type model struct {
 	stopRequested map[string]bool
 	files         []string
 	commandStart  time.Time
-	agents        int      // live session count for the footer badge
-	pasteHead     []string // completed lines of a multi-line paste
-	sessionID     string   // conversation session, reused across turns
-	ctxPercent    int      // context used, as a share of the auto-compact threshold
+	agents        int                // live session count for the footer badge
+	pasteHead     []string           // completed lines of a multi-line paste
+	sessionID     string             // conversation session, reused across turns
+	shellMode     bool               // "!" typed on an empty prompt; see shell.go
+	shellRunning  bool               // a shell-mode command is running
+	shellCancel   context.CancelFunc // stops it
+	ctxPercent    int                // context used, as a share of the auto-compact threshold
 
 	// Animation state: the glyph advances on a timer while the display verb
 	// persists for a few seconds, matching the captured reference.
@@ -208,8 +214,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pasteHead = append(m.pasteHead, splitLines(string(msg.Runes))...)
 			return m, nil
 		}
+		if cmd, ok := m.handleShellKey(key); ok {
+			return m, cmd
+		}
 		switch msg.String() {
 		case "ctrl+c":
+			if m.shellRunning {
+				m.interruptShell()
+				return m, nil
+			}
 			if m.running {
 				m.interrupt()
 				return m, nil
@@ -349,6 +362,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			text := m.composedInput()
+			// Shell mode, or a line pasted as "!cmd": run it locally.
+			if command, ok := m.shellLine(text); ok {
+				if command == "" || m.running || m.shellRunning {
+					return m, nil
+				}
+				m.input.Reset()
+				m.pasteHead = nil
+				m.leaveShellMode()
+				return m, m.startShell(command)
+			}
 			// A command typed with arguments ("/compact focus on X") closes
 			// the menu, so it is recognised here.
 			if name, args, ok := parseSlashLine(text); ok && args != "" {
@@ -372,6 +395,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.startTurn()
 			return m, m.submit(text)
 		}
+
+	case shellDoneMsg:
+		return m, m.finishShell(msg)
 
 	case animTickMsg:
 		if !m.running {
@@ -575,6 +601,8 @@ func (m *model) startTurn() {
 	m.started = time.Now()
 	m.tools = 0
 	m.toolNames = nil
+	m.toolActs = nil
+	m.actIndex = map[string]int{}
 	if m.taskID != "" {
 		m.lastTaskID = m.taskID
 	}
@@ -732,28 +760,55 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 	case "tool.start":
 		m.tools++
 		name, _ := ev.Data["tool"].(string)
+		callID, _ := ev.Data["tool_call_id"].(string)
+		command, _ := ev.Data["command"].(string)
 		if name != "" {
 			m.toolNames = append(m.toolNames, name)
 		}
-		if line := RenderEvent(m.opts, ev); line != "" {
-			m.history = append(m.history, line)
+		if m.actIndex == nil {
+			m.actIndex = map[string]int{}
 		}
-	case "tool.end":
-		// Render the ⎿ result line under the call, as the reference does,
-		// including the line-numbered content preview when the tool produced
-		// file content.
-		if summary, _ := ev.Data["summary"].(string); summary != "" {
-			var detail []string
-			if raw, ok := ev.Data["preview"].([]any); ok {
-				for _, v := range raw {
-					if line, ok := v.(string); ok {
-						detail = append(detail, line)
-					}
-				}
+		m.actIndex[callID] = len(m.toolActs)
+		m.toolActs = append(m.toolActs, toolAct{Name: name, Command: command})
+		if t := strings.ToLower(name); (t == "task" || t == "delegate") && callID != "" {
+			// The row is drawn from subagent.* events at view time.
+			if m.agentRows == nil {
+				m.agentRows = map[string]*agentRow{}
 			}
-			m.history = append(m.history, RenderToolResult(m.opts, summary, detail))
+			desc := toolPreviewN(name, ev.Data, 200)
+			m.agentRows[callID] = &agentRow{CallID: callID, Description: desc, Started: time.Now()}
+			m.history = append(m.history, agentRowMarker(callID))
+			break
 		}
+		// The header fills the window and ends in "…" when cut.
+		avail := m.contentWidth() - len(toolDisplayName(name)) - 5
+		m.history = append(m.history, RenderTool(m.opts, name, toolPreviewN(name, ev.Data, max(10, avail))))
+	case "tool.end":
+		callID, _ := ev.Data["tool_call_id"].(string)
+		summary, _ := ev.Data["summary"].(string)
+		isErr, _ := ev.Data["is_error"].(bool)
+		failed := isErr || strings.HasPrefix(summary, "Error")
+		if i, ok := m.actIndex[callID]; ok && failed {
+			m.toolActs[i].Failed = true
+		}
+		if r := m.agentRows[callID]; r != nil {
+			r.Ended, r.Summary = true, summary
+			if strings.HasPrefix(summary, "Backgrounded") {
+				r.Background = true
+			}
+			break
+		}
+		// The ⎿ block under the call, as the reference: the summary, then
+		// file previews or the command's output, stderr in red.
+		if summary != "" {
+			detail := append(anyStrings(ev.Data["preview"]), anyStrings(ev.Data["output"])...)
+			more, _ := ev.Data["more"].(float64)
+			m.history = append(m.history, RenderToolBlock(m.opts, summary, detail, anyStrings(ev.Data["stderr"]), int(more), failed))
+		}
+	case "subagent.progress":
+		m.applyAgentRowEvent(ev)
 	case "subagent.started", "subagent.finished":
+		m.applyAgentRowEvent(ev)
 		m.applySubagentEvent(ev)
 		return m, tea.Batch(m.readEvent(), m.ensurePolling())
 	case "model.delta":
@@ -835,7 +890,7 @@ func (m *model) finishTurn(final *core.Event, res *client.TaskResult, err error)
 	if output == "" {
 		output = "task completed"
 	}
-	summary := ToolSummary(m.tools, m.toolNames)
+	summary := TurnSummary(m.toolActs)
 	m.history = append(m.history,
 		RenderStatusSummary(m.opts, "Thought", elapsed, summary)+
 			RenderAssistant(m.opts, output, m.contentWidth())+
@@ -922,6 +977,9 @@ func (m model) layout() (string, []footerSpan) {
 		if m.panelFocus {
 			fs.Hint = m.panelHint()
 		}
+		if m.shellMode {
+			fs.Hint = m.styles.accent.Render("! for shell mode")
+		}
 		if !m.exitArmed.IsZero() {
 			fs.Hint = m.styles.yellow.Render("Press Ctrl-C again to exit")
 		}
@@ -959,6 +1017,10 @@ func (m model) bodyView(avail int, _ string) string {
 		// The header is drawn at view time so it fits the window and shows
 		// the current model after /model.
 		body = strings.Replace(strings.Join(m.history, ""), headerMarker, RenderHeader(m.opts, m.contentWidth()), 1)
+		body = m.expandAgentRows(body)
+		if m.shellRunning {
+			body += "  " + m.styles.dim.Render("⎿  Running…") + "\n"
+		}
 		if m.running {
 			body += m.liveView()
 		}

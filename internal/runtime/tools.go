@@ -29,6 +29,17 @@ type DelegationOptions struct {
 	Description string
 	// Background is true when the parent did not wait for the child.
 	Background bool
+	// ToolCallID is the parent's tool call that spawned the child, so
+	// subagent.* events can be tied to the call's row in a client.
+	ToolCallID string
+}
+
+type toolCallIDKey struct{}
+
+// toolCallIDFrom returns the id of the tool call being dispatched on ctx.
+func toolCallIDFrom(ctx context.Context) string {
+	id, _ := ctx.Value(toolCallIDKey{}).(string)
+	return id
 }
 
 type delegationOptionsKey struct{}
@@ -151,7 +162,7 @@ func (r *toolRegistry) dispatch(ctx context.Context, call model.ToolCall) toolRe
 	if !json.Valid(raw) {
 		return errorResult("arguments for %s are not valid JSON", call.Name)
 	}
-	return t.exec(ctx, raw)
+	return t.exec(context.WithValue(ctx, toolCallIDKey{}, call.ID), raw)
 }
 
 // decodeArgs decodes arguments into a typed struct, rejecting unknown fields

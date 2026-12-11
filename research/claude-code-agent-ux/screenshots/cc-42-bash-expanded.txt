@@ -1,0 +1,60 @@
+     8: docs/ARCHITECTURE.md
+     9: docs/BRANCHING.md
+     10: docs/DECISIONS.md
+     11: docs/DEPLOYMENT.md
+     12: docs/EXTENDING.md
+     13: docs/IMPLEMENTATION.md
+     14: docs/OPERATIONS.md
+     15: docs/README.md
+     16: docs/api.md
+     17: docs/configuration.md
+     18: docs/protocol.md
+     19: docs/tui-reference.md
+     20: docs/tui.md
+     21: evidence/05-tui-vs-claude-code.md
+     22: evidence/10-tui-mission-report.md
+     23: evidence/18-delegation-validation.md
+     24: evidence/24-delegation-final-validation.md
+     25: evidence/27-tui-parity-audit.md
+     26: evidence/28-subagent-lifecycle-verified.md
+     27: evidence/31-goal-verification.md
+     28: evidence/README.md
+     29: extracted/01_freehand_paper_summary.md
+     30: extracted/02_agent_api_freehand_synthesis.md
+     31: extracted/03_distributed_agent_session_fabric.md
+  ⎿  Allowed by auto mode
+
+∷ Auto mode's built-in safety check ends by February 16, 2027. After that, actions that need a check ask you
+  first or don't run. This session uses the built-in check because the server-side check isn't getting through
+  localhost:4000. Auto mode will need a Claude model. Otherwise, use another permission mode. To keep auto mode,
+  ask whoever runs localhost:4000 to pass the check through:
+  https://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through
+
+● Bash(seq 1 12)
+  ⎿  1
+     2
+     3
+     4
+     5
+     6
+     7
+     8
+     9
+     10
+     11
+     12
+
+● Bash(true)
+  ⎿  (No output)
+
+● Bash(ls /definitely-not-here)
+  ⎿  Error: Exit code 2
+     ls: cannot access '/definitely-not-here': No such file or directory
+
+                                                                                                    01:10 PM gpt-6-luna
+● done
+
+✻ Brewed for 26s · done 1:10 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Showing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts            verbose

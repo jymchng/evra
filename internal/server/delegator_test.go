@@ -506,3 +506,20 @@ func TestDelegatorAnnouncesFailure(t *testing.T) {
 		t.Fatalf("error = %q", msg)
 	}
 }
+
+func TestChildProgressCountsToolCalls(t *testing.T) {
+	t.Parallel()
+	p := &childProgress{}
+	if _, ok := p.observe(core.Event{Type: "context.usage", Data: map[string]any{"tokens": 900}}); ok {
+		t.Fatal("usage event announced")
+	}
+	f, ok := p.observe(core.Event{Type: "tool.start", Data: map[string]any{"tool": "bash", "command": "ls"}})
+	if !ok || f["tool_uses"] != 1 || f["tool"] != "bash" || f["command"] != "ls" || f["tokens"] != int64(900) {
+		t.Fatalf("progress %v %v", f, ok)
+	}
+	p.observe(core.Event{Type: "tool.start", Data: map[string]any{"tool": "read_file"}})
+	p.observe(core.Event{Type: "task.completed", Data: map[string]any{"used_tokens": int64(4200)}})
+	if tot := p.totals(); tot["tool_uses"] != 2 || tot["tokens"] != int64(4200) {
+		t.Fatalf("totals %v", tot)
+	}
+}

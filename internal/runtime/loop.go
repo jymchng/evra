@@ -376,7 +376,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			toolStart := now()
 			out := st.tools.dispatch(runCtx, call)
 			payload := capToolPayload(out.encode(), e.toolOutputBudget(&cfg))
-			e.emit(&cfg, "tool.end", map[string]any{
+			endData := map[string]any{
 				"tool_call_id": call.ID,
 				"tool":         call.Name,
 				"name":         call.Name,
@@ -389,7 +389,11 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 				// A short, line-numbered preview powers the reference's ⎿ block
 				// under Write/Edit results. Bounded so the event stays small.
 				"preview": resultPreview(call.Name, call.Arguments, out),
-			})
+			}
+			for k, v := range shellPreview(call.Name, out) {
+				endData[k] = v
+			}
+			e.emit(&cfg, "tool.end", endData)
 			if out.IsError {
 				toolErrored = true
 			}
@@ -724,11 +728,20 @@ func resultSummary(tool string, out toolResult) string {
 		path, _ := out.Data["path"].(string)
 		return "Updated " + path
 	case "bash", "shell", "exec", "command", "run":
+		// As Claude Code: the first line of output, "(No output)", or the
+		// exit code of a failure; the rest arrives as shellPreview lines.
 		code, _ := out.Data["exit_code"].(int)
-		if code == 0 {
-			return "Command completed"
+		if code != 0 {
+			return fmt.Sprintf("Error: Exit code %d", code)
 		}
-		return fmt.Sprintf("Command exited with code %d", code)
+		stdout, _ := out.Data["stdout"].(string)
+		if lines := outputLines(stdout); len(lines) > 0 {
+			return lines[0]
+		}
+		if stderr, _ := out.Data["stderr"].(string); len(outputLines(stderr)) > 0 {
+			return "(No output on stdout)"
+		}
+		return "(No output)"
 	case "task", "delegate":
 		// Mirrors the reference: a background spawn reports
 		// "Backgrounded agent (↓ to manage …)"; a waited-on child reports Done.
@@ -823,8 +836,9 @@ func commandPreview(tool, rawArgs string) string {
 	}
 	for _, key := range []string{"command", "path", "action", "agent_id"} {
 		if v, ok := args[key].(string); ok && v != "" {
-			if len(v) > 120 {
-				return v[:120] + "…"
+			// Clients clip to their width; this only bounds the event.
+			if r := []rune(v); len(r) > 400 {
+				return string(r[:400]) + "…"
 			}
 			return v
 		}
@@ -934,4 +948,61 @@ func promptCache(cfg *Config) model.PromptCache {
 		}
 	}
 	return pc
+}
+
+// shellPreviewLines bounds the output lines echoed under a shell result.
+const shellPreviewLines = 12
+
+// shellPreview carries a shell command's output for the ⎿ block: the
+// stdout lines after the summary's first one ("output"), stderr lines
+// ("stderr", shown in red) and how many lines were left out ("more").
+func shellPreview(tool string, out toolResult) map[string]any {
+	switch strings.ToLower(tool) {
+	case "bash", "shell", "exec", "command", "run":
+	default:
+		return nil
+	}
+	if out.IsError {
+		return nil
+	}
+	code, _ := out.Data["exit_code"].(int)
+	stdout, _ := out.Data["stdout"].(string)
+	stderr, _ := out.Data["stderr"].(string)
+	so, se := outputLines(stdout), outputLines(stderr)
+	if code == 0 && len(so) > 0 {
+		so = so[1:] // the first line is the summary
+	}
+	more := 0
+	room := shellPreviewLines
+	if len(so) > room {
+		more += len(so) - room
+		so = so[:room]
+	}
+	room -= len(so)
+	if room < 2 && len(se) > 0 {
+		room = 2 // always show the start of an error
+	}
+	if len(se) > room {
+		more += len(se) - room
+		se = se[:room]
+	}
+	return map[string]any{"output": so, "stderr": se, "more": more}
+}
+
+// outputLines splits command output into display lines, dropping the
+// trailing newline and clipping very long lines.
+func outputLines(s string) []string {
+	s = strings.TrimRight(s, "\n")
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		l = strings.TrimRight(l, "\r")
+		if r := []rune(l); len(r) > 400 {
+			l = string(r[:400]) + "…"
+		}
+		lines[i] = l
+	}
+	return lines
 }

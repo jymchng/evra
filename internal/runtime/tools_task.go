@@ -178,7 +178,7 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 			if args.Wait != nil {
 				wait = *args.Wait
 			}
-			opts := DelegationOptions{Description: args.Description, Background: !wait}
+			opts := DelegationOptions{Description: args.Description, Background: !wait, ToolCallID: toolCallIDFrom(ctx)}
 			ctx = WithDelegationOptions(ctx, opts)
 			if !wait {
 				go func() {
