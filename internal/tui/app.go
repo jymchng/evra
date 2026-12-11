@@ -513,7 +513,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case turnErrMsg:
 		m.running = false
 		m.err = msg.err
-		m.history = append(m.history, m.styles.red.Render("✗ "+msg.err.Error())+"\n\n")
+		m.history = append(m.history, m.errorLine(msg.err.Error()))
 		return m, nil
 	}
 
@@ -756,7 +756,7 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		msg, _ := ev.Data["error"].(string)
 		m.running = false
 		m.closeStream()
-		m.history = append(m.history, m.styles.red.Render("✗ "+msg)+"\n\n")
+		m.history = append(m.history, m.errorLine(msg))
 		return m, m.readEvent()
 	case "task.cancelled":
 		m.running = false
@@ -788,7 +788,7 @@ func (m *model) finishTurn(final *core.Event, res *client.TaskResult, err error)
 	m.running = false
 	m.closeStream()
 	if err != nil {
-		m.history = append(m.history, m.styles.red.Render("✗ "+err.Error())+"\n\n")
+		m.history = append(m.history, m.errorLine(err.Error()))
 		return
 	}
 	output := m.answer
@@ -1125,4 +1125,19 @@ func nextMode(m core.AutonomyMode) core.AutonomyMode {
 		}
 	}
 	return core.ModeAutonomous
+}
+
+// errorLine renders a failure for the transcript, wrapped to the screen with
+// a hanging indent so the whole reason stays readable (a long provider error
+// used to run off the right edge).
+func (m model) errorLine(text string) string {
+	w := m.contentWidth()
+	if w <= 0 {
+		w = 80
+	}
+	lines := strings.Split(wrapPrompt(strings.TrimSpace(text), w), "\n")
+	for i, l := range lines {
+		lines[i] = m.styles.red.Render(l)
+	}
+	return m.styles.red.Render("✗ ") + strings.Join(lines, "\n") + "\n\n"
 }

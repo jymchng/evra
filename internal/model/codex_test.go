@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -70,5 +71,16 @@ func TestOpenAIExactBaseURLAndListModels(t *testing.T) {
 	}
 	if len(ids) != 2 || ids[0] != "a-model" || paths[0] != "/v1beta/openai/models" {
 		t.Fatalf("ids %v paths %v", ids, paths)
+	}
+}
+
+func TestCodexHTTPErrorNamesTheCause(t *testing.T) {
+	err := codexHTTPError(400, "gpt-5", []byte(`{"error":{"message":"The model gpt-5 does not exist or you do not have access to it.","type":"invalid_request_error","code":"model_not_found"}}`))
+	if s := err.Error(); !strings.Contains(s, `model "gpt-5" is not available`) || !strings.Contains(s, "/model") {
+		t.Fatalf("err = %v", err)
+	}
+	err = codexHTTPError(400, "x", []byte(`{"detail":"Instructions are not valid"}`))
+	if s := err.Error(); !strings.Contains(s, "Instructions are not valid") {
+		t.Fatalf("err = %v", err)
 	}
 }

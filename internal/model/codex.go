@@ -131,8 +131,7 @@ func (c *Codex) Complete(ctx context.Context, req Request) (*Response, error) {
 		if resp.StatusCode == http.StatusBadRequest && isContextOverflow(string(snippet)) {
 			return nil, fmt.Errorf("%w: %s", ErrContextOverflow, snippet)
 		}
-		return nil, fmt.Errorf("chatgpt: HTTP %d (content-type %q): %s",
-			resp.StatusCode, resp.Header.Get("Content-Type"), strings.TrimSpace(string(snippet)))
+		return nil, codexHTTPError(resp.StatusCode, modelName, snippet)
 	}
 	return parseCodexStream(resp.Body, modelName)
 }
@@ -358,4 +357,49 @@ func truncateStr(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+// codexHTTPError turns a failed Codex response into a sentence that names the
+// cause. The endpoint answers {"error":{"message","code",...}} or
+// {"detail": ...}; a model outside the plan's catalogue is the common case
+// (measured: 400 model_not_found / model_not_in_accessible_catalog).
+func codexHTTPError(status int, modelName string, body []byte) error {
+	var e struct {
+		Detail any `json:"detail"`
+		Error  *struct {
+			Message string `json:"message"`
+			Code    string `json:"code"`
+			Type    string `json:"type"`
+			Param   string `json:"param"`
+		} `json:"error"`
+	}
+	msg, code := strings.TrimSpace(string(body)), ""
+	if json.Unmarshal(body, &e) == nil {
+		switch {
+		case e.Error != nil:
+			msg, code = e.Error.Message, e.Error.Code
+			if code == "" {
+				code = e.Error.Type
+			}
+		case e.Detail != nil:
+			if d, ok := e.Detail.(string); ok {
+				msg = d
+			} else if b, err := json.Marshal(e.Detail); err == nil {
+				msg = string(b)
+			}
+		}
+	}
+	lower := strings.ToLower(code + " " + msg)
+	switch {
+	case strings.Contains(lower, "model_not_found") || strings.Contains(lower, "not_in_accessible_catalog") ||
+		(strings.Contains(lower, "model") && strings.Contains(lower, "not supported")):
+		return fmt.Errorf("chatgpt: model %q is not available on this ChatGPT plan (HTTP %d %s). "+
+			"Pick one your account offers with /model: %s", modelName, status, code, truncateStr(msg, 300))
+	case status == http.StatusUnauthorized:
+		return fmt.Errorf("chatgpt: the ChatGPT session was refused (HTTP 401): %s. Run `onlybash auth login chatgpt`", truncateStr(msg, 300))
+	}
+	if code != "" {
+		return fmt.Errorf("chatgpt: HTTP %d %s: %s", status, code, truncateStr(msg, 600))
+	}
+	return fmt.Errorf("chatgpt: HTTP %d: %s", status, truncateStr(msg, 600))
 }
