@@ -160,6 +160,11 @@ POST /v1/agents/research-agent/tasks
 → 202 { "task_id": "tsk_...", "state": "CREATED" }
 ```
 
+## Session titles
+
+`PATCH /v1/sessions/{session_id}` with `{"title":"tests run"}` renames a
+session (the hub's ctrl+r); `""` clears it. Sessions carry `title` when set.
+
 ## Goals (`/goal`)
 
 `POST /v1/sessions/{session_id}/goal/check` with `{"goal":"<condition>"}`

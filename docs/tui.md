@@ -157,7 +157,7 @@ fallback, no box drawing).
 | `Esc` | Close the slash menu or help; interrupt the running turn; while viewing a live agent, stop it (otherwise return to main). |
 | `↑` / `↓` | Scroll history; navigate the slash menu while it is open. |
 | `↓` (empty prompt) | Focus the agent panel. There: `↑`/`↓` select, `Enter` views, `x` stops a live agent or dismisses a finished row, `Esc` returns to the prompt. |
-| `←` (empty prompt) | Open the agent hub (sessions grouped Needs input / Working / Completed). |
+| `←` (empty prompt) | Open the agent hub (sessions grouped Needs input / Working / Completed). There, as in Claude Code: `ctrl+r` renames the selected session in place (enter to save, esc to cancel; stored as the session's `title`), `space` opens a reply box under the list (the session's latest line, `waiting 2s`, `❯ reply`; enter sends the reply as that session's next turn without leaving the hub, space or esc closes it), `ctrl+x` stops, enter opens. |
 | `Ctrl+O` | View the most recently spawned subagent. |
 | `Ctrl+X Ctrl+K` | Stop all live agents. |
 | `Tab` | Complete the highlighted slash command. |
@@ -212,7 +212,7 @@ All commands call the real API; none are decorative:
 | `/usage` (`/cost`) | The Settings sheet on Usage: a context-window bar, then the session's estimated cost, API and wall durations, turns and tokens. Stats lists the session's tool calls by tool. |
 | `/mcp` | The **MCP servers** panel: servers grouped as Local / Project (`.mcp.json`) / User, `✔ name  N tools`, `⚠ needs approval`, `✘ failed`; Enter opens a server's page (Status, Scope, Config, Command or URL, Capabilities, Error) with View tools, Approve / Deny / Disable in this project, Reconnect, Back. `/mcp approve\|deny NAME` still works. |
 | `/clear` | Clear the visible transcript and restore the header. |
-| `/quit` | Exit onlybash. |
+| `/exit`, `/quit` | Exit OnlyBash. |
 
 ## Working-state animation
 

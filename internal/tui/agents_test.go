@@ -583,3 +583,37 @@ func TestHubSpaceIsSingle(t *testing.T) {
 		t.Fatalf("input %q", m.overlay.input)
 	}
 }
+
+func TestHubRenameAndReply(t *testing.T) {
+	t.Parallel()
+	m := agentModel()
+	m.width, m.height = 100, 40
+	m = update(t, m, agentHubLoadedMsg{sessions: []hubSession{
+		{Current: true},
+		{SessionID: "ses_2", AgentID: "agt_2", Name: "helper", Brief: "fix the tests", State: core.TaskCompleted},
+	}})
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyDown}, tea.KeyMsg{Type: tea.KeyCtrlR})
+	if !m.overlay.renaming || m.overlay.renameText != "helper" {
+		t.Fatalf("rename: %+v", m.overlay)
+	}
+	if v := m.View(); !strings.Contains(v, "helper█") || !strings.Contains(v, "enter to save · esc to cancel") {
+		t.Fatalf("rename view:\n%s", v)
+	}
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyCtrlU}, keyMsg("tests"), tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}, keyMsg("run"), tea.KeyMsg{Type: tea.KeyEnter})
+	if m.overlay.renaming || hubDisplayName(m.overlay.sessions[1]) != "tests run" {
+		t.Fatalf("renamed: %+v", m.overlay.sessions[1])
+	}
+	m = update(t, m, tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}})
+	v := m.View()
+	if !m.overlay.replying || !strings.Contains(v, "│ fix the tests") || !strings.Contains(v, "❯ reply") || !strings.Contains(v, "enter to open · space to close") {
+		t.Fatalf("reply box:\n%s", v)
+	}
+	m = update(t, m, keyMsg("again"))
+	if v := m.View(); !strings.Contains(v, "❯ again█") || !strings.Contains(v, "enter to send · esc to close") {
+		t.Fatalf("typing:\n%s", v)
+	}
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.overlay == nil || m.overlay.replying {
+		t.Fatal("esc should close only the box")
+	}
+}

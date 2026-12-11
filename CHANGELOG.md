@@ -18,6 +18,10 @@ All notable changes to this project are documented here. The format follows
   /v1/shells/{id}`, `POST /v1/shells/{id}/kill`, `POST
   /v1/tasks/{id}/background`.
 
+- **Agents hub**: `ctrl+r` renames a session in place and `space` opens a
+  reply box that sends the next turn without leaving the hub, as Claude
+  Code's. API: `PATCH /v1/sessions/{id}` `{"title":…}`; sessions carry
+  `title`. `/exit` joins `/quit`.
 - **`/goal`**, as Claude Code's: set a condition, the agent works toward
   it, and after each turn the server checks it against the conversation
   (`POST /v1/sessions/{id}/goal/check`); not met → the reason goes back and

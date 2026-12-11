@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -32,6 +34,7 @@ func (s *Server) mountSessionRoutes(r chi.Router) {
 	r.Post("/agents/{agent_id}/sessions", s.createSession)
 	r.Get("/sessions", s.listSessions)
 	r.Get("/sessions/{session_id}", s.getSession)
+	r.Patch("/sessions/{session_id}", s.patchSession)
 	r.Get("/sessions/{session_id}/transcript", s.getTranscript)
 	r.Put("/sessions/{session_id}/transcript", s.putTranscript)
 	r.Post("/sessions/{session_id}/compact", s.compactSession)
@@ -317,4 +320,44 @@ func (s *Server) putTranscript(w http.ResponseWriter, r *http.Request) {
 	sess.UpdatedAt = core.Now()
 	_ = s.deps.Store.UpdateSession(r.Context(), sess, sess.Version)
 	writeJSON(w, http.StatusOK, payload)
+}
+
+// patchSession renames a session: {"title":"…"} ("" clears it).
+func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r, "session_id")
+	var in struct {
+		Title *string `json:"title"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	if in.Title == nil {
+		respondError(w, r, errBadRequest("title is required"))
+		return
+	}
+	title := strings.TrimSpace(*in.Title)
+	if len(title) > 120 {
+		respondError(w, r, errBadRequest("title must be at most 120 characters"))
+		return
+	}
+	// Retry on a concurrent heartbeat bumping the version.
+	for attempt := 0; ; attempt++ {
+		sess, err := s.deps.Store.GetSession(r.Context(), id)
+		if err != nil {
+			respondError(w, r, err)
+			return
+		}
+		sess.Title = title
+		err = s.deps.Store.UpdateSession(r.Context(), sess, sess.Version)
+		if err == nil {
+			sess.Version++
+			writeJSON(w, http.StatusOK, sess)
+			return
+		}
+		if !errors.Is(err, store.ErrConflict) || attempt >= 3 {
+			respondError(w, r, err)
+			return
+		}
+	}
 }

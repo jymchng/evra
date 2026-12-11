@@ -448,3 +448,8 @@ func (c *Client) ListMCP(ctx context.Context, projectDir string) (*MCPList, erro
 	}
 	return &out, nil
 }
+
+// RenameSession sets a session's title ("" clears it).
+func (c *Client) RenameSession(ctx context.Context, id, title string) error {
+	return c.do(ctx, "PATCH", "/v1/sessions/"+id, map[string]string{"title": title}, nil)
+}

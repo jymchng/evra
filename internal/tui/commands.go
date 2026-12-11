@@ -54,7 +54,7 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 		m.scroll = 0
 		m.history = append(m.history, headerMarker)
 		return nil
-	case "/quit":
+	case "/quit", "/exit":
 		return tea.Quit
 	default:
 		for _, c := range m.skillCmds {
