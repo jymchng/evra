@@ -354,6 +354,9 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 				// A short human-readable outcome powers the ⎿ result line in
 				// clients without shipping the whole payload.
 				"summary": resultSummary(call.Name, out),
+				// A short, line-numbered preview powers the reference's ⎿ block
+				// under Write/Edit results. Bounded so the event stays small.
+				"preview": resultPreview(call.Name, call.Arguments, out),
 			})
 			if out.IsError {
 				toolErrored = true
@@ -703,6 +706,46 @@ func resultSummary(tool string, out toolResult) string {
 	}
 	return "Done"
 }
+
+// resultPreview returns up to maxPreviewLines numbered lines of the content a
+// Write/Edit call produced, matching the reference's result block. Other tools
+// return nothing.
+func resultPreview(tool, rawArgs string, out toolResult) []string {
+	if out.IsError {
+		return nil
+	}
+	switch strings.ToLower(tool) {
+	case "write", "write_file", "edit", "str_replace":
+	default:
+		return nil
+	}
+	var args struct {
+		Content   string `json:"content"`
+		NewString string `json:"new_string"`
+	}
+	if err := json.Unmarshal([]byte(rawArgs), &args); err != nil {
+		return nil
+	}
+	body := args.Content
+	if body == "" {
+		body = args.NewString
+	}
+	if body == "" {
+		return nil
+	}
+	lines := strings.Split(strings.TrimRight(body, "\n"), "\n")
+	if len(lines) > maxPreviewLines {
+		lines = lines[:maxPreviewLines]
+	}
+	out2 := make([]string, 0, len(lines))
+	for i, l := range lines {
+		out2 = append(out2, fmt.Sprintf("%d %s", i+1, l))
+	}
+	return out2
+}
+
+// maxPreviewLines bounds the content echoed under a tool result.
+const maxPreviewLines = 8
 
 // pluralWord picks the singular or plural form for n.
 func pluralWord(n int, one, many string) string {
