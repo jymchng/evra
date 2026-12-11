@@ -343,51 +343,6 @@ func TestAbsorbEventsTracksActivity(t *testing.T) {
 	}
 }
 
-func TestTasksDialogGroups(t *testing.T) {
-	t.Parallel()
-	m := agentModel(
-		running("t1", "alpha", "Live work"),
-		finished("t2", "beta", "Just done", core.TaskCompleted, 5*time.Second),
-		finished("t3", "gamma", "Long ago", core.TaskCompleted, 5*time.Minute),
-	)
-	m.tasks = &tasksDialog{}
-	out := m.renderTasksDialog(100)
-	for _, want := range []string{"Background", "Running", "Live work", "Completed", "✔ Just done", "done · beta", "Earlier in this session (1)"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("dialog missing %q:\n%s", want, out)
-		}
-	}
-	if strings.Contains(out, "Long ago") {
-		t.Fatal("earlier group should start collapsed")
-	}
-	m = update(t, m, keyMsg("down"), keyMsg("down"))
-	if !strings.Contains(m.renderTasksDialog(100), "enter to show") {
-		t.Fatal("collapsed header hint missing")
-	}
-	m = update(t, m, keyMsg("enter"))
-	if out := m.renderTasksDialog(100); !strings.Contains(out, "Long ago") || !strings.Contains(out, "started 5m ago") {
-		t.Fatalf("expanded group:\n%s", out)
-	}
-	m = update(t, m, keyMsg("down"), keyMsg("enter"))
-	if m.tasks != nil || m.viewKey != "t3" {
-		t.Fatalf("enter on a row should view it: tasks=%v view=%q", m.tasks, m.viewKey)
-	}
-}
-
-func TestTasksDialogEmpty(t *testing.T) {
-	t.Parallel()
-	m := agentModel()
-	m.tasks = &tasksDialog{}
-	out := m.renderTasksDialog(80)
-	if !strings.Contains(out, "No tasks currently running") || !strings.Contains(out, "esc to close") {
-		t.Fatalf("empty dialog:\n%s", out)
-	}
-	m = update(t, m, keyMsg("esc"))
-	if m.tasks != nil {
-		t.Fatal("esc should close the dialog")
-	}
-}
-
 func TestMouseClickViewsAgentAndOpensHub(t *testing.T) {
 	t.Parallel()
 	m := agentModel(running("t1", "alpha", "Count words"))

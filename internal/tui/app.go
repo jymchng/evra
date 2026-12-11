@@ -51,25 +51,22 @@ type model struct {
 	history []string // committed transcript blocks
 	scroll  int      // lines scrolled up from the bottom
 
-	running   bool
-	taskID    string
-	started   time.Time
-	tools     int
-	toolNames []string
-	// delegatedAgents records the agent ids passed to `task` tool calls this
-	// turn, so `/subagents` can explain a list the server has not recorded yet.
-	delegatedAgents []string
-	lastTaskID      string
-	answer          string
-	tokens          int64
-	cost            float64
-	turn            int
-	interrupts      int
-	exitArmed       time.Time // first ctrl+c on an idle prompt; see exitWindow
-	stream          *client.EventStream
-	cancel          context.CancelFunc
-	err             error
-	showHelp        bool
+	running    bool
+	taskID     string
+	started    time.Time
+	tools      int
+	toolNames  []string
+	lastTaskID string
+	answer     string
+	tokens     int64
+	cost       float64
+	turn       int
+	interrupts int
+	exitArmed  time.Time // first ctrl+c on an idle prompt; see exitWindow
+	stream     *client.EventStream
+	cancel     context.CancelFunc
+	err        error
+	showHelp   bool
 
 	// Slash command menu state.
 	menuOpen    bool
@@ -89,13 +86,11 @@ type model struct {
 	viewKey       string            // task id (or session:<id>) on screen; "" = main
 	viewEntry     *subagentEntry    // snapshot of the viewed agent
 	view          *agentView        // its transcript
-	tasks         *tasksDialog      // the /tasks sheet, when open
 	picker        *modelPicker      // the /model sheet, when open
 	provider      string            // the agent's provider, as /model shows it
 	polling       bool              // an agentPollMsg tick is scheduled
 	loading       bool              // a tree fetch is in flight
 	chordX        bool              // ctrl+x pressed, awaiting ctrl+k
-	lastFinish    time.Time         // last background completion notice
 	stopRequested map[string]bool
 	files         []string
 	commandStart  time.Time
@@ -194,9 +189,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.picker != nil {
 			return m, m.handlePickerKey(msg)
-		}
-		if m.tasks != nil {
-			return m, m.handleTasksKey(key)
 		}
 		if m.panelFocus {
 			if cmd, ok := m.handlePanelKey(key); ok {
@@ -564,7 +556,6 @@ func (m *model) startTurn() {
 	m.started = time.Now()
 	m.tools = 0
 	m.toolNames = nil
-	m.delegatedAgents = nil
 	if m.taskID != "" {
 		m.lastTaskID = m.taskID
 	}
@@ -725,14 +716,6 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		if name != "" {
 			m.toolNames = append(m.toolNames, name)
 		}
-		// A `task` call delegates to a subagent; the event's command field
-		// carries the child agent id (see commandPreview in the runtime loop).
-		// Remember it so the operator can follow the delegation.
-		if strings.EqualFold(name, "task") {
-			if agentID, _ := ev.Data["command"].(string); agentID != "" {
-				m.delegatedAgents = append(m.delegatedAgents, agentID)
-			}
-		}
 		if line := RenderEvent(m.opts, ev); line != "" {
 			m.history = append(m.history, line)
 		}
@@ -881,9 +864,6 @@ func (m model) layout() (string, []footerSpan) {
 	if m.picker != nil {
 		// The /model sheet takes the prompt box's place.
 		bottom.WriteString(m.renderModelPicker(width, m.height))
-	} else if m.tasks != nil {
-		// The /tasks sheet takes the prompt box's place.
-		bottom.WriteString(m.renderTasksDialog(width))
 	} else {
 		// Stack completed paste rows above the live input line.
 		inputRows := append([]string{}, m.pasteHead...)
@@ -896,7 +876,6 @@ func (m model) layout() (string, []footerSpan) {
 			Agents:    m.agents,
 			Running:   m.running,
 			Manage:    panel != "" && !m.panelFocus,
-			TasksHint: !m.lastFinish.IsZero() && time.Since(m.lastFinish) < recentWindow,
 			EscToStop: viewed != nil && viewed.live() && viewed.TaskID != "",
 		}
 		if m.panelFocus {
@@ -1002,7 +981,6 @@ func (m model) helpView() string {
   ←            on an empty prompt: open the agent hub
   ctrl+o       view the latest subagent
   ctrl+x ctrl+k  stop all agents
-  /tasks       background agents, running and finished
   esc          interrupt the turn · stop the viewed agent · close help
   ?            toggle this help
 `

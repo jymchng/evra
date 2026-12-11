@@ -18,13 +18,7 @@ type slashCommand struct {
 // real operations against the Agent API; none are decorative.
 var slashCommands = []slashCommand{
 	{Name: "/help", Description: "Show Keyboard Shortcuts and Usage"},
-	{Name: "/agents", Description: "List Registered Agents"},
-	{Name: "/sessions", Description: "List Live Sessions"},
-	{Name: "/subagents", Description: "List Spawned Subagents"},
-	{Name: "/tasks", Description: "Show Background Agents and Their Status"},
-	{Name: "/watch", Description: "Stream Events for a Task"},
 	{Name: "/model", Description: "Choose a Provider and Model"},
-	{Name: "/mode", Description: "Cycle Autonomy Mode (Shift+Tab)"},
 	{Name: "/clear", Description: "Clear the Visible Transcript"},
 	{Name: "/quit", Description: "Exit OnlyBash"},
 }

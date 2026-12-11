@@ -249,7 +249,7 @@ func (m model) renderAgentPanel(width int) (string, []footerSpan) {
 		spans = append(spans, footerSpan{Line: k, Col: 0, End: lipgloss.Width(plainLine), Index: ri})
 	}
 	if hidden := len(agents) - (end - start); hidden > 0 {
-		more := fmt.Sprintf("  … +%d more · /tasks to see all", hidden)
+		more := fmt.Sprintf("  … +%d more", hidden)
 		b.WriteString(st.dim.Render(more) + "\n")
 	}
 	return b.String(), spans
@@ -425,7 +425,6 @@ func (m *model) viewAgent(e subagentEntry) tea.Cmd {
 	m.view = &agentView{loading: true}
 	m.scroll = 0
 	m.panelFocus = false
-	m.tasks = nil
 	m.overlay = nil
 	m.syncPlaceholder()
 	// Keep the selection on the viewed row, as the reference does.

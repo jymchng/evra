@@ -335,24 +335,3 @@ func TestInputIsBottomAnchored(t *testing.T) {
 		t.Fatalf("input frame at line %d: not bottom-anchored enough", ruleIdx)
 	}
 }
-
-func TestRenderSubagents(t *testing.T) {
-	t.Parallel()
-	got := RenderSubagents([]*core.Task{
-		{ID: "tsk_1", State: core.TaskCompleted, Input: "analyse x"},
-		{ID: "tsk_2", State: core.TaskRunning, Input: "compare y"},
-	})
-	if !strings.Contains(got, "completed") || !strings.Contains(got, "analyse x") {
-		t.Fatalf("missing child row:\n%s", got)
-	}
-	if !strings.Contains(got, "running") {
-		t.Fatalf("missing running child:\n%s", got)
-	}
-	// Task ids must not leak into the operator-facing listing.
-	if strings.Contains(got, "tsk_") {
-		t.Fatalf("listing exposes task ids:\n%s", got)
-	}
-	if empty := RenderSubagents(nil); !strings.Contains(empty, "No Subagents") {
-		t.Fatalf("empty case: %q", empty)
-	}
-}

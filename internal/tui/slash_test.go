@@ -118,15 +118,6 @@ func TestMenuNavigateAndSelect(t *testing.T) {
 	}
 }
 
-func TestExecModeCommand(t *testing.T) {
-	m := newModel(plainOpts())
-	before := m.opts.Mode
-	m.execCommand("/mode")
-	if m.opts.Mode == before {
-		t.Fatalf("mode did not change: %s", m.opts.Mode)
-	}
-}
-
 func TestExecClearCommand(t *testing.T) {
 	m := newModel(plainOpts())
 	m.width, m.height = 100, 30

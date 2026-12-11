@@ -1,7 +1,7 @@
 package tui
 
-// Agent UX: the agent panel under the footer, the in-place agent view, the
-// /tasks dialog and the agent hub. The interaction model follows the observed
+// Agent UX: the agent panel under the footer, the in-place agent view and
+// the agent hub. The interaction model follows the observed
 // Claude Code behaviour recorded in research/claude-code-agent-ux:
 //
 //   - A panel below the status line lists `main` plus every live subagent.
@@ -38,9 +38,6 @@ const (
 	maxPanelAgents = 6
 	// lingerFailed is how long failed or stopped rows stay in the panel.
 	lingerFailed = 30 * time.Second
-	// recentWindow keeps finished agents in /tasks' "Completed" group and
-	// keeps the "/tasks to see subagents" hint in the footer.
-	recentWindow = 30 * time.Second
 	// maxTreeDepth bounds the recursive child walk (matches the server's
 	// delegation depth cap).
 	maxTreeDepth = 4
@@ -407,7 +404,6 @@ func (m *model) noteTransition(old, cur subagentEntry, now time.Time) {
 		return
 	}
 	delete(m.stopRequested, cur.TaskID)
-	m.lastFinish = now
 	m.history = append(m.history, renderAgentNotice(m.styles, cur, now))
 }
 

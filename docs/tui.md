@@ -118,7 +118,6 @@ and specification live in `research/claude-code-agent-ux/`.
   session (it is "resumed by the user").
 * **Notices.** Background agents announce themselves in the main transcript:
   `● Agent "<description>" finished · 21s` (failed / was stopped variants).
-  The footer shows `/tasks to see subagents` for 30s afterwards.
 * **Hub.** `← N agents` counts other sessions at work or awaiting input
   (`← for agents` when none). `←` or a click opens the hub; typing there and
   pressing Enter starts a task in a new session.
@@ -134,14 +133,8 @@ All commands call the real API; none are decorative:
 | Command | Action |
 | --- | --- |
 | `/help` | Show keyboard shortcuts. |
-| `/agents` | List registered agents. |
-| `/sessions` | List live sessions. |
-| `/watch` | Stream events for a task id. |
 | `/model` | Choose a provider and model: every provider from `GET /v1/models` with its models underneath, ready providers first; type to filter, Enter switches this session's agent, Esc clears the filter then closes. Providers that need a key or sign-in are collapsed to one line saying what they need. |
-| `/mode` | Cycle the autonomy mode (same as shift+tab). |
 | `/clear` | Clear the visible transcript and restore the header. |
-| `/subagents` | List the subagents this session spawned (agent, state, brief). |
-| `/tasks` | Background-agent sheet: Running, Completed (last 30s), collapsible "Earlier in this session"; Enter views. |
 | `/quit` | Exit onlybash. |
 
 ## Working-state animation

@@ -410,24 +410,6 @@ func RenderToolResult(o Options, line string, detail []string) string {
 	return b.String()
 }
 
-// RenderSubagents renders a parent task's children as a compact list: state,
-// agent id and the first line of the child's input. An empty list is reported
-// explicitly so `/subagents` is never a silent no-op.
-// RenderSubagents lists the subagents a session spawned. Task ids are omitted:
-// they are an implementation detail, and the session is the unit an operator
-// reasons about. Each row leads with the agent, which is the durable identity.
-func RenderSubagents(tasks []*core.Task) string {
-	if len(tasks) == 0 {
-		return "No Subagents"
-	}
-	var b strings.Builder
-	for _, t := range tasks {
-		state := strings.ToLower(strings.ReplaceAll(string(t.State), "_", " "))
-		fmt.Fprintf(&b, "%s  %s  %s\n", state, t.AgentID, truncate(previewOneLine(t.Input), 50))
-	}
-	return strings.TrimRight(b.String(), "\n")
-}
-
 // RenderCost renders the dim per-turn summary line.
 func RenderCost(o Options, verb string, elapsed time.Duration, tokens int64, cost float64) string {
 	st := newStyles(o.Plain)
@@ -504,8 +486,6 @@ type footerState struct {
 	Running    bool
 	// Manage adds "↓ to manage" when the agent panel is showing.
 	Manage bool
-	// TasksHint adds "/tasks to see subagents" after a background finish.
-	TasksHint bool
 	// EscToStop replaces "esc to interrupt" while viewing a live agent.
 	EscToStop bool
 	// Hint, when set, replaces the status line (agent panel focus).
@@ -565,9 +545,6 @@ func footerStatusText(fs footerState) string {
 	}
 	glyph, modeWord := modeGlyph(mode)
 	parts := []string{fmt.Sprintf("%s %s mode on (shift+tab to cycle)", glyph, modeWord)}
-	if fs.TasksHint {
-		parts = append(parts, "/tasks to see subagents")
-	}
 	switch {
 	case fs.EscToStop:
 		parts = append(parts, "esc to stop")
