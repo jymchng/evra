@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -147,5 +149,136 @@ func TestRedactedHidesSecrets(t *testing.T) {
 	// The original must be untouched.
 	if c.APIKey != "sk-secret" {
 		t.Fatal("Redacted mutated the receiver")
+	}
+}
+
+func TestSettingsLayersAndEnv(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	for _, k := range []string{"ONLYBASH_PROVIDER", "ONLYBASH_MODEL", "ONLYBASH_API_KEY", "ONLYBASH_BASE_URL", "ONLYBASH_DATA_DIR"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("OB_TEST_FROM_SETTINGS", "")
+	_ = os.Unsetenv("OB_TEST_FROM_SETTINGS")
+	for _, kv := range [][2]string{
+		{"providers.gw.api", "openai"},
+		{"providers.gw.baseUrl", "http://localhost:4000/v1"},
+		{"providers.gw.apiKey", "k-123"},
+		{"providers.gw.headers.X-Team", "t1"},
+		{"providers.gw.discoverModels", "true"},
+		{"provider", "gw"},
+		{"model", "gpt-6-luna"},
+		{"env.OB_TEST_FROM_SETTINGS", "yes"},
+	} {
+		if err := SetSetting(kv[0], kv[1]); err != nil {
+			t.Fatalf("set %s: %v", kv[0], err)
+		}
+	}
+	if fi, err := os.Stat(filepath.Join(home, SettingsFile)); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("settings file mode: %v %v", fi, err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Provider != "gw" || cfg.Wire != "openai" || cfg.BaseURL != "http://localhost:4000/v1" ||
+		cfg.APIKey != "k-123" || cfg.Model != "gpt-6-luna" || cfg.Headers["X-Team"] != "t1" {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+	if _, ps, _ := cfg.LookupProvider("gw"); !ps.Discover() {
+		t.Fatal("discoverModels not stored as a bool")
+	}
+	if pc := cfg.ProviderConfig(); !pc.ExactBaseURL || string(pc.Wire) != "openai" {
+		t.Fatalf("provider config = %+v", pc)
+	}
+	if cfg.DataDir != home {
+		t.Fatalf("DataDir = %q, want home %q", cfg.DataDir, home)
+	}
+	if os.Getenv("OB_TEST_FROM_SETTINGS") != "yes" {
+		t.Fatal("settings env not applied")
+	}
+	// The real environment wins over settings.
+	t.Setenv("ONLYBASH_MODEL", "other")
+	if cfg, _ = Load(); cfg.Model != "other" {
+		t.Fatalf("env override: %q", cfg.Model)
+	}
+	if err := SetSetting("modle", "x"); err == nil {
+		t.Fatal("typo key accepted")
+	}
+}
+
+func TestRegistryProviderDefaults(t *testing.T) {
+	t.Setenv("ONLYBASH_HOME", t.TempDir())
+	t.Setenv("ONLYBASH_PROVIDER", "groq")
+	t.Setenv("ONLYBASH_MODEL", "")
+	t.Setenv("ONLYBASH_API_KEY", "")
+	t.Setenv("GROQ_API_KEY", "gsk")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.APIKey != "gsk" || cfg.KeySource != "$GROQ_API_KEY" || cfg.Model == "" || cfg.Wire != "openai" {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+	t.Setenv("ONLYBASH_PROVIDER", "nosuch")
+	if _, err := Load(); err == nil {
+		t.Fatal("unknown provider accepted")
+	}
+}
+
+func TestManagedSettingsWinAndDisable(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	for _, k := range []string{"ONLYBASH_PROVIDER", "ONLYBASH_MODEL", "ONLYBASH_API_KEY", "ONLYBASH_BASE_URL"} {
+		t.Setenv(k, "")
+	}
+	managed := filepath.Join(t.TempDir(), "managed-settings.json")
+	t.Setenv("ONLYBASH_MANAGED_SETTINGS", managed)
+	if err := SetSetting("provider", "openai"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(managed, []byte(`{"provider":"ollama","providers":{"xai":{"disabled":true}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Provider != "ollama" || !cfg.Configured("ollama") {
+		t.Fatalf("managed provider not applied: %q", cfg.Provider)
+	}
+	if _, _, ok := cfg.LookupProvider("grok"); ok {
+		t.Fatal("disabled provider still resolvable by alias")
+	}
+}
+
+func TestAPIKeyHelper(t *testing.T) {
+	t.Setenv("ONLYBASH_HOME", t.TempDir())
+	t.Setenv("ONLYBASH_PROVIDER", "")
+	t.Setenv("ONLYBASH_API_KEY", "")
+	if err := SetSetting("providers.vault.api", "openai"); err != nil {
+		t.Fatal(err)
+	}
+	_ = SetSetting("providers.vault.baseUrl", "http://127.0.0.1:9/v1")
+	_ = SetSetting("providers.vault.apiKeyHelper", "echo helper-key")
+	_ = SetSetting("provider", "vault")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.APIKey != "helper-key" || cfg.KeySource != "apiKeyHelper" {
+		t.Fatalf("key %q from %q", cfg.APIKey, cfg.KeySource)
+	}
+}
+
+func TestBuiltinProvidersParse(t *testing.T) {
+	s := BuiltinSettings()
+	for _, name := range []string{"anthropic", "openai", "chatgpt", "opencode", "commandcode", "ollama", "openrouter"} {
+		if _, p, ok := s.LookupProvider(name); !ok || p.API == "" {
+			t.Fatalf("built-in %s missing or without api", name)
+		}
+	}
+	if key, _, ok := s.LookupProvider("claude"); !ok || key != "anthropic" {
+		t.Fatal("alias claude does not resolve")
 	}
 }

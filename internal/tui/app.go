@@ -89,6 +89,8 @@ type model struct {
 	viewEntry     *subagentEntry    // snapshot of the viewed agent
 	view          *agentView        // its transcript
 	tasks         *tasksDialog      // the /tasks sheet, when open
+	picker        *modelPicker      // the /model sheet, when open
+	provider      string            // the agent's provider, as /model shows it
 	polling       bool              // an agentPollMsg tick is scheduled
 	loading       bool              // a tree fetch is in flight
 	chordX        bool              // ctrl+x pressed, awaiting ctrl+k
@@ -128,6 +130,7 @@ func newModel(o Options) model {
 
 		agentNames:    map[string]string{},
 		stopRequested: map[string]bool{},
+		provider:      o.Provider,
 	}
 	// Animation state: seed the verb and tip so the working view is complete
 	// from the first frame.
@@ -187,6 +190,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		key := msg.String()
 		if m.overlay != nil {
 			return m, m.handleHubKey(msg)
+		}
+		if m.picker != nil {
+			return m, m.handlePickerKey(msg)
 		}
 		if m.tasks != nil {
 			return m, m.handleTasksKey(key)
@@ -421,6 +427,30 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case agentActionMsg:
 		return m, m.applyAgentAction(msg)
+
+	case modelCatalogMsg:
+		if m.picker != nil {
+			m.picker.loading, m.picker.catalog, m.picker.err = false, msg.catalog, msg.err
+			for i, r := range m.selectableRows() {
+				if r.provider.Name == m.provider && r.model == m.opts.Model {
+					m.picker.sel = i
+				}
+			}
+		}
+		return m, nil
+
+	case modelSetMsg:
+		if msg.err != nil {
+			if m.picker != nil {
+				m.picker.status = "Could not switch: " + msg.err.Error()
+			}
+			return m, nil
+		}
+		m.picker = nil
+		m.opts.Model, m.provider = msg.model, msg.provider
+		m.history = append(m.history, m.styles.dim.Render(
+			fmt.Sprintf("  ⎿  Set model to %s (%s)", msg.model, msg.provider))+"\n\n")
+		return m, nil
 
 	case agentHubLoadedMsg:
 		if msg.err == nil {
@@ -838,7 +868,10 @@ func (m model) layout() (string, []footerSpan) {
 		}
 	}
 	var spans []footerSpan
-	if m.tasks != nil {
+	if m.picker != nil {
+		// The /model sheet takes the prompt box's place.
+		bottom.WriteString(m.renderModelPicker(width, m.height))
+	} else if m.tasks != nil {
 		// The /tasks sheet takes the prompt box's place.
 		bottom.WriteString(m.renderTasksDialog(width))
 	} else {

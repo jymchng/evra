@@ -52,8 +52,8 @@ func (e *Executor) Run(ctx context.Context, taskID string) error {
 		e.fail(ctx, task, fmt.Errorf("load agent %s: %w", task.AgentID, err))
 		return nil
 	}
-	if e.srv.Provider == nil {
-		e.fail(ctx, task, errors.New("no model provider configured"))
+	if _, err := e.srv.providerFor(agent.Provider); err != nil {
+		e.fail(ctx, task, err)
 		return nil
 	}
 
@@ -157,6 +157,12 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		e.report(out, "", err)
 		return
 	}
+	provider, err := s.providerFor(agent.Provider)
+	if err != nil {
+		e.fail(ctx, task, err)
+		e.report(out, "", err)
+		return
+	}
 	executor, err := e.executorFor(agent, ws)
 	if err != nil {
 		e.fail(ctx, task, err)
@@ -172,7 +178,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Session:        session,
 		Agent:          agent,
 		Task:           task,
-		Provider:       s.Provider,
+		Provider:       provider,
 		Executor:       executor,
 		Pricing:        model.DefaultPricing(agent.Model),
 		DefaultTimeout: 120 * time.Second,
@@ -486,3 +492,10 @@ func firstNonEmpty(vals ...string) string {
 
 // ensure json is referenced (events may carry arbitrary payloads).
 var _ = json.Marshal
+
+// Active is the number of tasks currently running.
+func (e *Executor) Active() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.inflight)
+}

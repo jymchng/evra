@@ -27,12 +27,7 @@ func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.
 	if modelName != "" {
 		cfg.Model = modelName
 	}
-	provider, err := model.NewFromConfig(model.ProviderConfig{
-		Name:    cfg.Provider,
-		Model:   cfg.Model,
-		APIKey:  cfg.APIKey,
-		BaseURL: cfg.BaseURL,
-	})
+	provider, err := model.NewFromConfig(cfg.ProviderConfig())
 	if err != nil {
 		fmt.Fprintln(stderr, "onlybash run --local:", err)
 		return 1

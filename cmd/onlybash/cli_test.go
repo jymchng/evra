@@ -72,14 +72,11 @@ func run(args ...string) (int, string, string) {
 	return code, out.String(), errb.String()
 }
 
-func TestCLINoArgsIsUsage(t *testing.T) {
+func TestCLIHelpIsUsage(t *testing.T) {
 	t.Parallel()
-	code, _, errOut := run()
-	if code != exitUsage {
-		t.Fatalf("code %d", code)
-	}
-	if !strings.Contains(errOut, "Usage:") {
-		t.Fatalf("missing usage: %q", errOut)
+	code, out, _ := run("help")
+	if code != exitOK || !strings.Contains(out, "Usage:") || !strings.Contains(out, "config") {
+		t.Fatalf("code %d out %q", code, out)
 	}
 }
 

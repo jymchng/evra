@@ -113,7 +113,7 @@ func (o *OpenAI) Complete(ctx context.Context, req Request) (*Response, error) {
 	if err != nil {
 		return nil, fmt.Errorf("openai: encode request: %w", err)
 	}
-	url := endpointURL(baseURLOr(o.cfg.BaseURL, "https://api.openai.com"), "v1", "chat/completions")
+	url := o.cfg.openaiURL("chat/completions")
 
 	client := clientOr(o.cfg.HTTPClient)
 	var resp *http.Response
@@ -126,9 +126,7 @@ func (o *OpenAI) Complete(ctx context.Context, req Request) (*Response, error) {
 			return nil, fmt.Errorf("openai: build request: %w", err)
 		}
 		httpReq.Header.Set("Content-Type", "application/json")
-		if o.cfg.APIKey != "" {
-			httpReq.Header.Set("Authorization", "Bearer "+o.cfg.APIKey)
-		}
+		o.cfg.setAuth(httpReq, "Authorization", true)
 
 		resp, err = client.Do(httpReq)
 		if err != nil {

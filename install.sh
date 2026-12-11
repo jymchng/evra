@@ -1,0 +1,100 @@
+#!/bin/sh
+# OnlyBash installer.
+#
+#   curl -fsSL https://raw.githubusercontent.com/jymchng/onlybash/main/install.sh | sh
+#
+# Downloads the latest release for this OS/arch from GitHub, verifies it
+# against the release's checksums.txt, and installs `onlybash` into
+# $ONLYBASH_INSTALL_DIR (default: ~/.local/bin). No sudo is used.
+#
+# Environment:
+#   ONLYBASH_VERSION      a tag to install, e.g. v0.8.13 (default: latest)
+#   ONLYBASH_INSTALL_DIR  where to put the binary (default: ~/.local/bin)
+#   GITHUB_TOKEN          optional, raises the GitHub API rate limit
+set -eu
+
+REPO="jymchng/onlybash"
+INSTALL_DIR="${ONLYBASH_INSTALL_DIR:-$HOME/.local/bin}"
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'onlybash install: %s\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "needs $1"; }
+
+need uname
+need tar
+if command -v curl >/dev/null 2>&1; then
+	fetch() { curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "$1"; }
+	fetch_to() { curl -fsSL -o "$2" "$1"; }
+elif command -v wget >/dev/null 2>&1; then
+	fetch() { wget -qO- "$1"; }
+	fetch_to() { wget -qO "$2" "$1"; }
+else
+	die "needs curl or wget"
+fi
+
+case "$(uname -s)" in
+	Linux) os=linux ;;
+	Darwin) os=darwin ;;
+	*) die "unsupported OS $(uname -s); on Windows download the .zip from https://github.com/$REPO/releases" ;;
+esac
+case "$(uname -m)" in
+	x86_64 | amd64) arch=amd64 ;;
+	arm64 | aarch64) arch=arm64 ;;
+	*) die "unsupported architecture $(uname -m)" ;;
+esac
+
+tag="${ONLYBASH_VERSION:-}"
+if [ -z "$tag" ]; then
+	tag=$(fetch "https://api.github.com/repos/$REPO/releases/latest" |
+		sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+	[ -n "$tag" ] || die "could not find the latest release (set ONLYBASH_VERSION=vX.Y.Z)"
+fi
+version="${tag#v}"
+archive="onlybash_${version}_${os}_${arch}.tar.gz"
+base="https://github.com/$REPO/releases/download/$tag"
+
+tmp=$(mktemp -d 2>/dev/null || mktemp -d -t onlybash)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+say "Downloading onlybash $tag ($os/$arch)…"
+fetch_to "$base/$archive" "$tmp/$archive" || die "download failed: $base/$archive"
+fetch_to "$base/checksums.txt" "$tmp/checksums.txt" || die "download failed: checksums.txt"
+
+want=$(awk -v f="$archive" '$2 == f { print $1 }' "$tmp/checksums.txt")
+[ -n "$want" ] || die "$archive is not listed in checksums.txt"
+if command -v sha256sum >/dev/null 2>&1; then
+	got=$(sha256sum "$tmp/$archive" | awk '{print $1}')
+elif command -v shasum >/dev/null 2>&1; then
+	got=$(shasum -a 256 "$tmp/$archive" | awk '{print $1}')
+else
+	die "needs sha256sum or shasum to verify the download"
+fi
+[ "$want" = "$got" ] || die "checksum mismatch for $archive (want $want, got $got)"
+
+tar -xzf "$tmp/$archive" -C "$tmp" onlybash 2>/dev/null || tar -xzf "$tmp/$archive" -C "$tmp"
+[ -f "$tmp/onlybash" ] || die "onlybash binary not found in $archive"
+
+mkdir -p "$INSTALL_DIR"
+install_target="$INSTALL_DIR/onlybash"
+cp "$tmp/onlybash" "$tmp/onlybash.new"
+chmod 755 "$tmp/onlybash.new"
+mv -f "$tmp/onlybash.new" "$install_target" 2>/dev/null ||
+	die "cannot write $install_target (set ONLYBASH_INSTALL_DIR to a writable directory)"
+
+say "✓ Installed $("$install_target" version 2>/dev/null || echo "onlybash $tag") to $install_target"
+case ":$PATH:" in
+	*":$INSTALL_DIR:"*) ;;
+	*) say ""
+	   say "Add it to your PATH:"
+	   say "  export PATH=\"$INSTALL_DIR:\$PATH\""
+	   ;;
+esac
+# A running daemon keeps the old binary until restarted.
+if "$install_target" status 2>/dev/null | grep -q '^daemon:  running'; then
+	"$install_target" restart >/dev/null 2>&1 && say "✓ Restarted the OnlyBash daemon"
+fi
+say ""
+say "Get started:"
+say "  onlybash auth login chatgpt        # use your ChatGPT subscription, or"
+say "  export ANTHROPIC_API_KEY=sk-...    # any provider: onlybash config providers"
+say "  onlybash                           # start the TUI"

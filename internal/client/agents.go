@@ -25,6 +25,7 @@ type AgentUpdate struct {
 	Name         *string               `json:"name,omitempty"`
 	Description  *string               `json:"description,omitempty"`
 	Model        *string               `json:"model,omitempty"`
+	Provider     *string               `json:"provider,omitempty"`
 	SystemPrompt *string               `json:"system_prompt,omitempty"`
 	Execution    *core.ExecutionConfig `json:"execution,omitempty"`
 	Version      int64                 `json:"version"`
@@ -350,4 +351,35 @@ func (c *Client) FabricSessions(ctx context.Context) ([]map[string]any, error) {
 // SendMessage sends an AMP envelope through the fabric.
 func (c *Client) SendMessage(ctx context.Context, m *core.Message) error {
 	return c.do(ctx, "POST", "/v1/fabric/messages", m, nil)
+}
+
+// ModelCatalog is GET /v1/models: every provider and its models.
+type ModelCatalog struct {
+	Provider  string           `json:"provider"`
+	Model     string           `json:"model"`
+	Providers []ProviderModels `json:"providers"`
+}
+
+// ProviderModels is one provider in the catalog.
+type ProviderModels struct {
+	Name         string   `json:"name"`
+	Title        string   `json:"title"`
+	Active       bool     `json:"active"`
+	Configured   bool     `json:"configured"`
+	Local        bool     `json:"local,omitempty"`
+	KeyEnv       []string `json:"key_env,omitempty"`
+	Auth         string   `json:"auth,omitempty"`
+	DefaultModel string   `json:"default_model,omitempty"`
+	Models       []string `json:"models"`
+	Source       string   `json:"source,omitempty"`
+	Error        string   `json:"error,omitempty"`
+}
+
+// ListModels returns the server's model catalog.
+func (c *Client) ListModels(ctx context.Context) (*ModelCatalog, error) {
+	var out ModelCatalog
+	if err := c.do(ctx, "GET", "/v1/models", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }

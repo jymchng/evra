@@ -1,0 +1,74 @@
+package model
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestCodexStreamWithoutContentType(t *testing.T) {
+	var got map[string]any
+	var hdr http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hdr = r.Header.Clone()
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &got)
+		// Measured: a successful stream may carry no content-type.
+		w.Header()["Content-Type"] = nil
+		_, _ = io.WriteString(w, "event: response.created\ndata: {\"type\":\"response.created\"}\n\n"+
+			"data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hel\"}\n\n"+
+			"data: {\"type\":\"response.output_text.delta\",\"delta\":\"lo\"}\n\n"+
+			"data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"name\":\"bash\",\"arguments\":\"{\\\"cmd\\\":\\\"ls\\\"}\",\"call_id\":\"c1\"}}\n\n"+
+			"data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":7,\"output_tokens\":3}}}\n\n")
+	}))
+	defer srv.Close()
+	p, err := NewFromConfig(ProviderConfig{Name: "chatgpt", Wire: WireCodex, Model: "gpt-5", BaseURL: srv.URL,
+		TokenSource: func(context.Context) (string, string, error) { return "tok", "acct", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := p.Complete(context.Background(), Request{System: "be brief",
+		Messages: []Message{{Role: RoleUser, Content: "hi"}},
+		Tools:    []ToolSchema{{Name: "bash", Parameters: map[string]any{"type": "object"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Message.Content != "Hello" || len(resp.Message.ToolCalls) != 1 || resp.Message.ToolCalls[0].ID != "c1" ||
+		resp.Usage.InputTokens != 7 || resp.StopReason != "tool_use" {
+		t.Fatalf("resp = %+v", resp)
+	}
+	if got["store"] != false || got["stream"] != true || got["instructions"] != "be brief" {
+		t.Fatalf("body = %v", got)
+	}
+	if hdr.Get("chatgpt-account-id") != "acct" || hdr.Get("Authorization") != "Bearer tok" || hdr.Get("openai-beta") == "" {
+		t.Fatalf("headers = %v", hdr)
+	}
+	tools := got["tools"].([]any)[0].(map[string]any)
+	if tools["type"] != "function" || tools["name"] != "bash" {
+		t.Fatalf("tools not flat: %v", tools)
+	}
+}
+
+func TestOpenAIExactBaseURLAndListModels(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if r.Header.Get("api-key") != "k" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[{"id":"b-model"},{"id":"a-model"}]}`)
+	}))
+	defer srv.Close()
+	ids, err := ListModels(context.Background(), ProviderConfig{Name: "gemini", Wire: WireOpenAI,
+		BaseURL: srv.URL + "/v1beta/openai", ExactBaseURL: true, APIKey: "k", AuthHeader: "api-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 || ids[0] != "a-model" || paths[0] != "/v1beta/openai/models" {
+		t.Fatalf("ids %v paths %v", ids, paths)
+	}
+}

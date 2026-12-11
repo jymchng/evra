@@ -24,8 +24,10 @@ type Options struct {
 	Client  *client.Client
 	AgentID string
 	Model   string
-	Mode    core.AutonomyMode
-	Version string
+	// Provider is the agent's provider (a settings provider name).
+	Provider string
+	Mode     core.AutonomyMode
+	Version  string
 	// Workspace is shown in the header block.
 	Workspace string
 	// Plain disables styling; it is forced when stdout is not a TTY or NO_COLOR

@@ -1,0 +1,361 @@
+package model
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+)
+
+// Codex is the ChatGPT-subscription provider: the Responses API served at
+// chatgpt.com/backend-api/codex, authenticated with a ChatGPT OAuth session
+// (`onlybash auth login chatgpt`). Measured requirements (2026-12-06):
+// store:false, stream:true, flat function tools, and the headers
+// chatgpt-account-id, openai-beta, originator and session_id. A successful
+// stream may carry no content-type, so the body decides how it is read.
+type Codex struct {
+	cfg       ProviderConfig
+	sessionID string
+}
+
+var _ Provider = (*Codex)(nil)
+
+// CodexBaseURL is the ChatGPT Codex backend.
+const CodexBaseURL = "https://chatgpt.com/backend-api/codex"
+
+// NewCodex builds the provider. cfg.TokenSource is required.
+func NewCodex(cfg ProviderConfig) (*Codex, error) {
+	if cfg.TokenSource == nil {
+		return nil, errors.New("chatgpt: not signed in; run `onlybash auth login chatgpt`")
+	}
+	if strings.TrimSpace(cfg.Model) == "" {
+		return nil, errors.New("chatgpt: a model is required (pick one with /model)")
+	}
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	id := hex.EncodeToString(b)
+	id = id[0:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:32]
+	return &Codex{cfg: cfg, sessionID: id}, nil
+}
+
+// Name identifies the provider.
+func (c *Codex) Name() string { return "chatgpt" }
+
+func (c *Codex) base() string { return baseURLOr(c.cfg.BaseURL, CodexBaseURL) }
+
+func (c *Codex) headers(ctx context.Context, r *http.Request) error {
+	tok, account, err := c.cfg.TokenSource(ctx)
+	if err != nil {
+		return fmt.Errorf("chatgpt: %w", err)
+	}
+	r.Header.Set("Authorization", "Bearer "+tok)
+	r.Header.Set("chatgpt-account-id", account)
+	r.Header.Set("openai-beta", "responses=experimental")
+	r.Header.Set("originator", "codex_cli_rs")
+	r.Header.Set("session_id", c.sessionID)
+	for k, v := range c.cfg.Headers {
+		r.Header.Set(k, v)
+	}
+	return nil
+}
+
+type codexItem struct {
+	Type      string           `json:"type"`
+	Role      string           `json:"role,omitempty"`
+	Content   []codexContent   `json:"content,omitempty"`
+	Name      string           `json:"name,omitempty"`
+	Arguments string           `json:"arguments,omitempty"`
+	CallID    string           `json:"call_id,omitempty"`
+	Output    *string          `json:"output,omitempty"`
+	Extra     *json.RawMessage `json:"-"`
+}
+
+type codexContent struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+// Complete performs one turn.
+func (c *Codex) Complete(ctx context.Context, req Request) (*Response, error) {
+	modelName := req.Model
+	if modelName == "" {
+		modelName = c.cfg.Model
+	}
+	body := map[string]any{
+		"model":               modelName,
+		"instructions":        req.System,
+		"input":               codexInput(req.Messages),
+		"stream":              true,
+		"store":               false,
+		"tool_choice":         "auto",
+		"parallel_tool_calls": false,
+	}
+	if len(req.Tools) > 0 {
+		tools := make([]map[string]any, 0, len(req.Tools))
+		for _, t := range req.Tools {
+			tools = append(tools, map[string]any{
+				"type": "function", "name": t.Name, "description": t.Description,
+				"strict": false, "parameters": t.Parameters,
+			})
+		}
+		body["tools"] = tools
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("chatgpt: encode request: %w", err)
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base()+"/responses", bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "text/event-stream")
+	if err := c.headers(ctx, httpReq); err != nil {
+		return nil, err
+	}
+	resp, err := clientOr(c.cfg.HTTPClient).Do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("chatgpt: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 600))
+		if resp.StatusCode == http.StatusBadRequest && isContextOverflow(string(snippet)) {
+			return nil, fmt.Errorf("%w: %s", ErrContextOverflow, snippet)
+		}
+		return nil, fmt.Errorf("chatgpt: HTTP %d (content-type %q): %s",
+			resp.StatusCode, resp.Header.Get("Content-Type"), strings.TrimSpace(string(snippet)))
+	}
+	return parseCodexStream(resp.Body, modelName)
+}
+
+func codexInput(msgs []Message) []codexItem {
+	var in []codexItem
+	for _, m := range msgs {
+		switch m.Role {
+		case RoleSystem:
+			continue // sent as instructions
+		case RoleTool:
+			out := m.Content
+			in = append(in, codexItem{Type: "function_call_output", CallID: m.ToolCallID, Output: &out})
+		case RoleAssistant:
+			if m.Content != "" {
+				in = append(in, codexItem{Type: "message", Role: "assistant",
+					Content: []codexContent{{Type: "output_text", Text: m.Content}}})
+			}
+			for _, tc := range m.ToolCalls {
+				in = append(in, codexItem{Type: "function_call", Name: tc.Name, Arguments: tc.Arguments, CallID: tc.ID})
+			}
+		default:
+			in = append(in, codexItem{Type: "message", Role: "user",
+				Content: []codexContent{{Type: "input_text", Text: m.Content}}})
+		}
+	}
+	return in
+}
+
+// parseCodexStream reads the SSE body (or a whole JSON response, if the body
+// turns out to be one) into a Response.
+func parseCodexStream(r io.Reader, modelName string) (*Response, error) {
+	br := bufio.NewReaderSize(r, 64<<10)
+	peek, _ := br.Peek(1)
+	if len(peek) == 1 && peek[0] == '{' {
+		var whole struct {
+			Response json.RawMessage `json:"response"`
+		}
+		data, err := io.ReadAll(io.LimitReader(br, 32<<20))
+		if err != nil {
+			return nil, err
+		}
+		if json.Unmarshal(data, &whole) == nil && len(whole.Response) > 0 {
+			data = whole.Response
+		}
+		return codexFinal(data, modelName, "", nil)
+	}
+
+	var text strings.Builder
+	calls := map[string]*ToolCall{}
+	var order []string
+	var final json.RawMessage
+	sc := bufio.NewScanner(br)
+	sc.Buffer(make([]byte, 0, 64<<10), 16<<20)
+	for sc.Scan() {
+		line := sc.Text()
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "" || data == "[DONE]" {
+			continue
+		}
+		var ev struct {
+			Type     string          `json:"type"`
+			Delta    string          `json:"delta"`
+			Item     *codexOutItem   `json:"item"`
+			Response json.RawMessage `json:"response"`
+			Message  string          `json:"message"`
+		}
+		if json.Unmarshal([]byte(data), &ev) != nil {
+			continue
+		}
+		switch ev.Type {
+		case "response.output_text.delta":
+			text.WriteString(ev.Delta)
+		case "response.output_item.done":
+			if ev.Item != nil && ev.Item.Type == "function_call" {
+				key := ev.Item.CallID
+				if _, ok := calls[key]; !ok {
+					order = append(order, key)
+				}
+				calls[key] = &ToolCall{ID: ev.Item.CallID, Name: ev.Item.Name, Arguments: ev.Item.Arguments}
+			}
+		case "response.completed", "response.incomplete":
+			final = ev.Response
+		case "response.failed", "error":
+			msg := ev.Message
+			if msg == "" {
+				msg = string(ev.Response)
+			}
+			return nil, fmt.Errorf("chatgpt: %s", truncateStr(msg, 400))
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("chatgpt: read stream: %w", err)
+	}
+	var tc []ToolCall
+	for _, k := range order {
+		tc = append(tc, *calls[k])
+	}
+	if final == nil && text.Len() == 0 && len(tc) == 0 {
+		return nil, errors.New("chatgpt: the stream ended without a response")
+	}
+	return codexFinal(final, modelName, text.String(), tc)
+}
+
+type codexOutItem struct {
+	Type      string         `json:"type"`
+	Name      string         `json:"name"`
+	Arguments string         `json:"arguments"`
+	CallID    string         `json:"call_id"`
+	Content   []codexContent `json:"content"`
+}
+
+// codexFinal merges the completed response object (usage, any items the
+// deltas missed) with streamed text and tool calls.
+func codexFinal(raw json.RawMessage, modelName, text string, calls []ToolCall) (*Response, error) {
+	var r struct {
+		Output []codexOutItem `json:"output"`
+		Status string         `json:"status"`
+		Usage  struct {
+			InputTokens  int64 `json:"input_tokens"`
+			OutputTokens int64 `json:"output_tokens"`
+		} `json:"usage"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &r)
+	}
+	if r.Error != nil && r.Error.Message != "" {
+		return nil, fmt.Errorf("chatgpt: %s", r.Error.Message)
+	}
+	if text == "" && len(calls) == 0 {
+		var b strings.Builder
+		for _, it := range r.Output {
+			switch it.Type {
+			case "message":
+				for _, c := range it.Content {
+					b.WriteString(c.Text)
+				}
+			case "function_call":
+				calls = append(calls, ToolCall{ID: it.CallID, Name: it.Name, Arguments: it.Arguments})
+			}
+		}
+		text = b.String()
+	}
+	stop := "end_turn"
+	switch {
+	case len(calls) > 0:
+		stop = "tool_use"
+	case r.Status == "incomplete":
+		stop = "max_tokens"
+	}
+	return &Response{
+		Message:    Message{Role: RoleAssistant, Content: text, ToolCalls: calls},
+		Usage:      Usage{InputTokens: r.Usage.InputTokens, OutputTokens: r.Usage.OutputTokens},
+		StopReason: stop,
+		Model:      modelName,
+	}, nil
+}
+
+// codexModels lists the account's models (GET {base}/models). The catalogue
+// depends on the ChatGPT plan.
+func codexModels(ctx context.Context, cfg ProviderConfig) ([]string, error) {
+	if cfg.TokenSource == nil {
+		return nil, errors.New("not signed in")
+	}
+	c := &Codex{cfg: cfg}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/models?client_version=0.99.0", nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.headers(ctx, req); err != nil {
+		return nil, err
+	}
+	resp, err := clientOr(cfg.HTTPClient).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("chatgpt models: HTTP %d", resp.StatusCode)
+	}
+	var body struct {
+		Models []struct {
+			Slug string `json:"slug"`
+			ID   string `json:"id"`
+		} `json:"models"`
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&body); err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, m := range body.Models {
+		if id := firstNonEmptyStr(m.Slug, m.ID); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	for _, d := range body.Data {
+		ids = append(ids, d.ID)
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+func firstNonEmptyStr(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func truncateStr(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}

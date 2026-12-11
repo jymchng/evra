@@ -6,6 +6,58 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Zero-setup start.** Bare `onlybash` opens the TUI. An installer
+  (`curl -fsSL https://raw.githubusercontent.com/jymchng/onlybash/main/install.sh | sh`)
+  verifies the release checksum and installs to `~/.local/bin`.
+  `onlybash update` self-updates the same way and restarts the daemon.
+- **Per-user daemon**, modelled on Claude Code's background service: every
+  `onlybash` of a user shares one `onlybash server --daemon`.
+  - It is found through `~/.onlybash/daemon.lock` and started on demand. A
+    start lock ensures concurrent clients spawn only one.
+  - It listens on a random loopback port, requires the control key in
+    `~/.onlybash/daemon/control.key`, and exits after `daemonIdleMinutes`
+    (default 60) unused.
+  - New commands: `onlybash status`, `restart`, `stop` and `logs`.
+- **Settings files** like Claude Code's:
+  - Layers: `~/.onlybash/settings.json`, project `./.onlybash/settings.json`
+    and `settings.local.json`, and administrator `managed-settings.json`.
+  - Keys are camelCase; an `env` block exports variables.
+  - `onlybash config` shows the settings, `config providers` lists providers,
+    `config set`/`unset` edit them.
+- **Providers are data.** Built-ins live in an embedded
+  `defaults/providers.json`; any field can be overridden and new providers
+  added under `"providers"`.
+  - Fields: `api`, `baseUrl`, `auth`, `apiKey`, `apiKeyEnv`, `apiKeyHelper`,
+    `authHeader`, `headers`, `model`, `models`, `discoverModels`, `aliases`,
+    `local`, `hidden`, `disabled`.
+  - 20+ built-ins, including OpenCode Zen, Command Code, Gemini, xAI,
+    Mistral, DeepSeek, Groq, OpenRouter, Ollama, LM Studio, vLLM and
+    llama.cpp.
+- **`onlybash auth`**: sign in to a ChatGPT subscription with OAuth, as the
+  Codex CLI does.
+  - It opens a browser, or prints a device code on a headless/SSH machine or
+    with `--device-auth`.
+  - Requests use the Codex Responses transport with `store:false`, and the
+    token refreshes itself.
+  - Key management: `auth login <provider>`, `auth logout` and `auth`, with
+    keys stored masked-on-display in `~/.onlybash/auth.json` (0600).
+- **`/model`** in the TUI lists every provider with its models underneath
+  (live from `{baseUrl}/models` where enabled) and switches this session's
+  agent. Backed by `GET /v1/models`. Agents now run on their own provider
+  (`PATCH /v1/agents/{id}` with `provider`).
+
+### Changed
+
+- **Breaking for client commands:** with no `--server`, the CLI now uses the
+  per-user daemon instead of `http://localhost:8080`. Pass
+  `--server http://localhost:8080`, or set `ONLYBASH_SERVER` or settings
+  `"server"`, to keep talking to a server you run yourself.
+- The default data directory is `~/.onlybash` instead of `./.onlybash`.
+- `ONLYBASH_PROVIDER` accepts any provider defined in settings; an unknown
+  one fails with the list of known providers.
+
 ### Changed
 
 - **Renamed the project from EVRA to OnlyBash.** The repository is
