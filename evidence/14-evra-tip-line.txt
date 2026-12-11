@@ -1,0 +1,45 @@
+ ▐▛███▛█   EVRA v0.1.0-dev
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/evra-tui
+
+❯ write a 200 word essay about fog
+
+  Thought for 6s, 0 tool calls
+
+● Fog drifts quietly across the landscape, softening edges and transforming familiar places into something mysterious. A road that
+  seemed ordinary yesterday becomes a ribbon disappearing into gray. Trees emerge as shadows, and distant buildings vanish as if
+  the world were slowly erasing its own outlines.
+
+  Though fog can make travel difficult, it also invites us to slow down. Drivers switch on their lights and leave more space
+  between cars. Walkers listen carefully for approaching traffic. The usual confidence of seeing far ahead gives way to patience
+  and attention. In this way, fog reminds us that not everything can be understood at a glance.
+
+  Fog forms when tiny droplets of water gather in the air near the ground. It often appears after a cool night, when warm, moist
+  air meets a colder surface. Sunlight gradually warms the air, and the mist lifts, revealing the landscape again.
+
+  For artists and writers, fog has long symbolized uncertainty, transition, and possibility. It can suggest danger, but it can
+  also create calm. Beneath its veil, the familiar feels new, and imagination fills the spaces that sight cannot reach.
+
+  When fog clears, the world has not changed, yet it seems freshly discovered. Perhaps that is its quiet gift: it teaches us to
+  welcome the unknown, move thoughtfully, and appreciate the moment when clarity returns.
+
+✻ Brewed for 6s · 1.7k tokens · $0.01
+
+❯ run: sleep 8 && echo done
+
+● bash(sleep 8 && echo done)
+
+  · Brewing…
+    Tip: Say "fan out subagents" to run work in parallel
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [AUTONOMOUS]
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ctx 0% · 0 agents
+
+
+
+
+
+
+

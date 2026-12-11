@@ -1,0 +1,52 @@
+ ▐▛███▛█   EVRA v0.1.0-dev
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/evra-tui
+
+❯ /agents
+
+● bash(ls -la)
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/evra-tui
+
+❯ /agents
+
+● bash(ls -la)
+  Thought for 5s, 1 command
+
+● There are no agents available in this session.
+
+✻ Brewed for 5s · 3.1k tokens · $0.01
+
+❯ create a file named demo.md with the text "written by evra" using the write tool, then read it back
+
+● write
+● read
+  Thought for 9s, 2 tool calls
+
+● Created `demo.md` and read it back; it contains `written by evra`.
+
+✻ Pondered for 9s · 4.7k tokens · $0.01
+
+❯ line one then press
+
+  Thought for 3s, 0 tool calls
+
+● line one
+
+✻ Noodled for 3s · 1.5k tokens · $0.01
+
+❯ describe the terminal in exactly 30 words
+
+  Thought for 2s, 0 tool calls
+
+● A terminal is a text-based interface for interacting with a computer. Users enter commands to launch programs, manage files,
+  configure systems, and view output, offering direct control without graphical menus.
+
+✻ Brewed for 2s · 1.5k tokens · $0.00
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [AUTONOMOUS]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ctx 0% · 0 agents
+
+
