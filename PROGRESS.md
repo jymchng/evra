@@ -4,7 +4,7 @@ The target: a coding harness with few tools, Claude Code's slash commands,
 permission modes and prompts. ✅ done · 🚧 in progress · ⏳ queued.
 Requirement ids refer to [REQUIREMENTS.md](REQUIREMENTS.md).
 
-Work order: SendMessage → permission modes → /background, /rename,
+Work order: ~~SendMessage~~ → permission modes → /background, /rename,
 /export → memory → system prompt, prompts, tool and parameter
 descriptions.
 
@@ -17,7 +17,7 @@ descriptions.
 | Bash (backgrounded and run now) | ✅ | `run_in_background`, ctrl+b, BashOutput, KillShell, footer count (T18) |
 | Subagent / Agent | ✅ | `task`; parallel calls, `run_in_background`, task notifications, git worktrees (P17, P18) |
 | AskUserQuestion | ✅ | `ask_user_question` with Claude Code's dialog (P10) |
-| SendMessage | ⏳ | to own subagents and other sessions on this machine; remote sessions later (P12) |
+| SendMessage | ✅ | `send_message`: own subagents, the parent, other sessions on this machine; busy recipients get it before their next step, idle ones start a turn; remote sessions later (P12) |
 | WebSearch | ✅ | Brave (`BRAVE_API_KEY`) → Bing → DuckDuckGo; see `docs/web-tools.md` |
 | WebFetch | ✅ | HTML to text, 15-minute cache, prompt answered by the agent's model |
 

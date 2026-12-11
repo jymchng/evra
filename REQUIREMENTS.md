@@ -18,7 +18,7 @@ Newest additions are at the end of each section.
 | P8 | Conversation compaction: `/compact` and `/autocompact`. | ✅ |
 | P9 | Skills and MCP servers, studied from Claude Code and configured the same way (`SKILL.md`, `.mcp.json`, `mcpServers`, scopes, approval). | ✅ v0.8.22 |
 | P10 | Claude Code's ask-user tool (AskUserQuestion) in OnlyBash. | ✅ |
-| P12 | A `send_message` tool, as Claude Code's SendMessage: the agent messages its own subagents and other sessions on this machine (now); remote sessions later. | ⏳ (remote: future) |
+| P12 | A `send_message` tool, as Claude Code's SendMessage: the agent messages its own subagents and other sessions on this machine (now); remote sessions later. | ✅ (send_message: own subagents, parent, other sessions on this machine; remote sessions remain future work; evidence/63) |
 | P13 | The harness's tool set, as Claude Code's: Skills, MCPs, Bash (background and foreground), Subagent / Agent, AskUserQuestion, SendMessage, **WebSearch**, **WebFetch** (implement the missing ones). | 🚧 (WebSearch, WebFetch done; SendMessage next) |
 | P14 | Claude Code's permission modes, cycled with shift+tab: auto mode on, bypass permissions on, manual mode on, accept edits on, plan mode on. | ⏳ |
 | P15 | Slash commands: /autocompact, /compact, /model, /status, /clear, /exit, /skills, /mcp, /usage, /goal (add `/exit`). | ⏳ |

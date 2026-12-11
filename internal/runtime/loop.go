@@ -757,6 +757,15 @@ func resultSummary(tool string, out toolResult) string {
 		n, _ := out.Data["bytes"].(int)
 		code, _ := out.Data["status"].(int)
 		return fmt.Sprintf("Received %s (%d %s)", humanBytes(n), code, http.StatusText(code))
+	case "send_message":
+		if to, _ := out.Data["to"].(string); to != "" {
+			if st, _ := out.Data["status"].(string); st == "queued" {
+				return "Message sent to " + to + " (it reads it before its next step)"
+			}
+			return "Message sent to " + to
+		}
+		n, _ := out.Data["count"].(int)
+		return fmt.Sprintf("%d %s", n, pluralWord(n, "recipient", "recipients"))
 	case "web_search":
 		n, _ := out.Data["count"].(int)
 		return fmt.Sprintf("Did 1 search · %d %s", n, pluralWord(n, "result", "results"))
@@ -901,7 +910,7 @@ func commandPreview(tool, rawArgs string) string {
 			return n
 		}
 	}
-	for _, key := range []string{"command", "path", "action", "agent_id", "url", "query"} {
+	for _, key := range []string{"command", "path", "action", "agent_id", "url", "query", "to"} {
 		if v, ok := args[key].(string); ok && v != "" {
 			// Clients clip to their width; this only bounds the event.
 			if r := []rune(v); len(r) > 400 {
