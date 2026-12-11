@@ -1,0 +1,165 @@
+{
+ "parent_events": {
+  "events": [
+   {
+    "event_id": "evt_mxif8hdx399d33cafeb56078",
+    "task_id": "tsk_mxif8hdw726875c1b2fb9fba",
+    "session_id": "ses_mxif8hdwaa9a16c76c518043",
+    "seq": 1,
+    "type": "task.started",
+    "data": {
+     "mode": "autonomous"
+    },
+    "at": "2026-12-11T03:23:28.389Z"
+   },
+   {
+    "event_id": "evt_mxif8hdx7c3d33aff8fa5154",
+    "task_id": "tsk_mxif8hdw726875c1b2fb9fba",
+    "session_id": "ses_mxif8hdwaa9a16c76c518043",
+    "seq": 2,
+    "type": "turn.start",
+    "data": {
+     "budget": {
+      "elapsed_sec": 0,
+      "max_cost": 3,
+      "max_runtime": 240,
+      "max_tokens": 2000000,
+      "used_cost": 0,
+      "used_tokens": 0
+     },
+     "mode": "autonomous",
+     "turn": 1
+    },
+    "at": "2026-12-11T03:23:28.389Z"
+   },
+   {
+    "event_id": "evt_mxif8keeaf99ad9a99fe742d",
+    "task_id": "tsk_mxif8hdw726875c1b2fb9fba",
+    "session_id": "ses_mxif8hdwaa9a16c76c518043",
+    "seq": 3,
+    "type": "tool.start",
+    "data": {
+     "arguments": "{\"agent_id\": \"helper2\", \"input\": \"Reply with exactly: CHILD AGENT ANSWER: 42\"}",
+     "command": "helper2",
+     "name": "task",
+     "tool": "task",
+     "tool_call_id": "call_be257d09bdab440ebc02b212a0fbf1b6",
+     "turn": 1
+    },
+    "at": "2026-12-11T03:23:32.294Z"
+   },
+   {
+    "event_id": "evt_mxifdmq0c4e1f5903c78d3b2",
+    "task_id": "tsk_mxif8hdw726875c1b2fb9fba",
+    "session_id": "ses_mxif8hdwaa9a16c76c518043",
+    "seq": 4,
+    "type": "tool.end",
+    "data": {
+     "duration_ms": 236290,
+     "is_error": true,
+     "name": "task",
+     "tool_call_id": "call_be257d09bdab440ebc02b212a0fbf1b6",
+     "turn": 1
+    },
+    "at": "2026-12-11T03:27:28.584Z"
+   },
+   {
+    "event_id": "evt_mxifdmqd05e29d0e75a5116e",
+    "task_id": "tsk_mxif8hdw726875c1b2fb9fba",
+    "session_id": "ses_mxif8hdwaa9a16c76c518043",
+    "seq": 5,
+    "type": "task.checkpoint",
+    "data": {
+     "checkpoint_id": "ckpt_mxifdmqdfd1abe3cb690e956",
+     "state": "budget_exceeded",
+     "turn": 1
+    },
+    "at": "2026-12-11T03:27:28.597Z"
+   },
+   {
+    "event_id": "evt_mxifdmqd0394bf6b56a6afbd",
+    "task_id": "tsk_mxif8hdw726875c1b2fb9fba",
+    "session_id": "ses_mxif8hdwaa9a16c76c518043",
+    "seq": 6,
+    "type": "task.failed",
+    "data": {
+     "error": "budget exceeded: run deadline reached after turn 1",
+     "turn": 1
+    },
+    "at": "2026-12-11T03:27:28.597Z"
+   },
+   {
+    "event_id": "evt_mxifdmqf773b68f85e3bb108",
+    "task_id": "tsk_mxif8hdw726875c1b2fb9fba",
+    "seq": 7,
+    "type": "task.failed",
+    "data": {
+     "error": "budget exceeded: run deadline reached after turn 1"
+    },
+    "at": "2026-12-11T03:27:28.599Z"
+   }
+  ]
+ },
+ "child_events": {
+  "events": [
+   {
+    "event_id": "evt_mxif8keefc7d7f8a15f73a7b",
+    "task_id": "tsk_mxif8kee3127f59b1fcf874d",
+    "seq": 1,
+    "type": "task.accepted",
+    "data": {
+     "delegated": true,
+     "parent_task_id": "tsk_mxif8hdw726875c1b2fb9fba"
+    },
+    "at": "2026-12-11T03:23:32.294Z"
+   },
+   {
+    "event_id": "evt_mxifdmqfd81d1bb1f04a21e3",
+    "task_id": "tsk_mxif8kee3127f59b1fcf874d",
+    "session_id": "ses_mxif8kee07855cebbae46dae",
+    "seq": 7,
+    "type": "task.started",
+    "data": {
+     "mode": "autonomous"
+    },
+    "at": "2026-12-11T03:27:28.599Z"
+   },
+   {
+    "event_id": "evt_mxifdmqf7d404175e82d6817",
+    "task_id": "tsk_mxif8kee3127f59b1fcf874d",
+    "session_id": "ses_mxif8kee07855cebbae46dae",
+    "seq": 8,
+    "type": "task.checkpoint",
+    "data": {
+     "checkpoint_id": "ckpt_mxifdmqf7cbdd1a31624ae38",
+     "state": "cancelled",
+     "turn": 0
+    },
+    "at": "2026-12-11T03:27:28.599Z"
+   },
+   {
+    "event_id": "evt_mxifdmqfe4841c7ac752cfd1",
+    "task_id": "tsk_mxif8kee3127f59b1fcf874d",
+    "session_id": "ses_mxif8kee07855cebbae46dae",
+    "seq": 9,
+    "type": "task.cancelled",
+    "data": {
+     "reason": "cancelled",
+     "turn": 0
+    },
+    "at": "2026-12-11T03:27:28.599Z"
+   },
+   {
+    "event_id": "evt_mxifdmqf2f9a3c2577504965",
+    "task_id": "tsk_mxif8kee3127f59b1fcf874d",
+    "session_id": "ses_mxif8kee07855cebbae46dae",
+    "seq": 10,
+    "type": "task.cancelled",
+    "data": {
+     "elapsed_ms": 236305
+    },
+    "at": "2026-12-11T03:27:28.599Z"
+   }
+  ]
+ }
+}

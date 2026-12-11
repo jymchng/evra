@@ -1,0 +1,259 @@
+{"time":"2026-12-11T04:11:15.492197227+01:00","level":"INFO","msg":"evra server listening","addr":":8098","transport":"memory","provider":"openai","executor":"local","version":"dev"}
+{"time":"2026-12-11T04:11:55.597822376+01:00","level":"INFO","msg":"launching task","task_id":"tsk_mxietmtp9e63c6eb96fc4900"}
+{"time":"2026-12-11T04:12:00.988767301+01:00","level":"INFO","msg":"spawned subagent","agent_id":"agt_mxietqzg194b852cbc667c9b","name":"helper","parent":"agt_mxietf9r24d350a26bebf631","task":"tsk_mxietmtp9e63c6eb96fc4900"}
+SIGQUIT: quit
+PC=0x496de1 m=0 sigcode=0
+
+goroutine 0 gp=0x124eca0 m=0 mp=0x1250960 [idle]:
+runtime.futex(0x1250ab8, 0x80, 0x0, 0x0, 0x0, 0x0)
+	/usr/local/go/src/runtime/sys_linux_amd64.s:575 +0x21 fp=0x7fff560dc020 sp=0x7fff560dc018 pc=0x496de1
+runtime.futexsleep(0x124eca0?, 0x458c98?, 0x7fff560dc098?)
+	/usr/local/go/src/runtime/os_linux.go:73 +0x30 fp=0x7fff560dc070 sp=0x7fff560dc020 pc=0x44d9b0
+runtime.notesleep(0x1250ab8)
+	/usr/local/go/src/runtime/lock_futex.go:47 +0x87 fp=0x7fff560dc0a8 sp=0x7fff560dc070 pc=0x41ff07
+runtime.mPark(...)
+	/usr/local/go/src/runtime/proc.go:1985
+runtime.stoplockedm()
+	/usr/local/go/src/runtime/proc.go:3278 +0x73 fp=0x7fff560dc100 sp=0x7fff560dc0a8 pc=0x458df3
+runtime.schedule()
+	/usr/local/go/src/runtime/proc.go:4158 +0x3a fp=0x7fff560dc140 sp=0x7fff560dc100 pc=0x45b33a
+runtime.park_m(0x842c0fb0780)
+	/usr/local/go/src/runtime/proc.go:4319 +0x279 fp=0x7fff560dc1a0 sp=0x7fff560dc140 pc=0x45b839
+runtime.mcall()
+	/usr/local/go/src/runtime/asm_amd64.s:463 +0x53 fp=0x7fff560dc1b8 sp=0x7fff560dc1a0 pc=0x493733
+
+goroutine 1 gp=0x842c0ef21e0 m=nil [select]:
+runtime.gopark(0x842c0f43ab0?, 0x2?, 0x80?, 0x23?, 0x842c0f43a74?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c0f438f8 sp=0x842c0f438d8 pc=0x48dfaa
+runtime.selectgo(0x842c0f43ab0, 0x842c0f43a70, 0xa593d9?, 0x0, 0x842c0f2c116?, 0x1)
+	/usr/local/go/src/runtime/select.go:351 +0xa97 fp=0x842c0f43a38 sp=0x842c0f438f8 pc=0x466297
+github.com/jymchng/evra/internal/server.(*Server).Serve(0x842c1114000, {0x1183c08, 0x842c0f49bc0}, {0x1182c50, 0x842c1123100})
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/server.go:150 +0x1e5 fp=0x842c0f43af8 sp=0x842c0f43a38 pc=0x9d5865
+github.com/jymchng/evra/internal/server.(*Server).ListenAndServe(0x842c1114000, {0x1183c08, 0x842c0f49bc0})
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/server.go:137 +0x125 fp=0x842c0f43b60 sp=0x842c0f43af8 pc=0x9d5645
+main.runServer({0x842c0f24050, 0x0, 0x0})
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/cmd/evra/server.go:52 +0x4a5 fp=0x842c0f43cd8 sp=0x842c0f43b60 pc=0x9e4a85
+main.serverMain({0x842c0f24050?, 0x1?, 0x1?})
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/cmd/evra/main.go:26 +0x18 fp=0x842c0f43d30 sp=0x842c0f43cd8 pc=0x9e44f8
+main.runCLI({0x842c0f24050?, 0x48ad05?, 0x401330?}, {0x117bab0, 0x842c0ef0050}, {0x117bab0, 0x842c0ef0058})
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/cmd/evra/cli.go:33 +0x23b fp=0x842c0f43e70 sp=0x842c0f43d30 pc=0x9d67bb
+main.main()
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/cmd/evra/main.go:19 +0x5e fp=0x842c0f43eb8 sp=0x842c0f43e70 pc=0x9e44be
+runtime.main()
+	/usr/local/go/src/runtime/proc.go:302 +0x427 fp=0x842c0f43fe0 sp=0x842c0f43eb8 pc=0x453c87
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f43fe8 sp=0x842c0f43fe0 pc=0x495281
+
+goroutine 2 gp=0x842c0ef2d20 m=nil [force gc (idle)]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c0f6efa8 sp=0x842c0f6ef88 pc=0x48dfaa
+runtime.goparkunlock(...)
+	/usr/local/go/src/runtime/proc.go:480
+runtime.forcegchelper()
+	/usr/local/go/src/runtime/proc.go:387 +0xb3 fp=0x842c0f6efe0 sp=0x842c0f6efa8 pc=0x453f53
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f6efe8 sp=0x842c0f6efe0 pc=0x495281
+created by runtime.init.7 in goroutine 1
+	/usr/local/go/src/runtime/proc.go:375 +0x1a
+
+goroutine 3 gp=0x842c0ef32c0 m=nil [GC sweep wait]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c0f6f788 sp=0x842c0f6f768 pc=0x48dfaa
+runtime.goparkunlock(...)
+	/usr/local/go/src/runtime/proc.go:480
+runtime.bgsweep(0x842c0f7e000)
+	/usr/local/go/src/runtime/mgcsweep.go:279 +0x94 fp=0x842c0f6f7c8 sp=0x842c0f6f788 pc=0x43ca54
+runtime.gcenable.gowrap1()
+	/usr/local/go/src/runtime/mgc.go:214 +0x17 fp=0x842c0f6f7e0 sp=0x842c0f6f7c8 pc=0x483637
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f6f7e8 sp=0x842c0f6f7e0 pc=0x495281
+created by runtime.gcenable in goroutine 1
+	/usr/local/go/src/runtime/mgc.go:214 +0x66
+
+goroutine 4 gp=0x842c0ef34a0 m=nil [GC scavenge wait]:
+runtime.gopark(0x842c0f7e000?, 0xa978b8?, 0x1?, 0x0?, 0x842c0ef34a0?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c0f6ff78 sp=0x842c0f6ff58 pc=0x48dfaa
+runtime.goparkunlock(...)
+	/usr/local/go/src/runtime/proc.go:480
+runtime.(*scavengerState).park(0x124e4c0)
+	/usr/local/go/src/runtime/mgcscavenge.go:425 +0x49 fp=0x842c0f6ffa8 sp=0x842c0f6ff78 pc=0x43a609
+runtime.bgscavenge(0x842c0f7e000)
+	/usr/local/go/src/runtime/mgcscavenge.go:653 +0x3c fp=0x842c0f6ffc8 sp=0x842c0f6ffa8 pc=0x43ab5c
+runtime.gcenable.gowrap2()
+	/usr/local/go/src/runtime/mgc.go:215 +0x17 fp=0x842c0f6ffe0 sp=0x842c0f6ffc8 pc=0x4835f7
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f6ffe8 sp=0x842c0f6ffe0 pc=0x495281
+created by runtime.gcenable in goroutine 1
+	/usr/local/go/src/runtime/mgc.go:215 +0xa5
+
+goroutine 5 gp=0x842c0ef3a40 m=nil [GOMAXPROCS updater (idle)]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c0f6e788 sp=0x842c0f6e768 pc=0x48dfaa
+runtime.goparkunlock(...)
+	/usr/local/go/src/runtime/proc.go:480
+runtime.updateMaxProcsGoroutine()
+	/usr/local/go/src/runtime/proc.go:7146 +0xe7 fp=0x842c0f6e7e0 sp=0x842c0f6e788 pc=0x461547
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f6e7e8 sp=0x842c0f6e7e0 pc=0x495281
+created by runtime.defaultGOMAXPROCSUpdateEnable in goroutine 1
+	/usr/local/go/src/runtime/proc.go:7134 +0x37
+
+goroutine 6 gp=0x842c0fb01e0 m=nil [finalizer wait]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c0f70620 sp=0x842c0f70600 pc=0x48dfaa
+runtime.runFinalizers()
+	/usr/local/go/src/runtime/mfinal.go:210 +0x107 fp=0x842c0f707e0 sp=0x842c0f70620 pc=0x42db67
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f707e8 sp=0x842c0f707e0 pc=0x495281
+created by runtime.createfing in goroutine 1
+	/usr/local/go/src/runtime/mfinal.go:172 +0x3d
+
+goroutine 7 gp=0x842c0fb03c0 m=nil [cleanup wait]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c0f70f68 sp=0x842c0f70f48 pc=0x48dfaa
+runtime.goparkunlock(...)
+	/usr/local/go/src/runtime/proc.go:480
+runtime.(*cleanupQueue).dequeue(0x124ea80)
+	/usr/local/go/src/runtime/mcleanup.go:522 +0xd3 fp=0x842c0f70fa0 sp=0x842c0f70f68 pc=0x42a893
+runtime.runCleanups()
+	/usr/local/go/src/runtime/mcleanup.go:718 +0x45 fp=0x842c0f70fe0 sp=0x842c0f70fa0 pc=0x42af05
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f70fe8 sp=0x842c0f70fe0 pc=0x495281
+created by runtime.(*cleanupQueue).createGs in goroutine 1
+	/usr/local/go/src/runtime/mcleanup.go:672 +0xa5
+
+goroutine 8 gp=0x842c0fb0780 m=nil [select, locked to thread]:
+runtime.gopark(0x842c0f717a8?, 0x2?, 0x68?, 0x0?, 0x842c0f71794?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c0f71618 sp=0x842c0f715f8 pc=0x48dfaa
+runtime.selectgo(0x842c0f717a8, 0x842c0f71790, 0x0?, 0x0, 0x0?, 0x1)
+	/usr/local/go/src/runtime/select.go:351 +0xa97 fp=0x842c0f71758 sp=0x842c0f71618 pc=0x466297
+runtime.ensureSigM.func1()
+	/usr/local/go/src/runtime/signal_unix.go:1093 +0x188 fp=0x842c0f717e0 sp=0x842c0f71758 pc=0x488588
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f717e8 sp=0x842c0f717e0 pc=0x495281
+created by runtime.ensureSigM in goroutine 1
+	/usr/local/go/src/runtime/signal_unix.go:1076 +0xc5
+
+goroutine 9 gp=0x842c0fb0960 m=3 mp=0x842c0f73008 [syscall]:
+runtime.notetsleepg(0x1271380, 0xffffffffffffffff)
+	/usr/local/go/src/runtime/lock_futex.go:123 +0x29 fp=0x842c0f71fa0 sp=0x842c0f71f78 pc=0x4201e9
+os/signal.signal_recv()
+	/usr/local/go/src/runtime/sigqueue.go:152 +0x98 fp=0x842c0f71fc0 sp=0x842c0f71fa0 pc=0x490298
+os/signal.loop()
+	/usr/local/go/src/os/signal/signal_unix.go:23 +0x13 fp=0x842c0f71fe0 sp=0x842c0f71fc0 pc=0x7423d3
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f71fe8 sp=0x842c0f71fe0 pc=0x495281
+created by os/signal.Notify.func2.1 in goroutine 1
+	/usr/local/go/src/os/signal/signal.go:164 +0x1f
+
+goroutine 18 gp=0x842c11043c0 m=nil [select]:
+runtime.gopark(0x842c0f6a798?, 0x2?, 0x0?, 0x0?, 0x842c0f6a78c?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c0f6a618 sp=0x842c0f6a5f8 pc=0x48dfaa
+runtime.selectgo(0x842c0f6a798, 0x842c0f6a788, 0x0?, 0x0, 0x0?, 0x1)
+	/usr/local/go/src/runtime/select.go:351 +0xa97 fp=0x842c0f6a758 sp=0x842c0f6a618 pc=0x466297
+os/signal.NotifyContext.func1()
+	/usr/local/go/src/os/signal/signal.go:304 +0x7c fp=0x842c0f6a7e0 sp=0x842c0f6a758 pc=0x74271c
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f6a7e8 sp=0x842c0f6a7e0 pc=0x495281
+created by os/signal.NotifyContext in goroutine 1
+	/usr/local/go/src/os/signal/signal.go:303 +0x165
+
+goroutine 19 gp=0x842c11045a0 m=nil [IO wait]:
+runtime.gopark(0x0?, 0x0?, 0x0?, 0x0?, 0x0?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c0f80bf0 sp=0x842c0f80bd0 pc=0x48dfaa
+runtime.netpollblock(0x842c0f80c40?, 0x4eb017?, 0x0?)
+	/usr/local/go/src/runtime/netpoll.go:575 +0xf7 fp=0x842c0f80c28 sp=0x842c0f80bf0 pc=0x44cc77
+internal/poll.runtime_pollWait(0x7a30900bc000, 0x72)
+	/usr/local/go/src/runtime/netpoll.go:351 +0x85 fp=0x842c0f80c48 sp=0x842c0f80c28 pc=0x48d1a5
+internal/poll.(*pollDesc).wait(0x842c1116180?, 0x100?, 0x0)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:84 +0x27 fp=0x842c0f80c80 sp=0x842c0f80c48 pc=0x4e76c7
+internal/poll.(*pollDesc).waitRead(...)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Accept(0x842c1116180)
+	/usr/local/go/src/internal/poll/fd_unix.go:618 +0x27d fp=0x842c0f80d28 sp=0x842c0f80c80 pc=0x4e8d1d
+net.(*netFD).accept(0x842c1116180)
+	/usr/local/go/src/net/fd_unix.go:149 +0x29 fp=0x842c0f80de0 sp=0x842c0f80d28 pc=0x5d22c9
+net.(*TCPListener).accept(0x842c1123100)
+	/usr/local/go/src/net/tcpsock_posix.go:159 +0x1b fp=0x842c0f80e30 sp=0x842c0f80de0 pc=0x5e22bb
+net.(*TCPListener).Accept(0x842c1123100)
+	/usr/local/go/src/net/tcpsock.go:387 +0x30 fp=0x842c0f80e70 sp=0x842c0f80e30 pc=0x5e1730
+net/http.(*Server).Serve(0x842c1148000, {0x1182c50, 0x842c1123100})
+	/usr/local/go/src/net/http/server.go:3578 +0x379 fp=0x842c0f80fa0 sp=0x842c0f80e70 pc=0x6fab19
+github.com/jymchng/evra/internal/server.(*Server).Serve.func1()
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/server.go:148 +0x2c fp=0x842c0f80fe0 sp=0x842c0f80fa0 pc=0x9d63ac
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c0f80fe8 sp=0x842c0f80fe0 pc=0x495281
+created by github.com/jymchng/evra/internal/server.(*Server).Serve in goroutine 1
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/server.go:148 +0x177
+
+goroutine 26 gp=0x842c0fb0f00 m=nil [sync.Mutex.Lock]:
+runtime.gopark(0x1257ee0?, 0x4290da?, 0x40?, 0x4c?, 0x842c109a560?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c109a500 sp=0x842c109a4e0 pc=0x48dfaa
+runtime.goparkunlock(...)
+	/usr/local/go/src/runtime/proc.go:480
+runtime.semacquire1(0x842c111413c, 0x0, 0x3, 0x2, 0x16)
+	/usr/local/go/src/runtime/sema.go:192 +0x232 fp=0x842c109a568 sp=0x842c109a500 pc=0x467032
+internal/sync.runtime_SemacquireMutex(0x11688e0?, 0x0?, 0x842c0fb0f00?)
+	/usr/local/go/src/runtime/sema.go:95 +0x25 fp=0x842c109a5a0 sp=0x842c109a568 pc=0x48f545
+internal/sync.(*Mutex).lockSlow(0x842c1114138)
+	/usr/local/go/src/internal/sync/mutex.go:149 +0x15a fp=0x842c109a5f0 sp=0x842c109a5a0 pc=0x4a023a
+internal/sync.(*Mutex).Lock(...)
+	/usr/local/go/src/internal/sync/mutex.go:70
+sync.(*Mutex).Lock(...)
+	/usr/local/go/src/sync/mutex.go:46
+github.com/jymchng/evra/internal/runtime.(*EngineImpl).Run(_, {_, _}, {0x842c1168820, 0x842c1156600, 0x842c1149540, {0x1180048, 0x842c111e000}, {0x11840a0, 0x842c1164200}, ...})
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/runtime/loop.go:165 +0x12d fp=0x842c109ac30 sp=0x842c109a5f0 pc=0x79148d
+github.com/jymchng/evra/internal/server.(*Executor).executeTracked(0x842c1118870, {0x1183b60, 0x842c1114460}, 0x842c1149540, 0x842c1156600, 0x1, 0x842c1114fc0)
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/executor.go:201 +0x979 fp=0x842c109af98 sp=0x842c109ac30 pc=0x9d1f99
+github.com/jymchng/evra/internal/server.(*delegator).Delegate.gowrap1()
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/delegator.go:75 +0x2f fp=0x842c109afe0 sp=0x842c109af98 pc=0x9d5e4f
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c109afe8 sp=0x842c109afe0 pc=0x495281
+created by github.com/jymchng/evra/internal/server.(*delegator).Delegate in goroutine 24
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/delegator.go:75 +0x772
+
+goroutine 24 gp=0x842c1104d20 m=nil [select]:
+runtime.gopark(0x842c10792d8?, 0x2?, 0x1c?, 0x0?, 0x842c107929c?)
+	/usr/local/go/src/runtime/proc.go:474 +0xca fp=0x842c1079120 sp=0x842c1079100 pc=0x48dfaa
+runtime.selectgo(0x842c10792d8, 0x842c1079298, 0x842c1114460?, 0x0, 0x6?, 0x1)
+	/usr/local/go/src/runtime/select.go:351 +0xa97 fp=0x842c1079260 sp=0x842c1079120 pc=0x466297
+github.com/jymchng/evra/internal/server.(*delegator).Delegate(0x842c111a648, {0x1183b60, 0x842c1114460}, {0x842c112ab48, 0x6}, {0x842c1154180, 0x2a})
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/delegator.go:76 +0x7e8 fp=0x842c1079380 sp=0x842c1079260 pc=0x9d0088
+github.com/jymchng/evra/internal/runtime.(*EngineImpl).taskTool.func1({0x1183b60, 0x842c1114460}, {0x842c116a910, 0x4d, 0x50})
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/runtime/tools_task.go:191 +0x37b fp=0x842c1079468 sp=0x842c1079380 pc=0x7a78fb
+github.com/jymchng/evra/internal/runtime.(*toolRegistry).dispatch(0x842c11262c0, {0x1183b60, 0x842c1114460}, {{0x842c1154150, 0x25}, {0x842c112aadc, 0x4}, {0x842c116a870, 0x4d}})
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/runtime/tools.go:131 +0x471 fp=0x842c10795b8 sp=0x842c1079468 pc=0x79b4f1
+github.com/jymchng/evra/internal/runtime.(*EngineImpl).Run(_, {_, _}, {0x842c1168000, 0x842c1156180, 0x842c1148b40, {0x1180048, 0x842c111e000}, {0x11840a0, 0x842c1164100}, ...})
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/runtime/loop.go:344 +0x1b65 fp=0x842c1079bf8 sp=0x842c10795b8 pc=0x792ec5
+github.com/jymchng/evra/internal/server.(*Executor).executeTracked(0x842c1118870, {0x1183af0, 0x842c111e1e0}, 0x842c1148b40, 0x842c1156180, 0x0, 0x0)
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/executor.go:201 +0x979 fp=0x842c1079f60 sp=0x842c1079bf8 pc=0x9d1f99
+github.com/jymchng/evra/internal/server.(*Executor).execute(...)
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/executor.go:123
+github.com/jymchng/evra/internal/server.(*Executor).Run.func1()
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/executor.go:74 +0x79 fp=0x842c1079fe0 sp=0x842c1079f60 pc=0x9d5ed9
+runtime.goexit({})
+	/usr/local/go/src/runtime/asm_amd64.s:1264 +0x1 fp=0x842c1079fe8 sp=0x842c1079fe0 pc=0x495281
+created by github.com/jymchng/evra/internal/server.(*Executor).Run in goroutine 23
+	/root/golang_projects/evra/.sxh-worktrees/agent-2b63eb5e/internal/server/executor.go:67 +0x3f2
+
+rax    0xca
+rbx    0x0
+rcx    0x496de3
+rdx    0x0
+rdi    0x1250ab8
+rsi    0x80
+rbp    0x7fff560dc060
+rsp    0x7fff560dc018
+r8     0x0
+r9     0x0
+r10    0x0
+r11    0x286
+r12    0x7fff560dc040
+r13    0x842c1057570
+r14    0x124eca0
+r15    0xffffffffffffffff
+rip    0x496de1
+rflags 0x286
+cs     0x33
+fs     0x0
+gs     0x0
