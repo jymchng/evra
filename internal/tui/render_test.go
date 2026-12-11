@@ -343,7 +343,7 @@ func TestRenderSubagents(t *testing.T) {
 	if strings.Contains(got, "tsk_") {
 		t.Fatalf("listing exposes task ids:\n%s", got)
 	}
-	if empty := RenderSubagents(nil); !strings.Contains(empty, "no subagents") {
+	if empty := RenderSubagents(nil); !strings.Contains(empty, "No Subagents") {
 		t.Fatalf("empty case: %q", empty)
 	}
 }
