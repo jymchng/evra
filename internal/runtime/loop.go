@@ -215,9 +215,17 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 	e.transitionTask(&cfg, core.TaskRunning, "", "")
 	e.emit(&cfg, "task.started", map[string]any{"mode": string(exec.Mode)})
 
+	prompt := userPrompt(&cfg)
+	if cfg.Shells != nil && cfg.Session != nil {
+		// Background shells that ended since the last turn, as Claude Code
+		// tells the model.
+		if notices := cfg.Shells.TakeNotices(cfg.Session.ID); len(notices) > 0 {
+			prompt = noticeMessage(notices) + "\n\n" + prompt
+		}
+	}
 	tr.Append(TranscriptEntry{
 		Role:      model.RoleUser,
-		Content:   userPrompt(&cfg),
+		Content:   prompt,
 		Timestamp: now(),
 	})
 	if err := tr.Save(); err != nil {
@@ -728,7 +736,16 @@ func resultSummary(tool string, out toolResult) string {
 	case "edit", "str_replace":
 		path, _ := out.Data["path"].(string)
 		return "Updated " + path
+	case "shell_output":
+		state, _ := out.Data["state"].(string)
+		return "Shell " + state
+	case "kill_shell":
+		msg, _ := out.Data["message"].(string)
+		return msg
 	case "bash", "shell", "exec", "command", "run":
+		if id, _ := out.Data["shell_id"].(string); id != "" {
+			return "Running in the background (↓ to manage)"
+		}
 		// As Claude Code: the first line of output, "(No output)", or the
 		// exit code of a failure; the rest arrives as shellPreview lines.
 		code, _ := out.Data["exit_code"].(int)

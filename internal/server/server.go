@@ -18,6 +18,7 @@ import (
 	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/fabric"
 	"github.com/jymchng/onlybash/internal/model"
+	"github.com/jymchng/onlybash/internal/runtime"
 	"github.com/jymchng/onlybash/internal/store"
 )
 
@@ -36,6 +37,7 @@ type Server struct {
 	closers    []func() error
 	executor   *Executor
 	ext        *extensions
+	shells     *runtime.Shells
 }
 
 // Options control assembly, mainly for tests.
@@ -124,6 +126,10 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 	s.ext = newExtensions(opts.Version, opts.LocalProjects)
 	s.closers = append(s.closers, s.ext.close)
 	apiSrv.SetExtensions(s.ext)
+	// Background shells outlive the turn that started them; stop them last.
+	s.shells = runtime.NewShells()
+	s.closers = append([]func() error{func() error { s.shells.Close(); return nil }}, s.closers...)
+	apiSrv.SetShells(s.shells)
 	exec := s.NewExecutor()
 	s.executor = exec
 	apiSrv.SetTaskExecutor(exec.Run)

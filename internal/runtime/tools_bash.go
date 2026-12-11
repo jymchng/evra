@@ -13,9 +13,11 @@ import (
 
 // bashArgs is the documented argument object for the bash tool.
 type bashArgs struct {
-	Command        string `json:"command"`
-	TimeoutSeconds int    `json:"timeout_seconds,omitempty"`
-	Background     bool   `json:"background,omitempty"`
+	Command         string `json:"command"`
+	TimeoutSeconds  int    `json:"timeout_seconds,omitempty"`
+	Background      bool   `json:"background,omitempty"` // older name of run_in_background
+	RunInBackground bool   `json:"run_in_background,omitempty"`
+	Description     string `json:"description,omitempty"`
 }
 
 func (e *EngineImpl) bashTool(cfg *Config, ws *Workspace) tool {
@@ -32,9 +34,10 @@ func (e *EngineImpl) bashTool(cfg *Config, ws *Workspace) tool {
 						"type":        "integer",
 						"description": fmt.Sprintf("Optional wall-clock limit for this command. Defaults to %s.", formatSeconds(def)),
 					},
-					"background": map[string]any{
+					"description": stringSchema("Clear, concise description of what this command does in 5-10 words, in active voice."),
+					"run_in_background": map[string]any{
 						"type":        "boolean",
-						"description": "Detach the command and return immediately with a process id instead of waiting for output.",
+						"description": backgroundHelp(cfg),
 					},
 				},
 				"required": []string{"command"},
@@ -64,12 +67,16 @@ func (e *EngineImpl) bashTool(cfg *Config, ws *Workspace) tool {
 					return errorResult("action denied: %v. You may choose a different approach.", err)
 				}
 			}
+			background := args.Background || args.RunInBackground
 			req := sandbox.ExecRequest{
 				Command:    args.Command,
 				Dir:        ws.Workspace,
 				Timeout:    timeout,
 				MaxOutput:  int64(e.toolOutputBudget(cfg) * 4),
-				Background: args.Background,
+				Background: background,
+			}
+			if cfg.Shells != nil {
+				return e.runShell(ctx, cfg, req, args.Description, background, timeout)
 			}
 			res, err := cfg.Executor.Exec(ctx, req)
 			if err != nil {
@@ -130,4 +137,159 @@ func (e *EngineImpl) approvalPolicy(cfg *Config) string {
 		return cfg.Task.Execution.ApprovalPolicy
 	}
 	return "sensitive"
+}
+
+func backgroundHelp(cfg *Config) string {
+	if cfg.Shells == nil {
+		return "Detach the command and return immediately with a process id instead of waiting for output."
+	}
+	return "Run the command in the background and return at once with a shell id. Use it for long-running work (servers, watchers, slow builds) while you do something else. You are told when it ends; read its output with shell_output and stop it with kill_shell. Do not use '&' or sleep to wait for it."
+}
+
+// runShell runs a command through the shell registry. A background shell
+// returns at once; otherwise the turn waits until it ends, times out, is
+// interrupted, or the user moves it to the background (ctrl+b).
+func (e *EngineImpl) runShell(ctx context.Context, cfg *Config, req sandbox.ExecRequest, desc string, background bool, timeout time.Duration) toolResult {
+	sessionID, taskID := "", ""
+	if cfg.Session != nil {
+		sessionID = cfg.Session.ID
+	}
+	if cfg.Task != nil {
+		taskID = cfg.Task.ID
+	}
+	sh := cfg.Shells.start(sessionID, taskID, toolCallIDFrom(ctx), desc, cfg.Executor, req, background)
+	if background {
+		return toolResult{Data: map[string]any{
+			"shell_id":   sh.info.ID,
+			"background": true,
+			"message":    fmt.Sprintf("Command running in background with ID: %s. You will be told when it ends, so do not poll it; carry on, or end your turn. Read its output with shell_output.", sh.info.ID),
+		}}
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-sh.done:
+	case <-sh.promoted:
+		return toolResult{Data: map[string]any{
+			"shell_id":   sh.info.ID,
+			"background": true,
+			"message":    fmt.Sprintf("Command was manually backgrounded by user with ID: %s. You will be told when it ends, so do not poll it; carry on, or end your turn. Read its output with shell_output.", sh.info.ID),
+		}}
+	case <-timer.C:
+		cfg.Shells.Kill(sh.info.ID)
+		res := sh.result
+		if res == nil {
+			res = &sandbox.ExecResult{}
+		}
+		res.TimedOut, res.ExitCode = true, -1
+		return bashResult(res, e.toolOutputBudget(cfg))
+	case <-ctx.Done():
+		cfg.Shells.Kill(sh.info.ID)
+		return errorResult("command interrupted: %v", ctx.Err())
+	}
+	if sh.err != nil {
+		if errors.Is(sh.err, sandbox.ErrDenied) {
+			return errorResult("command denied by sandbox: %v", sh.err)
+		}
+		return errorResult("command could not be run: %v", sh.err)
+	}
+	res := sh.result
+	if res == nil {
+		res = &sandbox.ExecResult{}
+	}
+	return bashResult(res, e.toolOutputBudget(cfg))
+}
+
+type shellArgs struct {
+	ShellID string `json:"shell_id"`
+	// Block waits for the shell to end (shell_output), up to Timeout.
+	Block          bool `json:"block,omitempty"`
+	TimeoutSeconds int  `json:"timeout_seconds,omitempty"`
+}
+
+func shellOutputTool(cfg *Config) tool {
+	return tool{
+		schema: model.ToolSchema{
+			Name:        "shell_output",
+			Description: "Read a background shell's state and output (stdout and stderr interleaved, newest last). You are told when a background shell ends, so never call this in a loop to wait: to wait, set block (the call returns when the shell ends or the timeout passes).",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"shell_id":        stringSchema("The id run_in_background returned."),
+					"block":           map[string]any{"type": "boolean", "description": "Wait for the shell to end before returning."},
+					"timeout_seconds": map[string]any{"type": "integer", "description": "With block: the longest wait, 1-600 seconds (default 30)."},
+				},
+				"required": []string{"shell_id"},
+			},
+		},
+		exec: func(ctx context.Context, raw json.RawMessage) toolResult {
+			var args shellArgs
+			if err := decodeArgs(raw, &args); err != nil {
+				return errorResult("%v", err)
+			}
+			info, ok := cfg.Shells.Get(args.ShellID)
+			if !ok || (cfg.Session != nil && info.SessionID != cfg.Session.ID) {
+				return errorResult("no shell %q in this session", args.ShellID)
+			}
+			if args.Block && info.State == ShellRunning {
+				wait := 30 * time.Second
+				if args.TimeoutSeconds > 0 {
+					wait = time.Duration(min(args.TimeoutSeconds, 600)) * time.Second
+				}
+				cfg.Shells.wait(ctx, args.ShellID, wait)
+				info, _ = cfg.Shells.Get(args.ShellID)
+			}
+			if info.State != ShellRunning {
+				// Read here: no separate "ended" notice later.
+				cfg.Shells.markNotified(info.ID)
+			}
+			out, omitted := truncateOutput(tailBytes(info.Output, 64<<10), 16<<10, "output")
+			data := map[string]any{"shell_id": info.ID, "state": info.State, "command": info.Command, "output": out}
+			if info.ExitCode != nil {
+				data["exit_code"] = *info.ExitCode
+			}
+			if omitted > 0 || info.Truncated {
+				data["output_truncated"] = true
+			}
+			return toolResult{Data: data}
+		},
+	}
+}
+
+func killShellTool(cfg *Config) tool {
+	return tool{
+		schema: model.ToolSchema{
+			Name:        "kill_shell",
+			Description: "Stop a running background shell.",
+			Parameters: map[string]any{
+				"type":       "object",
+				"properties": map[string]any{"shell_id": stringSchema("The shell to stop.")},
+				"required":   []string{"shell_id"},
+			},
+		},
+		exec: func(ctx context.Context, raw json.RawMessage) toolResult {
+			var args shellArgs
+			if err := decodeArgs(raw, &args); err != nil {
+				return errorResult("%v", err)
+			}
+			info, ok := cfg.Shells.Get(args.ShellID)
+			if !ok || (cfg.Session != nil && info.SessionID != cfg.Session.ID) {
+				return errorResult("no shell %q in this session", args.ShellID)
+			}
+			info, killed := cfg.Shells.Kill(args.ShellID)
+			if !killed {
+				return toolResult{Data: map[string]any{"shell_id": info.ID, "state": info.State, "message": "Shell had already ended."}}
+			}
+			// The agent stopped it: no "stopped" notice later.
+			cfg.Shells.markNotified(info.ID)
+			return toolResult{Data: map[string]any{"shell_id": info.ID, "state": info.State, "message": "Successfully killed shell " + info.ID + "."}}
+		},
+	}
+}
+
+func tailBytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[len(s)-n:]
 }

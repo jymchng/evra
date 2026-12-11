@@ -86,6 +86,20 @@ OnlyBash's questions:` with `· question → answer` lines. `Esc` declines
 (`● Declined to answer OnlyBash's questions:`) and ends the turn. The
 spinner rests while the dialog is open.
 
+**Background shells.** As Claude Code: a Bash call the agent starts with
+`run_in_background`, or one you move there with `Ctrl+B` while the turn waits
+on it (the row shows `(ctrl+b to run in background)`; a passing `command
+moved to the background` notice confirms), reads `⎿  Running in the
+background (↓ to manage)` and keeps running after the turn. The footer counts
+them (`⏵⏵ auto mode on · 1 shell · … · ↓ to manage`) and the turn summary
+ends `· 1 shell still running`. `↓` then Enter opens the Background dialog:
+the list (`● command   running`, `Earlier in this session (N)`; `x` stops
+one) or, for a single shell, its page (Status, Runtime, Command, the last ten
+lines of Output in a box). When a shell ends the transcript shows `●
+Background command "…" completed (exit code 0)` (or `● Task "…" was stopped
+by the user`), and, if no turn is running, a turn starts so the agent can
+react, with the notice in its prompt.
+
 **Shell mode.** `!` on an empty prompt turns the prompt glyph into a magenta
 `!` and the footer into `! for shell mode` (`Backspace` on the empty prompt or
 `Esc` leaves it). Enter runs the line in the user's `$SHELL`, in the client's
@@ -147,6 +161,8 @@ fallback, no box drawing).
 | `Tab` | Complete the highlighted slash command. |
 | `/` | Open the slash-command menu (filters as you type). |
 | `@` | Open the mention menu: agents by name/id, workspace files by path. Enter completes. |
+| `Ctrl+B` | While a foreground Bash call runs: move it to the background (`ctrl+b twice` inside tmux, whose prefix it is). |
+| `↓` (empty prompt, shells running) | Focus the footer's `N shells` count; Enter opens the Background dialog. |
 | `!` (empty prompt) | Shell mode: Enter runs the line in your shell and shares the output with the model. |
 | `/<skill> [args]` | Run a skill; every user-invocable skill is in the `/` menu (`(project)` / `(user)` after its description). A space after the name closes the menu, so Enter submits. |
 | `?` | Toggle shortcut help. |

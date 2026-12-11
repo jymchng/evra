@@ -1,0 +1,42 @@
+[38;5;205m┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬   [1m[39mOnlyBash v0.1.0-dev[0m
+[38;5;205m│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤  [38;5;241mcodex-auto-review[39m
+[38;5;205m└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴   [38;5;241m/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/bgproj[39m
+
+[38;5;205m❯ [39mRun `sleep 40; echo done` with bash in the background (run_in_background true, description "Wait then print
+  done"), then reply "started" and stop.
+
+[38;5;205m● [39mBash[38;5;241m(sleep 40; echo done)
+[39m  [38;5;241m⎿ [39m [38;5;241mRunning in the background (↓ to manage)[39m
+[38;5;241mThought for 2s, ran 1 shell command[39m
+
+[38;5;205m● [39mstarted
+
+[38;5;241m✻ Brewed for 2s · 4.6k tokens · $0.01 · 1 shell still running[39m
+
+[38;5;205m❯ [39mRun `for i in $(seq 1 12); do echo tick $i; sleep 2; done` with bash in the FOREGROUND (description "Print
+  12 ticks"). Then say what happened.
+
+[38;5;205m● [39mBash[38;5;241m(for i in $(seq 1 12); do echo tick $i; sleep 2; done)[39m
+  [38;5;241m⎿ [39m [38;5;241mRunning in the background (↓ to manage)[39m
+
+[38;5;205m·[38;5;241m Brewing… (7s)[39m
+[38;5;241m  ⎿  Tip: Say "fan out subagents" to run work in parallel[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                              [38;5;241mcommand moved to the background[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7mT[0m[38;5;240mry "how does <filepath> work?"[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 2 shells · esc to interrupt · ctx 0% · ← for agents · ↓ to manage[39m
+

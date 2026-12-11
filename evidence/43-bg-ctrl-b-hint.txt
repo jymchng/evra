@@ -1,0 +1,42 @@
+┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬   OnlyBash v0.1.0-dev
+│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤  codex-auto-review
+└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴   /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/bgproj
+
+❯ Run `sleep 40; echo done` with bash in the background (run_in_background true, description "Wait then print
+  done"), then reply "started" and stop.
+
+● Bash(sleep 40; echo done)
+  ⎿  Running in the background (↓ to manage)
+Thought for 2s, ran 1 shell command
+
+● started
+
+✻ Brewed for 2s · 4.6k tokens · $0.01 · 1 shell still running
+
+❯ Run `for i in $(seq 1 12); do echo tick $i; sleep 2; done` with bash in the FOREGROUND (description "Print
+  12 ticks"). Then say what happened.
+
+● Bash(for i in $(seq 1 12); do echo tick $i; sleep 2; done)
+     (ctrl+b twice to run in background)
+
+· Brewing… (6s)
+  ⎿  Tip: Say "fan out subagents" to run work in parallel
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ctx 0% · ← for agents · ↓ to manage
+

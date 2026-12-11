@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Background shells**, as Claude Code's: `bash` takes `run_in_background`
+  and `description`; `ctrl+b` moves a running command to the background;
+  new `shell_output` (with `block`) and `kill_shell` tools; the footer's
+  `· N shells · ↓ to manage`, the Background dialog (list, shell page with
+  output, `x` to stop), "· N shells still running" in the turn summary, and
+  `● Background command "…" completed` notices that start a turn so the
+  agent can react. API: `GET /v1/sessions/{id}/shells`, `GET
+  /v1/shells/{id}`, `POST /v1/shells/{id}/kill`, `POST
+  /v1/tasks/{id}/background`.
+
+### Fixed
+
+- Tool-call blocks no longer run together: the transcript layout puts one
+  blank line before every `●` block (and `❯`, `✻`), whatever each renderer
+  emits; the subagent view gets the same spacing.
+
 ### Changed
 
 - **`/skills`** is Claude Code's panel, not a list in the transcript: search
