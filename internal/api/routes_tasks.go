@@ -39,6 +39,7 @@ func (s *Server) mountTaskRoutes(r chi.Router) {
 	r.Post("/tasks/{task_id}/cancel", s.cancelTask)
 	r.Post("/tasks/{task_id}/resume", s.resumeTask)
 	r.Get("/tasks/{task_id}/artifacts", s.listTaskArtifacts)
+	r.Get("/tasks/{task_id}/subagents", s.listTaskSubagents)
 }
 
 func (s *Server) submitTask(w http.ResponseWriter, r *http.Request) {
@@ -288,6 +289,29 @@ func (s *Server) resumeTask(w http.ResponseWriter, r *http.Request) {
 		}(id)
 	}
 	writeJSON(w, http.StatusAccepted, task)
+}
+
+// listTaskSubagents returns the child tasks a task spawned through the `task`
+// tool. The store has no parent filter, so the handler scans the task list and
+// keeps those whose ParentTaskID matches; the parent must exist (404 otherwise).
+func (s *Server) listTaskSubagents(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r, "task_id")
+	if _, err := s.deps.Store.GetTask(r.Context(), id); err != nil {
+		respondError(w, r, err)
+		return
+	}
+	all, err := s.deps.Store.ListTasks(r.Context(), store.TaskFilter{})
+	if err != nil {
+		respondError(w, r, err)
+		return
+	}
+	subs := make([]*core.Task, 0)
+	for _, t := range all {
+		if t.ParentTaskID == id {
+			subs = append(subs, t)
+		}
+	}
+	list(w, "subagents", subs)
 }
 
 func (s *Server) listTaskArtifacts(w http.ResponseWriter, r *http.Request) {

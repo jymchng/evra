@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Subagent visibility.** `GET /v1/tasks/{task_id}/subagents` returns the
+  child tasks a task spawned through the `task` tool (matched by
+  `parent_task_id`), with `404` for an unknown parent and `{"subagents":[]}` for
+  a task with no children. The client gains `Client.Subagents`, and the TUI
+  gains `/subagents`, which lists the current task's children as state, agent
+  id and the first line of input. TUI `task` tool calls now remember the
+  delegated agent id from the event's `command` field.
 - **Conversation memory.** `evra chat` now continues one session across turns
   instead of starting a fresh one per message, so the model keeps its
   transcript — including the tool calls and subagents it spawned. Task

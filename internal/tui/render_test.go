@@ -326,3 +326,20 @@ func TestInputIsBottomAnchored(t *testing.T) {
 		t.Fatalf("input frame at line %d: not bottom-anchored enough", ruleIdx)
 	}
 }
+
+func TestRenderSubagents(t *testing.T) {
+	t.Parallel()
+	got := RenderSubagents([]*core.Task{
+		{ID: "tsk_1", State: core.TaskCompleted, Input: "analyse x"},
+		{ID: "tsk_2", State: core.TaskRunning, Input: "compare y"},
+	})
+	if !strings.Contains(got, "COMPLETED") || !strings.Contains(got, "analyse x") {
+		t.Fatalf("missing child row:\n%s", got)
+	}
+	if !strings.Contains(got, "RUNNING") {
+		t.Fatalf("missing running child:\n%s", got)
+	}
+	if empty := RenderSubagents(nil); !strings.Contains(empty, "no subagents") {
+		t.Fatalf("empty case: %q", empty)
+	}
+}

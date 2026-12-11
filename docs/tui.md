@@ -107,6 +107,7 @@ All commands call the real API; none are decorative:
 | `/watch` | Stream events for a task id. |
 | `/mode` | Cycle the autonomy mode (same as shift+tab). |
 | `/clear` | Clear the visible transcript and restore the header. |
+| `/subagents` | List the current task's child tasks (spawned subagents). |
 | `/quit` | Exit evra. |
 
 ## Working-state animation
