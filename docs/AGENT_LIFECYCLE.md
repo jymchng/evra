@@ -108,16 +108,36 @@ another agent (`internal/runtime/tools_task.go`). The tool calls the injected
    `parent_task_id` and `delegated` flags for traceability.
 4. **Execution.** The child runs synchronously through the same
    `executeTracked` path as a top-level task — same state machine, same event
-   log — and its final output is returned to the parent as the tool result.
-5. **Depth cap.** `maxDelegationDepth = 4` bounds recursive spawning; a child
-   of depth 4 gets a `delegation depth limit (4) exceeded` tool result instead
-   of a grandchild.
+   log — and its final output is returned to the parent as the tool result. If
+   the child ends `FAILED`, `Delegate` returns an error carrying the child's
+   error text rather than an empty success, so the parent's model sees the
+   failure it can react to.
+5. **Depth cap.** `maxDelegationDepth = 4` bounds recursive spawning. Depth is
+   carried on the per-run `delegator` and is immutable, so the cap survives the
+   goroutine boundary each child run crosses; a delegator already at the cap
+   refuses with `delegation depth limit (4) exceeded` before resolving or
+   spawning anything.
 6. **Cancellation propagation.** The child runs in the parent's context, so a
    cancelled (or deadline-expired) parent cancels the child run too.
 7. **No inheritance.** A child never inherits the parent's transcript,
    credentials or permissions: it gets a fresh session, its own workspace, its
    own `transcript.json` and its own scoped agent configuration. The only
    thing it carries from the parent is the task input string.
+
+### Parallelism
+
+Delegation is genuinely concurrent. The `task` tool fires each non-waiting call
+(`wait: false`) from its own goroutine, and every run — parent or child — gets a
+fresh `runtime.EngineImpl`. The engine's `runSerial` mutex is therefore per-run
+and never shared across delegations, so N task calls issued in one turn execute
+their children in parallel rather than queueing behind one another. The server
+`Executor`'s `inflight` map is guarded by a short-lived mutex that is not held
+during execution, so it does not serialize runs either.
+
+Because children run in independent goroutines, the delegator holds no mutable
+shared state apart from the immutable depth. A test drives five concurrent
+`Delegate` calls against a provider that takes 400 ms per turn and asserts the
+batch finishes well under the 2 s a serialized run would need.
 
 ## 8. Recovery
 
