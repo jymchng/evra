@@ -30,14 +30,16 @@ feat/z ──┘
 
 ## Versioning
 
-Semantic versioning, derived automatically:
+Versioning is derived automatically from the commits since the last tag.
 
-* `feat:` commits → minor bump.
-* `fix:` / `perf:` commits → patch bump.
-* `BREAKING CHANGE:` footer or `!` in the type → major bump.
+**The project is pre-1.0 and every release is a patch bump**, whatever the
+commit types — `v0.8.2` → `v0.8.3` → `v0.8.4`. This keeps the minor stable while
+the API is still settling.
 
-Until the first stable release the project stays on `v0.x.y`, where any
-`feat:` bumps the minor and everything else bumps the patch.
+The one exception is an explicit `BREAKING CHANGE:` footer, which bumps the
+major (`v0.8.4` → `v1.0.0`) so a genuine break is never shipped silently as a
+patch. A `!` after the type (e.g. `feat!:`) is not treated as breaking; write
+the `BREAKING CHANGE:` footer explicitly when you mean it.
 
 ## CI
 

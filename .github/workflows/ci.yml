@@ -80,10 +80,12 @@ jobs:
           range="$last..HEAD"
           [ "$last" = "v0.0.0" ] && range="HEAD"
           commits=$(git log --format='%s%n%b' "$range" 2>/dev/null || git log --format='%s%n%b' HEAD)
-          if echo "$commits" | grep -qE '^[a-z]+(\(.+\))?!:|BREAKING CHANGE:'; then
+          # The project is pre-1.0 and the maintainer wants every release to be
+          # a patch bump regardless of commit type. A breaking change still
+          # bumps the major, so an explicit BREAKING CHANGE is never silently
+          # shipped as a patch.
+          if echo "$commits" | grep -qE 'BREAKING CHANGE:'; then
             major=$((major+1)); minor=0; patch=0
-          elif echo "$commits" | grep -qE '^feat(\(.+\))?:'; then
-            minor=$((minor+1)); patch=0
           else
             patch=$((patch+1))
           fi
