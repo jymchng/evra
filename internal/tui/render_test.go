@@ -104,8 +104,10 @@ func TestRenderTool(t *testing.T) {
 	// Tool calls render as part of the conversation flow with the accent
 	// bullet and a parenthesised argument preview, matching the captured
 	// reference: "● Write(z.md)".
+	// Tool calls render capitalised with a parenthesised argument, as in the
+	// reference: "● Write(z.md)".
 	got := RenderTool(plainOpts(), "bash", "ls -la")
-	for _, want := range []string{"● bash", "ls -la"} {
+	for _, want := range []string{"● Bash", "(ls -la)"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("got %q", got)
 		}
@@ -187,7 +189,7 @@ func TestFooterModeGlyphs(t *testing.T) {
 func TestRenderEvent(t *testing.T) {
 	t.Parallel()
 	o := plainOpts()
-	if got := RenderEvent(o, &core.Event{Type: "tool.start", Data: map[string]any{"tool": "bash", "command": "go test"}}); !strings.Contains(got, "bash") {
+	if got := RenderEvent(o, &core.Event{Type: "tool.start", Data: map[string]any{"tool": "bash", "command": "go test"}}); !strings.Contains(got, "Bash") {
 		t.Fatalf("tool.start: %q", got)
 	}
 	if got := RenderEvent(o, &core.Event{Type: "task.failed", Data: map[string]any{}}); !strings.Contains(got, "failed") {
@@ -296,5 +298,31 @@ func TestFooterAgentsBadge(t *testing.T) {
 	without := RenderFooter(plainOpts(), core.ModeAutonomous, 0, 0, 0, false)
 	if strings.Contains(without, "agents") {
 		t.Fatalf("zero agents should render no badge: %q", without)
+	}
+}
+
+// TestInputIsBottomAnchored matches the reference layout: with a short
+// transcript the input frame sits at the bottom of the viewport, not directly
+// under the header.
+func TestInputIsBottomAnchored(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	m.width, m.height = 80, 30
+	view := strings.Split(m.View(), "\n")
+
+	// Find the upper rule (the line above the prompt) and the footer.
+	ruleIdx := -1
+	for i, line := range view {
+		if strings.HasPrefix(line, "----") {
+			ruleIdx = i
+			break
+		}
+	}
+	if ruleIdx < 0 {
+		t.Fatalf("no input rule in view:\n%s", strings.Join(view, "\n"))
+	}
+	// The frame should start well below the header (header ends at line 4).
+	if ruleIdx < 5 {
+		t.Fatalf("input frame at line %d: not bottom-anchored enough", ruleIdx)
 	}
 }

@@ -300,14 +300,44 @@ func previewOneLine(s string) string {
 // preview, e.g. "● Write(main.py)".
 func RenderTool(o Options, name, preview string) string {
 	st := newStyles(o.Plain)
-	call := name
+	call := toolDisplayName(name)
 	if preview != "" {
 		call += "(" + preview + ")"
 	}
 	if o.Plain {
 		return "● " + call + "\n"
 	}
-	return st.accent.Render("● ") + st.bold.Render(call) + "\n"
+	// The reference renders the call as an accent bullet plus plain text; only
+	// the parenthesised argument is dimmed.
+	if preview != "" {
+		return st.accent.Render("● ") + toolDisplayName(name) + st.dim.Render("("+preview+")") + "\n"
+	}
+	return st.accent.Render("● ") + toolDisplayName(name) + "\n"
+}
+
+// toolDisplayName maps a runtime tool id to the capitalised label the reference
+// uses (Write, Read, Edit, Bash, Task, Transcript).
+func toolDisplayName(name string) string {
+	switch strings.ToLower(name) {
+	case "write", "write_file":
+		return "Write"
+	case "read", "read_file", "view":
+		return "Read"
+	case "edit", "str_replace":
+		return "Edit"
+	case "bash", "shell", "exec", "command", "run":
+		return "Bash"
+	case "task", "delegate":
+		return "Task"
+	case "transcript":
+		return "Transcript"
+	case "finish":
+		return "Finish"
+	}
+	if name == "" {
+		return "Tool"
+	}
+	return strings.ToUpper(name[:1]) + name[1:]
 }
 
 // RenderToolResult renders a tool result line under its call, with the ⎿

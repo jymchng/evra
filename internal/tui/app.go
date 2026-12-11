@@ -483,6 +483,11 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		if line := RenderEvent(m.opts, ev); line != "" {
 			m.history = append(m.history, line)
 		}
+	case "tool.end":
+		// Render the ⎿ result line under the call, as the reference does.
+		if summary, _ := ev.Data["summary"].(string); summary != "" {
+			m.history = append(m.history, RenderToolResult(m.opts, summary, nil))
+		}
 	case "model.delta":
 		if text, ok := ev.Data["text"].(string); ok {
 			m.answer += text
@@ -617,7 +622,14 @@ func (m model) bodyView() string {
 	if end-avail > 0 {
 		start = end - avail
 	}
-	return strings.Join(lines[start:end], "\n")
+	visible := strings.Join(lines[start:end], "\n")
+	// Pad *below* the transcript so the input frame stays anchored to the
+	// bottom of the viewport while the header remains at the top, matching the
+	// reference (header lines 1-3, input lines 41-43 of 45).
+	if n := len(lines[start:end]); n < avail {
+		visible += strings.Repeat("\n", avail-n)
+	}
+	return visible
 }
 
 // liveView renders the working state: the animated glyph + verb, a rotating
