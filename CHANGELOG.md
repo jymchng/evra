@@ -6,7 +6,39 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Delegations render as `● Agent(<description>)`; a background spawn reports
+  `Backgrounded agent (↓ to manage · ctrl+o to view)` and a waited-on child
+  `Done`. The footer badge reads `← 1 agent` / `← N agents` / `← for agents`
+  and counts sessions at work or awaiting input. The working spinner sits at
+  column 0 with its tip under `⎿`, and long prompts wrap with a hanging indent.
+- `Esc` interrupts the running turn, matching the footer hint.
+
+### Fixed
+
+- The agent hub never rendered (the view drew the transcript overlay instead).
+- Footer mouse clicks never hit: spans were stored from a value-receiver
+  `View`; the layout now returns them.
+- `truncate` sliced bytes and could split UTF-8 characters.
+
 ### Added
+
+- **Claude Code-style agent UX** (research and evidence in
+  `research/claude-code-agent-ux/`). An agent panel under the footer lists
+  `main` and every live subagent with its current activity, elapsed time and
+  tokens; `↓` focuses it (`↑`/`↓`, `Enter` to view, `x` to stop or dismiss,
+  `Esc` back, `Ctrl+X Ctrl+K` stops all). Viewing an agent shows its session
+  transcript in place, titles the prompt rule with its description and sends
+  typed follow-ups to it. Background completions are announced in the main
+  transcript. `/tasks` opens a Running / Completed / Earlier sheet. `←` opens a
+  rebuilt agent hub grouping sessions into Needs input / Working / Completed,
+  with a prompt that starts a new session. Panel rows are clickable.
+- **`subagent.started` / `subagent.finished` events** on the parent task's
+  stream, with child task id, agent name, description, background flag, final
+  state, elapsed time and error.
+- The `task` tool accepts an optional `description`; child tasks carry
+  `metadata.description` and `metadata.background`.
 
 - `@` mentions in the chat input: a filtered menu of agents (by name or id) and
   workspace files (by relative path), with Enter completing the token. Ephemeral

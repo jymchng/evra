@@ -1,0 +1,45 @@
+ ▐▛███▛█   EVRA v0.1.0-dev
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/claude-1002/s/892644927811/scratchpad/live/ws
+
+❯ Use the task tool FIVE times in ONE response, all wait=false, descriptions "Worker one" through "Worker five", agent_ids w1..w5, each input "run: sleep 30;
+  echo done". Then say Launched.
+
+● Agent(Worker one)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker two)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker three)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker four)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+● Agent(Worker five)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+Thought for 14s, 5 tool calls
+
+● Launched.
+
+✻ Brewed for 14s · 11.7k tokens · $0.04
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [AUTONOMOUS]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ctx 0% · $0.04 · ← 6 agents · ↓ to manage
+  ● main
+  ◯ w1  Bash(sleep 30; echo done)                                                                                                                           13s
+  ◯ w2  Bash(sleep 30; echo done)                                                                                                                            9s
+  ◯ w3  Bash(sleep 30; echo done)                                                                                                                            7s
+  ◯ w4  Bash(sleep 30; echo done)                                                                                                                            5s
+  ◯ w5  Worker five                                                                                                                                          3s
+

@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -163,6 +164,15 @@ func versionLabel(v string) string {
 }
 
 // RenderUserTurn renders a submitted prompt.
+// wrapPrompt wraps a prompt to width with the reference's two-space hanging
+// indent under the ❯ glyph.
+func wrapPrompt(text string, width int) string {
+	if width <= 4 {
+		return text
+	}
+	return strings.ReplaceAll(wrap(text, width-2), "\n", "\n  ")
+}
+
 func RenderUserTurn(o Options, text string) string {
 	st := newStyles(o.Plain)
 	if o.Plain {
@@ -267,6 +277,24 @@ func RenderAssistant(o Options, text string, width int) string {
 // toolPreview extracts a short argument preview from a tool.start event so the
 // conversation line reads "Write(main.py)" or "Bash(go test ./...)".
 func toolPreview(tool string, data map[string]any) string {
+	// A delegation reads "Agent(<description>)" like the reference; the
+	// description lives in the raw arguments, not the command preview.
+	if t := strings.ToLower(tool); t == "task" || t == "delegate" {
+		if raw, ok := data["arguments"].(string); ok {
+			var args struct {
+				Description string `json:"description"`
+				AgentID     string `json:"agent_id"`
+			}
+			if json.Unmarshal([]byte(raw), &args) == nil {
+				if args.Description != "" {
+					return truncate(previewOneLine(args.Description), 60)
+				}
+				if args.AgentID != "" {
+					return truncate(previewOneLine(args.AgentID), 60)
+				}
+			}
+		}
+	}
 	for _, key := range previewKeys[tool] {
 		if v, ok := data[key].(string); ok && v != "" {
 			return truncate(previewOneLine(v), 60)
@@ -328,7 +356,7 @@ func toolDisplayName(name string) string {
 	case "bash", "shell", "exec", "command", "run":
 		return "Bash"
 	case "task", "delegate":
-		return "Task"
+		return "Agent"
 	case "transcript":
 		return "Transcript"
 	case "finish":
@@ -397,6 +425,29 @@ func RenderInputFrame(o Options, input string, width int, mode core.AutonomyMode
 // RenderInputFrameLines renders a multi-line input area: one row per line, with
 // the prompt glyph only on the first, mirroring the reference's growing input.
 func RenderInputFrameLines(o Options, lines []string, width int, mode core.AutonomyMode, running bool, agents int) string {
+	return renderInputFrame(o, lines, width, footerState{Mode: mode, Running: running, Agents: agents}, "")
+}
+
+// titledRule renders the prompt's upper rule, carrying title right-aligned
+// ("──── Count and list files ─") while an agent is viewed.
+func titledRule(o Options, width int, title string) string {
+	ch := "─"
+	if o.Plain {
+		ch = "-"
+	}
+	if title == "" {
+		return strings.Repeat(ch, width)
+	}
+	title = fitWidth(title, width/2)
+	left := width - lipgloss.Width(title) - 3
+	if left < 1 {
+		left = 1
+	}
+	return strings.Repeat(ch, left) + " " + title + " " + ch
+}
+
+// renderInputFrame renders the prompt box and footer.
+func renderInputFrame(o Options, lines []string, width int, fs footerState, title string) string {
 	st := newStyles(o.Plain)
 	if width <= 0 {
 		width = 80
@@ -405,12 +456,8 @@ func RenderInputFrameLines(o Options, lines []string, width int, mode core.Auton
 	if len(lines) == 0 {
 		lines = []string{""}
 	}
-	ruleText := strings.Repeat("─", width)
-	rule := ruleText
-	if o.Plain {
-		rule = strings.Repeat("-", width)
-	}
-	b.WriteString(st.dim.Render(rule) + "\n")
+	rule := titledRule(o, width, "")
+	b.WriteString(st.dim.Render(titledRule(o, width, title)) + "\n")
 	for i, line := range lines {
 		if o.Plain {
 			line = stripANSI(line)
@@ -422,79 +469,121 @@ func RenderInputFrameLines(o Options, lines []string, width int, mode core.Auton
 		b.WriteString(line + "\n")
 	}
 	b.WriteString(st.dim.Render(rule) + "\n")
-	b.WriteString(RenderFooter(o, mode, 0, 0, agents, running))
+	b.WriteString(renderFooter(o, fs, width))
 	return b.String()
+}
+
+// footerState is everything the two footer lines depend on.
+type footerState struct {
+	Mode       core.AutonomyMode
+	CtxPercent int
+	Cost       float64
+	Agents     int
+	Running    bool
+	// Manage adds "↓ to manage" when the agent panel is showing.
+	Manage bool
+	// TasksHint adds "/tasks to see subagents" after a background finish.
+	TasksHint bool
+	// EscToStop replaces "esc to interrupt" while viewing a live agent.
+	EscToStop bool
+	// Hint, when set, replaces the status line (agent panel focus).
+	Hint string
+}
+
+// agentsLabel renders the peer count with the right plural.
+func agentsLabel(n int) string {
+	if n <= 0 {
+		return "← for agents" // the reference's wording with nothing else running
+	}
+	if n == 1 {
+		return "← 1 agent"
+	}
+	return fmt.Sprintf("← %d agents", n)
+}
+
+// FooterAgentsSegment returns the column range of the "← N agents" text within
+// the footer's status line, so it can be made clickable.
+func FooterAgentsSegment(o Options, mode core.AutonomyMode, ctxPercent int, cost float64, agents int, running bool) (col, end int) {
+	return footerAgentsSpan(footerState{Mode: mode, CtxPercent: ctxPercent, Cost: cost, Agents: agents, Running: running})
+}
+
+func footerAgentsSpan(fs footerState) (col, end int) {
+	if fs.Hint != "" {
+		return -1, -1
+	}
+	line := footerStatusText(fs)
+	seg := agentsLabel(fs.Agents)
+	i := strings.LastIndex(line, seg)
+	if i < 0 {
+		return -1, -1
+	}
+	col = lipgloss.Width(line[:i])
+	return col, col + lipgloss.Width(seg)
+}
+
+func modeGlyph(mode core.AutonomyMode) (string, string) {
+	switch mode {
+	case core.ModeGuided:
+		return "⏸", "guided"
+	case core.ModeAdaptive:
+		return "⏸", "adaptive"
+	}
+	return "⏵⏵", "auto"
+}
+
+// footerStatusText builds the footer's status line without styling, in the
+// reference's order: mode · contextual hints · live facts · ← N agents.
+func footerStatusText(fs footerState) string {
+	if fs.Hint != "" {
+		return "  " + fs.Hint
+	}
+	mode := fs.Mode
+	if mode == "" {
+		mode = core.ModeAutonomous
+	}
+	glyph, modeWord := modeGlyph(mode)
+	parts := []string{fmt.Sprintf("%s %s mode on (shift+tab to cycle)", glyph, modeWord)}
+	if fs.TasksHint {
+		parts = append(parts, "/tasks to see subagents")
+	}
+	switch {
+	case fs.EscToStop:
+		parts = append(parts, "esc to stop")
+	case fs.Running:
+		parts = append(parts, "esc to interrupt")
+	}
+	parts = append(parts, fmt.Sprintf("ctx %d%%", fs.CtxPercent))
+	if fs.Cost > 0 {
+		parts = append(parts, fmt.Sprintf("$%.2f", fs.Cost))
+	}
+	// The peer count is the affordance that opens the agent hub.
+	parts = append(parts, agentsLabel(fs.Agents))
+	if fs.Manage {
+		parts = append(parts, "↓ to manage")
+	}
+	return "  " + strings.Join(parts, " · ")
 }
 
 // RenderFooter renders the mode chip and status footer. When running, the
 // interrupt hint appears exactly as in the reference:
 // "... (shift+tab to cycle) · esc to interrupt".
-// FooterAgentsSegment returns the column range of the "← N agents" text within
-// the footer's status line, so it can be made clickable.
-func FooterAgentsSegment(o Options, mode core.AutonomyMode, ctxPercent int, cost float64, agents int, running bool) (col, end int) {
-	line := footerStatusText(mode, ctxPercent, cost, agents, running)
-	seg := fmt.Sprintf("← %d agents", agents)
-	i := strings.LastIndex(line, seg)
-	if i < 0 {
-		return -1, -1
-	}
-	return i, i + len(seg)
-}
-
-// footerStatusText builds the footer's status line without styling.
-func footerStatusText(mode core.AutonomyMode, ctxPercent int, cost float64, agents int, running bool) string {
-	if mode == "" {
-		mode = core.ModeAutonomous
-	}
-	glyph, modeWord := "⏵⏵", "auto"
-	switch mode {
-	case core.ModeGuided:
-		glyph, modeWord = "⏸", "guided"
-	case core.ModeAdaptive:
-		glyph, modeWord = "⏸", "adaptive"
-	}
-	parts := []string{fmt.Sprintf("%s %s mode on (shift+tab to cycle)", glyph, modeWord)}
-	if running {
-		parts = append(parts, "esc to interrupt")
-	}
-	parts = append(parts, fmt.Sprintf("ctx %d%%", ctxPercent))
-	if cost > 0 {
-		parts = append(parts, fmt.Sprintf("$%.2f", cost))
-	}
-	parts = append(parts, fmt.Sprintf("← %d agents", agents))
-	return "  " + strings.Join(parts, " · ")
-}
-
 func RenderFooter(o Options, mode core.AutonomyMode, ctxPercent int, cost float64, agents int, running bool) string {
+	return renderFooter(o, footerState{Mode: mode, CtxPercent: ctxPercent, Cost: cost, Agents: agents, Running: running}, 0)
+}
+
+// renderFooter renders the chip line and the status line, ellipsising the
+// status line to width like the reference does on narrow terminals.
+func renderFooter(o Options, fs footerState, width int) string {
 	st := newStyles(o.Plain)
+	mode := fs.Mode
 	if mode == "" {
 		mode = core.ModeAutonomous
 	}
 	chip := "[" + strings.ToUpper(string(mode)) + "]"
-	// The reference pairs each mode with its own status glyph: auto is running
-	// (⏵⏵), guided and adaptive are paused (⏸) awaiting the operator.
-	glyph := "⏵⏵"
-	modeWord := "auto"
-	switch mode {
-	case core.ModeGuided:
-		glyph, modeWord = "⏸", "guided"
-	case core.ModeAdaptive:
-		glyph, modeWord = "⏸", "adaptive"
-	case core.ModeAutonomous:
-		glyph, modeWord = "⏵⏵", "auto"
+	line := footerStatusText(fs)
+	if width > 0 {
+		line = fitWidth(line, width-1)
 	}
-	parts := []string{fmt.Sprintf("%s %s mode on (shift+tab to cycle)", glyph, modeWord)}
-	if running {
-		parts = append(parts, "esc to interrupt")
-	}
-	parts = append(parts, fmt.Sprintf("ctx %d%%", ctxPercent))
-	if cost > 0 {
-		parts = append(parts, fmt.Sprintf("$%.2f", cost))
-	}
-	// The reference always shows the peer count, so do the same. It is the
-	// affordance that opens the agent hub.
-	parts = append(parts, fmt.Sprintf("← %d agents", agents))
-	line := "  " + strings.Join(parts, " · ")
 	if o.Plain {
 		return "  " + chip + "\n" + line + "\n"
 	}
@@ -577,12 +666,16 @@ func humanTokens(n int64) string {
 	}
 }
 
-// truncate shortens s to at most n runes.
+// truncate shortens s to at most n runes, appending "…" when it cut.
 func truncate(s string, n int) string {
-	if n <= 0 || len(s) <= n {
+	if n <= 0 {
 		return s
 	}
-	return s[:n] + "…"
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
 }
 
 // wrap hard-wraps text to width columns at word boundaries.

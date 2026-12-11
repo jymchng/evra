@@ -71,20 +71,34 @@ type model struct {
 	showHelp        bool
 
 	// Slash command menu state.
-	menuOpen     bool
-	menuSel      int
-	mentionOpen  bool
-	mentionSel   int
-	knownAgents  []agentSummary
-	subagents    []subagentEntry
-	subagentSel  int
-	footerSpans  []footerSpan
-	overlay      *overlayState
-	files        []string
-	commandStart time.Time
-	agents       int      // live session count for the footer badge
-	pasteHead    []string // completed lines of a multi-line paste
-	sessionID    string   // conversation session, reused across turns
+	menuOpen    bool
+	menuSel     int
+	mentionOpen bool
+	mentionSel  int
+	knownAgents []agentSummary
+	subagents   []subagentEntry
+	overlay     *overlayState // agent hub
+
+	// Agent UX state (see subagentview.go).
+	rootTasks     []string          // main-conversation task ids, oldest first
+	agentNames    map[string]string // agent id → name cache
+	panelFocus    bool              // the agent panel owns ↑/↓/enter/x/esc
+	panelSel      int               // selected panel row (0 = main)
+	panelSelKey   string            // task id of the selected row ("" = main)
+	viewKey       string            // task id (or session:<id>) on screen; "" = main
+	viewEntry     *subagentEntry    // snapshot of the viewed agent
+	view          *agentView        // its transcript
+	tasks         *tasksDialog      // the /tasks sheet, when open
+	polling       bool              // an agentPollMsg tick is scheduled
+	loading       bool              // a tree fetch is in flight
+	chordX        bool              // ctrl+x pressed, awaiting ctrl+k
+	lastFinish    time.Time         // last background completion notice
+	stopRequested map[string]bool
+	files         []string
+	commandStart  time.Time
+	agents        int      // live session count for the footer badge
+	pasteHead     []string // completed lines of a multi-line paste
+	sessionID     string   // conversation session, reused across turns
 
 	// Animation state: the glyph advances on a timer while the display verb
 	// persists for a few seconds, matching the captured reference.
@@ -99,7 +113,7 @@ type model struct {
 // newModel builds the initial model.
 func newModel(o Options) model {
 	ti := textinput.New()
-	ti.Placeholder = `Try "how does <filepath> work?"`
+	ti.Placeholder = defaultPlaceholder
 	ti.Prompt = "❯ "
 	ti.Focus()
 	ti.CharLimit = 8192
@@ -111,6 +125,9 @@ func newModel(o Options) model {
 		plain:  plain,
 		input:  ti,
 		turn:   -1,
+
+		agentNames:    map[string]string{},
+		stopRequested: map[string]bool{},
 	}
 	// Animation state: seed the verb and tip so the working view is complete
 	// from the first frame.
@@ -126,7 +143,7 @@ func newModel(o Options) model {
 // Init implements tea.Model. Focus returns the cursor blink command; calling
 // it here (idempotent) guarantees the input cursor is visible and blinking.
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.input.Focus(), m.animTick(), m.refreshAgents(), m.loadMentionSources(), m.loadSubagents())
+	return tea.Batch(m.input.Focus(), m.animTick(), m.loadHub(true), m.loadMentionSources())
 }
 
 // agentsRefreshedMsg carries the live session count for the footer badge.
@@ -167,18 +184,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case tea.KeyMsg:
+		key := msg.String()
 		if m.overlay != nil {
-			switch msg.String() {
-			case "esc", "q":
-				m.overlay = nil
-			case "up":
-				m.overlay.scroll++
-			case "down":
-				if m.overlay.scroll > 0 {
-					m.overlay.scroll--
-				}
+			return m, m.handleHubKey(msg)
+		}
+		if m.tasks != nil {
+			return m, m.handleTasksKey(key)
+		}
+		if m.panelFocus {
+			if cmd, ok := m.handlePanelKey(key); ok {
+				return m, cmd
 			}
-			return m, nil
 		}
 		// A bracketed paste with embedded newlines is preserved as stacked
 		// head rows: textinput's sanitizer replaces newlines with spaces by
@@ -214,18 +230,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 			}
-		case "ctrl+s":
-			// Focus the next subagent row; a second press opens nothing, so
-			// pair it with ctrl+o to open. Kept simple: ctrl+s opens the
-			// currently selected subagent's transcript.
-			if len(m.subagents) > 0 {
-				idx := m.subagentSel % len(m.subagents)
-				m.subagentSel = (idx + 1) % len(m.subagents)
-				return m, m.openSubagentTranscript(idx)
-			}
 		case "ctrl+o":
-			if len(m.subagents) > 0 {
-				return m, m.openSubagentTranscript(m.subagentSel)
+			// View the most recently spawned agent.
+			if n := len(m.subagents); n > 0 && m.viewKey == "" {
+				return m, m.viewAgent(m.subagents[n-1])
+			}
+		case "ctrl+x":
+			if len(m.panelRows()) > 0 {
+				m.chordX = true
+				return m, nil
+			}
+		case "ctrl+k":
+			if m.chordX {
+				m.chordX = false
+				return m, m.stopAll()
+			}
+		case "left":
+			// ← on an empty prompt opens the agent hub, like the reference.
+			if m.input.Value() == "" && !m.menuOpen && !m.mentionOpen {
+				return m, m.openAgentHub()
 			}
 		case "shift+tab":
 			m.opts.Mode = nextMode(m.opts.Mode)
@@ -240,14 +263,24 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.menuOpen = false
 				return m, nil
 			}
-			m.showHelp = false
-		case "up":
-			if len(m.subagents) > 0 && m.input.Value() == "" && m.scroll == 0 {
-				if m.subagentSel > 0 {
-					m.subagentSel--
-				}
+			if m.showHelp {
+				m.showHelp = false
 				return m, nil
 			}
+			// Viewing an agent: esc stops it while it works, otherwise
+			// returns to main. On main, esc interrupts the running turn.
+			if e := m.viewedEntry(); e != nil {
+				if e.live() && e.TaskID != "" {
+					return m, m.stopAgent(*e)
+				}
+				m.viewMain()
+				return m, nil
+			}
+			if m.running {
+				m.interrupt()
+				return m, nil
+			}
+		case "up":
 			if m.mentionOpen {
 				if m.mentionSel > 0 {
 					m.mentionSel--
@@ -262,9 +295,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.scroll++
 		case "down":
-			if len(m.subagents) > 0 && m.input.Value() == "" && m.scroll == 0 {
-				if m.subagentSel < len(m.subagents)-1 {
-					m.subagentSel++
+			// ↓ on an empty prompt at the bottom focuses the agent panel.
+			if !m.menuOpen && !m.mentionOpen && m.input.Value() == "" && m.scroll == 0 && len(m.panelRows()) > 0 {
+				m.panelFocus = true
+				m.selectRow(0)
+				for i, r := range m.panelRows() {
+					if e := m.rowEntry(r); e != nil && m.viewKey != "" && (e.TaskID == m.viewKey || r.entry == -2) {
+						m.selectRow(i)
+					}
 				}
 				return m, nil
 			}
@@ -304,13 +342,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			text := m.composedInput()
+			// While an agent is viewed, typed text goes to that agent.
+			if e := m.viewedEntry(); e != nil && text != "" {
+				m.input.Reset()
+				m.pasteHead = nil
+				return m, m.sendToAgent(*e, text)
+			}
 			if text == "" || m.running {
 				return m, nil
 			}
 			m.interrupts = 0
 			m.input.Reset()
 			m.pasteHead = nil
-			m.history = append(m.history, RenderUserTurn(m.opts, text))
+			m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth())))
 			m.startTurn()
 			return m, m.submit(text)
 		}
@@ -324,8 +368,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case turnStartedMsg:
 		m.taskID = msg.taskID
+		m.rootTasks = append(m.rootTasks, msg.taskID)
 		// Capture the session id so later turns continue this conversation.
-		return m, tea.Batch(m.openStream(msg.taskID), m.learnSession(msg.taskID))
+		return m, tea.Batch(m.openStream(msg.taskID), m.learnSession(msg.taskID), m.ensurePolling())
 
 	case streamOpenedMsg:
 		m.stream = msg.stream
@@ -339,27 +384,62 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case subagentsLoadedMsg:
-		if msg.err == nil {
-			m.subagents = msg.entries
-			if m.subagentSel >= len(m.subagents) {
-				m.subagentSel = 0
+		m.loading = false
+		for k, v := range msg.names {
+			m.agentNames[k] = v
+		}
+		if msg.err == nil || len(msg.entries) > 0 {
+			m.mergeSubagents(msg.entries)
+		}
+		return m, nil
+
+	case agentPollMsg:
+		if !m.needsPolling() {
+			// One last count once everything settles; child sessions
+			// close just after their tasks finish.
+			m.polling = false
+			return m, m.loadHub(true)
+		}
+		cmds := []tea.Cmd{agentPollTick(), m.loadSubagents(), m.loadHub(m.overlay == nil)}
+		if e := m.viewedEntry(); e != nil && (e.live() || m.view == nil || m.view.loading) {
+			cmds = append(cmds, m.loadView())
+		}
+		return m, tea.Batch(cmds...)
+
+	case agentViewMsg:
+		if msg.key == m.viewKey {
+			if m.view == nil {
+				m.view = &agentView{}
+			}
+			m.view.loading = false
+			m.view.err = msg.err
+			if msg.err == nil {
+				m.view.entries = msg.entries
 			}
 		}
 		return m, nil
 
-	case subagentTranscriptMsg:
-		m.overlay = &overlayState{entry: msg.entry, entries: msg.entries, err: msg.err}
-		return m, nil
-
-	case openAgentHubMsg:
-		return m, m.openAgentHub()
+	case agentActionMsg:
+		return m, m.applyAgentAction(msg)
 
 	case agentHubLoadedMsg:
-		m.overlay = &overlayState{kind: "hub", hub: msg.rows, err: msg.err}
-		return m, nil
+		if msg.err == nil {
+			m.agents = liveSessionCount(msg.sessions) // badge and hub agree
+		}
+		if msg.refresh && m.overlay == nil {
+			return m, nil // a background count refresh
+		}
+		if m.overlay == nil {
+			m.overlay = &overlayState{}
+		}
+		m.overlay.sessions, m.overlay.err = msg.sessions, msg.err
+		if n := len(m.overlay.flat()); m.overlay.sel >= n {
+			m.overlay.sel = max(0, n-1)
+		}
+		return m, m.ensurePolling()
 
-	case subagentOpenMsg:
-		return m, m.openSubagentTranscript(msg.index)
+	case hubRefreshMsg:
+		return m, m.loadHub(m.overlay == nil)
 
 	case agentsLoadedMsg:
 		m.knownAgents = msg.agents
@@ -377,7 +457,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case resultMsg:
 		m.finishTurn(msg.final, msg.res, msg.err)
-		return m, tea.Batch(m.refreshAgents(), m.loadSubagents())
+		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling())
 
 	case commandResultMsg:
 		m.running = false
@@ -631,6 +711,9 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 			}
 			m.history = append(m.history, RenderToolResult(m.opts, summary, detail))
 		}
+	case "subagent.started", "subagent.finished":
+		m.applySubagentEvent(ev)
+		return m, tea.Batch(m.readEvent(), m.ensurePolling())
 	case "model.delta":
 		if text, ok := ev.Data["text"].(string); ok {
 			m.answer += text
@@ -720,52 +803,99 @@ func (m model) contentWidth() int {
 	return m.width
 }
 
-// View implements tea.Model.
+// defaultPlaceholder is the prompt placeholder on the main conversation.
+const defaultPlaceholder = `Try "how does <filepath> work?"`
+
+// View implements tea.Model. The bottom block (menus, prompt box, footer and
+// agent panel) is laid out first so the transcript gets exactly the rows
+// that remain, keeping the prompt anchored however many agents are listed.
 func (m model) View() string {
+	out, _ := m.layout()
+	return out
+}
+
+// layout renders the screen and reports the clickable spans in absolute
+// screen rows. View has a value receiver, so the mouse handler recomputes
+// the layout rather than reading spans cached by a previous render.
+func (m model) layout() (string, []footerSpan) {
+	width := m.contentWidth()
 	if m.overlay != nil {
-		return renderTranscriptOverlay(m.opts, m.styles, m.overlay.entry, m.overlay.entries,
-			m.contentWidth(), m.height, m.overlay.err, m.overlay.scroll)
+		return m.renderAgentHub(width, m.height-1), nil
 	}
 	if m.showHelp {
-		return m.helpView()
+		return m.helpView(), nil
 	}
-	var b strings.Builder
-	b.WriteString(m.bodyView())
-	b.WriteString("\n")
+	var bottom strings.Builder
 	if m.mentionOpen {
-		if menu := mentionMenu(m.mentionTargets(activeToken(m.input.Value())), m.mentionSel, m.contentWidth(), m.styles); menu != "" {
-			b.WriteString(menu)
+		if menu := mentionMenu(m.mentionTargets(activeToken(m.input.Value())), m.mentionSel, width, m.styles); menu != "" {
+			bottom.WriteString(menu)
 		}
 	}
 	// The command menu renders above the upper rule, as in the reference.
 	if m.menuOpen {
-		if menu := slashMenu(m.input.Value(), m.menuSel, m.contentWidth(), m.styles); menu != "" {
-			b.WriteString(menu)
+		if menu := slashMenu(m.input.Value(), m.menuSel, width, m.styles); menu != "" {
+			bottom.WriteString(menu)
 		}
 	}
-	// Stack completed paste rows above the live input line.
-	inputRows := append([]string{}, m.pasteHead...)
-	inputRows = append(inputRows, m.input.View())
-	frame := RenderInputFrameLines(m.opts, inputRows, m.contentWidth(), m.opts.Mode, m.running, m.agents)
-	// The subagent rows sit under the footer status line and are clickable.
-	block, spans := renderFooterWithSubagents(m.opts, m.styles, m.subagents, m.subagentSel, m.contentWidth(), m.agents, m.opts.Mode, m.cost, m.running)
-	// Spans must be absolute view lines: everything written before the block
-	// (transcript, live output, menus) plus the frame itself.
-	m.footerSpans = shiftSpans(spans, strings.Count(b.String(), "\n")+strings.Count(frame, "\n"))
-	b.WriteString(frame)
-	b.WriteString(block)
-	return b.String()
+	var spans []footerSpan
+	if m.tasks != nil {
+		// The /tasks sheet takes the prompt box's place.
+		bottom.WriteString(m.renderTasksDialog(width))
+	} else {
+		// Stack completed paste rows above the live input line.
+		inputRows := append([]string{}, m.pasteHead...)
+		inputRows = append(inputRows, m.input.View())
+		panel, panelSpans := m.renderAgentPanel(width)
+		viewed := m.viewedEntry()
+		fs := footerState{
+			Mode:      m.opts.Mode,
+			Cost:      m.cost,
+			Agents:    m.agents,
+			Running:   m.running,
+			Manage:    panel != "" && !m.panelFocus,
+			TasksHint: !m.lastFinish.IsZero() && time.Since(m.lastFinish) < recentWindow,
+			EscToStop: viewed != nil && viewed.live() && viewed.TaskID != "",
+		}
+		if m.panelFocus {
+			fs.Hint = m.panelHint()
+		}
+		title := ""
+		if viewed != nil {
+			title = viewed.Brief
+		}
+		frame := renderInputFrame(m.opts, inputRows, width, fs, title)
+		frameStart := strings.Count(bottom.String(), "\n")
+		bottom.WriteString(frame)
+		statusLine := frameStart + strings.Count(frame, "\n") - 1
+		if col, end := footerAgentsSpan(fs); col >= 0 {
+			spans = append(spans, footerSpan{Line: statusLine, Col: col, End: end, Index: -1})
+		}
+		spans = append(spans, shiftSpans(panelSpans, statusLine+1)...)
+		bottom.WriteString(panel)
+	}
+	bottomText := bottom.String()
+	bottomLines := strings.Count(bottomText, "\n")
+	avail := m.height - bottomLines - 1
+	body := m.bodyView(avail, "")
+	// Spans are relative to the bottom block; make them absolute.
+	bodyLines := strings.Count(body, "\n") + 1
+	return body + "\n" + bottomText, shiftSpans(spans, bodyLines)
 }
 
-// bodyView renders the committed transcript plus any live turn output. It
-// trims the top so the newest lines stay visible, honouring the scroll offset.
-func (m model) bodyView() string {
-	body := strings.Join(m.history, "")
-	if m.running {
-		body += m.liveView()
+// bodyView renders the transcript area: the main conversation, or the viewed
+// agent's. It trims the top so the newest lines stay visible, honouring the
+// scroll offset, and pads below so the prompt stays anchored to the bottom.
+func (m model) bodyView(avail int, _ string) string {
+	var body string
+	if m.viewKey != "" {
+		body = m.agentViewBody(m.contentWidth())
+	} else {
+		body = strings.Join(m.history, "")
+		if m.running {
+			body += m.liveView()
+		}
 	}
 	lines := strings.Split(strings.TrimRight(body, "\n"), "\n")
-	avail := m.height - 7
 	if avail < 1 {
 		avail = 1
 	}
@@ -782,9 +912,6 @@ func (m model) bodyView() string {
 		start = end - avail
 	}
 	visible := strings.Join(lines[start:end], "\n")
-	// Pad *below* the transcript so the input frame stays anchored to the
-	// bottom of the viewport while the header remains at the top, matching the
-	// reference (header lines 1-3, input lines 41-43 of 45).
 	if n := len(lines[start:end]); n < avail {
 		visible += strings.Repeat("\n", avail-n)
 	}
@@ -797,12 +924,15 @@ func (m model) liveView() string {
 	st := m.styles
 	var b strings.Builder
 	glyph := m.spinnerGlyph()
+	// The reference draws the spinner at column 0 with the tip hung under a
+	// ⎿ connector: "✽ Pondering…" / "  ⎿  Tip: …".
+	elapsed := shortDuration(time.Since(m.started))
 	if m.plain {
-		b.WriteString("\n  " + glyph + " " + m.verb + "…\n")
-		b.WriteString("    " + m.tip + "\n")
+		b.WriteString("\n" + glyph + " " + m.verb + "… (" + elapsed + ")\n")
+		b.WriteString("  ⎿  " + m.tip + "\n")
 	} else {
-		b.WriteString("\n  " + st.accent.Render(glyph) + st.dim.Render(" "+m.verb+"…") + "\n")
-		b.WriteString("    " + st.dim.Render(m.tip) + "\n")
+		b.WriteString("\n" + st.accent.Render(glyph) + st.dim.Render(" "+m.verb+"… ("+elapsed+")") + "\n")
+		b.WriteString(st.dim.Render("  ⎿  "+m.tip) + "\n")
 	}
 	if m.answer != "" {
 		b.WriteString(RenderAssistant(m.opts, m.answer, m.contentWidth()))
@@ -819,8 +949,14 @@ func (m model) helpView() string {
   ctrl+d       exit when the input is empty
   ctrl+l       clear the visible transcript
   ↑ / ↓        scroll history
+  ↓            on an empty prompt: focus the agent panel
+               (↑/↓ select · enter view · x stop/dismiss · esc back)
+  ←            on an empty prompt: open the agent hub
+  ctrl+o       view the latest subagent
+  ctrl+x ctrl+k  stop all agents
+  /tasks       background agents, running and finished
+  esc          interrupt the turn · stop the viewed agent · close help
   ?            toggle this help
-  esc          close help
 `
 }
 

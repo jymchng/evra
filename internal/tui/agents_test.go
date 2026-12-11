@@ -1,0 +1,630 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/jymchng/evra/internal/core"
+)
+
+// agentModel returns a sized plain model with the given subagents.
+func agentModel(entries ...subagentEntry) model {
+	m := newModel(plainOpts())
+	m.width, m.height = 100, 40
+	m.subagents = entries
+	return m
+}
+
+func running(id, name, brief string) subagentEntry {
+	now := time.Now()
+	return subagentEntry{TaskID: id, AgentID: "agt_" + id, Name: name, Brief: brief,
+		State: core.TaskRunning, Created: now.Add(-12 * time.Second), Started: now.Add(-12 * time.Second)}
+}
+
+func finished(id, name, brief string, state core.TaskState, ago time.Duration) subagentEntry {
+	e := running(id, name, brief)
+	e.State = state
+	e.Finished = time.Now().Add(-ago)
+	e.Created, e.Started = e.Finished.Add(-12*time.Second), e.Finished.Add(-12*time.Second)
+	return e
+}
+
+func update(t *testing.T, m model, msgs ...tea.Msg) model {
+	t.Helper()
+	for _, msg := range msgs {
+		mm, _ := m.Update(msg)
+		m = mm.(model)
+	}
+	return m
+}
+
+func TestPanelHiddenWithoutLiveAgents(t *testing.T) {
+	t.Parallel()
+	m := agentModel(finished("t1", "alpha", "done work", core.TaskCompleted, time.Second))
+	if rows := m.panelRows(); rows != nil {
+		t.Fatalf("completed agents must not keep the panel open: %+v", rows)
+	}
+	if out := m.View(); strings.Contains(out, "↓ to manage") || strings.Contains(out, "main") {
+		t.Fatalf("panel rendered with no live agents:\n%s", out)
+	}
+}
+
+func TestPanelShowsMainAndLiveAgents(t *testing.T) {
+	t.Parallel()
+	m := agentModel(
+		running("t1", "alpha", "Count words"),
+		finished("t2", "beta", "Inspect file", core.TaskCompleted, time.Second),
+		finished("t3", "gamma", "Read missing", core.TaskFailed, time.Second),
+		finished("t4", "delta", "Old failure", core.TaskFailed, time.Minute),
+	)
+	m.subagents[2].Error = "file not found"
+	panel, spans := m.renderAgentPanel(100)
+	lines := strings.Split(strings.TrimRight(panel, "\n"), "\n")
+	if len(lines) != 3 || len(spans) != 3 {
+		t.Fatalf("want main + running + recent failure, got:\n%s", panel)
+	}
+	if !strings.HasPrefix(lines[0], "  ● main") {
+		t.Fatalf("main row: %q", lines[0])
+	}
+	if !strings.Contains(lines[1], "◯ alpha  Count words") || !strings.HasSuffix(lines[1], "12s") {
+		t.Fatalf("running row: %q", lines[1])
+	}
+	if !strings.Contains(lines[2], "Failed: file not found") {
+		t.Fatalf("failed row: %q", lines[2])
+	}
+	if out := m.View(); !strings.Contains(out, "← for agents · ↓ to manage") {
+		t.Fatalf("footer missing manage hint:\n%s", out)
+	}
+}
+
+func TestPanelRowFitsWidthWithLongDescription(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("very long description ", 12)
+	e := running("t1", "general-purpose", long)
+	e.Tokens = 15400
+	m := agentModel(e)
+	for _, w := range []int{160, 100, 70, 40} {
+		panel, _ := m.renderAgentPanel(w)
+		for _, l := range strings.Split(strings.TrimRight(panel, "\n"), "\n") {
+			if lipgloss.Width(l) > w {
+				t.Fatalf("width %d: row is %d cells: %q", w, lipgloss.Width(l), l)
+			}
+		}
+		if w >= 70 && !strings.Contains(panel, "12s · ↓ 15.4k tokens") {
+			t.Fatalf("width %d: metrics column lost:\n%s", w, panel)
+		}
+		if !strings.Contains(panel, "…") {
+			t.Fatalf("width %d: long description not ellipsised:\n%s", w, panel)
+		}
+	}
+}
+
+func TestPanelScalesToManyAgents(t *testing.T) {
+	t.Parallel()
+	var es []subagentEntry
+	for i := 0; i < 20; i++ {
+		es = append(es, running(fmt.Sprintf("t%02d", i), fmt.Sprintf("agent%02d", i), "work"))
+	}
+	m := agentModel(es...)
+	panel, spans := m.renderAgentPanel(100)
+	if len(spans) != 1+maxPanelAgents {
+		t.Fatalf("want %d visible rows, got %d", 1+maxPanelAgents, len(spans))
+	}
+	if !strings.Contains(panel, fmt.Sprintf("+%d more", 20-maxPanelAgents)) {
+		t.Fatalf("overflow summary missing:\n%s", panel)
+	}
+	// Selecting the last agent scrolls the window to it.
+	m.panelFocus, m.panelSel = true, 20
+	panel, spans = m.renderAgentPanel(100)
+	if !strings.Contains(panel, "❯ ◯ agent19") {
+		t.Fatalf("selection not visible:\n%s", panel)
+	}
+	if spans[len(spans)-1].Index != 20 {
+		t.Fatalf("span index %d, want 20", spans[len(spans)-1].Index)
+	}
+}
+
+func TestPanelKeyboardNavigation(t *testing.T) {
+	t.Parallel()
+	m := agentModel(running("t1", "alpha", "Count words"), running("t2", "beta", "Inspect"))
+	m = update(t, m, keyMsg("down"))
+	if !m.panelFocus || m.panelSel != 0 {
+		t.Fatalf("↓ should focus main row: focus=%v sel=%d", m.panelFocus, m.panelSel)
+	}
+	if got := m.panelHint(); got != "↑/↓ to select" {
+		t.Fatalf("hint on main: %q", got)
+	}
+	if out := m.View(); !strings.Contains(out, "❯ ● main") || strings.Contains(out, "auto mode on") {
+		t.Fatalf("focused panel should replace the status line with the hint:\n%s", out)
+	}
+	m = update(t, m, keyMsg("down"), keyMsg("down"), keyMsg("down"))
+	if m.panelSel != 2 {
+		t.Fatalf("↓ should stop at the last row, sel=%d", m.panelSel)
+	}
+	if got := m.panelHint(); got != "enter to view · x to stop" {
+		t.Fatalf("hint on agent: %q", got)
+	}
+	m = update(t, m, keyMsg("up"), keyMsg("up"), keyMsg("up"))
+	if m.panelFocus {
+		t.Fatal("↑ from the first row should return focus to the prompt")
+	}
+	m = update(t, m, keyMsg("down"), keyMsg("esc"))
+	if m.panelFocus {
+		t.Fatal("esc should return focus to the prompt")
+	}
+	// Typing a character leaves the panel and reaches the prompt.
+	m = update(t, m, keyMsg("down"), keyMsg("h"))
+	if m.panelFocus || m.input.Value() != "h" {
+		t.Fatalf("typing should go to the prompt: focus=%v input=%q", m.panelFocus, m.input.Value())
+	}
+}
+
+func TestEnterViewsAgentAndBack(t *testing.T) {
+	t.Parallel()
+	m := agentModel(running("t1", "alpha", "Count words"))
+	m = update(t, m, keyMsg("down"), keyMsg("down"), keyMsg("enter"))
+	if m.viewKey != "t1" {
+		t.Fatalf("enter should view t1, got %q", m.viewKey)
+	}
+	if m.input.Placeholder != "Message @alpha…" {
+		t.Fatalf("placeholder %q", m.input.Placeholder)
+	}
+	m.view = &agentView{entries: []map[string]any{
+		{"role": "user", "content": "count the words"},
+		{"role": "tool", "content": `{"summary":"Read 3 lines from a.txt"}`},
+		{"role": "assistant", "content": "There are 3 words."},
+	}}
+	out := m.View()
+	for _, want := range []string{"› From main", "❯ count the words", "⎿  Read 3 lines from a.txt", "● There are 3 words.", "Working…", "Count words -", "esc to stop"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("agent view missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Try \"how does") {
+		t.Fatal("main placeholder shown while viewing an agent")
+	}
+	// Selecting main and pressing enter returns to the main conversation.
+	m = update(t, m, keyMsg("down"))
+	if m.panelSel != 1 {
+		t.Fatalf("focus should start on the viewed row, sel=%d", m.panelSel)
+	}
+	m = update(t, m, keyMsg("up"), keyMsg("enter"))
+	if m.viewKey != "" || m.input.Placeholder != defaultPlaceholder {
+		t.Fatalf("enter on main should return: viewKey=%q placeholder=%q", m.viewKey, m.input.Placeholder)
+	}
+}
+
+func TestEscOnFinishedAgentReturnsToMain(t *testing.T) {
+	t.Parallel()
+	m := agentModel(finished("t1", "alpha", "Count", core.TaskCompleted, time.Second))
+	m.viewAgent(m.subagents[0])
+	m = update(t, m, keyMsg("esc"))
+	if m.viewKey != "" {
+		t.Fatal("esc on a finished agent should return to main")
+	}
+}
+
+func TestXDismissesFinishedRow(t *testing.T) {
+	t.Parallel()
+	m := agentModel(finished("t1", "alpha", "Count", core.TaskFailed, time.Second), running("t2", "beta", "b"))
+	m = update(t, m, keyMsg("down"), keyMsg("down"), keyMsg("x"))
+	if !m.subagents[0].Dismissed {
+		t.Fatal("x should dismiss a finished row")
+	}
+	if len(m.panelRows()) != 2 {
+		t.Fatalf("dismissed row still shown: %+v", m.panelRows())
+	}
+}
+
+func TestMergeAnnouncesFinishes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name       string
+		background bool
+		mainBusy   bool
+		state      core.TaskState
+		want       string
+	}{
+		{"background finished", true, true, core.TaskCompleted, `● Agent "Count" finished · `},
+		{"idle main", false, false, core.TaskFailed, `● Agent "Count" failed · `},
+		{"foreground child is reported by its tool line", false, true, core.TaskCompleted, ""},
+		{"stopped background", true, true, core.TaskCancelled, `● Agent "Count" was stopped`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := running("t1", "alpha", "Count")
+			e.Background = tc.background
+			m := agentModel(e)
+			m.running = tc.mainBusy
+			done := e
+			done.State, done.Finished = tc.state, time.Now()
+			m.mergeSubagents([]subagentEntry{done})
+			got := strings.Join(m.history, "")
+			if tc.want == "" {
+				if strings.Contains(got, "Agent \"Count\"") {
+					t.Fatalf("unexpected notice: %q", got)
+				}
+				return
+			}
+			if !strings.Contains(got, tc.want) {
+				t.Fatalf("want %q in %q", tc.want, got)
+			}
+			// A second identical snapshot must not announce again.
+			m.mergeSubagents([]subagentEntry{done})
+			if strings.Count(strings.Join(m.history, ""), "Agent \"Count\"") != 1 {
+				t.Fatal("finish announced twice")
+			}
+		})
+	}
+}
+
+func TestMergeIgnoresStaleActivity(t *testing.T) {
+	t.Parallel()
+	e := running("t1", "alpha", "Count")
+	e.Activity, e.lastSeq, e.seqTask, e.Tokens = "Bash(ls)", 9, "t1", 900
+	m := agentModel(e)
+	stale := running("t1", "alpha", "Count")
+	stale.Activity, stale.lastSeq, stale.seqTask, stale.Tokens = "Read(a)", 4, "t1", 300
+	m.mergeSubagents([]subagentEntry{stale})
+	if got := m.subagents[0]; got.Activity != "Bash(ls)" || got.Tokens != 900 {
+		t.Fatalf("stale snapshot regressed activity: %+v", got)
+	}
+}
+
+func TestMergeKeepsLocalResume(t *testing.T) {
+	t.Parallel()
+	e := finished("t1", "alpha", "Count", core.TaskCompleted, time.Second)
+	m := agentModel(e)
+	m.applyAgentAction(agentActionMsg{key: "t1", what: "send", resumed: "t9"})
+	if !m.subagents[0].live() {
+		t.Fatal("a follow-up should make the agent live")
+	}
+	// A snapshot requested before the follow-up must not end it.
+	m.mergeSubagents([]subagentEntry{e})
+	if !m.subagents[0].live() || m.subagents[0].Resumed != "t9" {
+		t.Fatalf("resume lost: %+v", m.subagents[0])
+	}
+	if !strings.Contains(strings.Join(m.history, ""), `Agent "Count" was resumed by the user`) {
+		t.Fatal("resume not announced")
+	}
+}
+
+func TestSubagentStreamEvents(t *testing.T) {
+	t.Parallel()
+	m := agentModel()
+	m.running = true
+	at := time.Now().Add(-3 * time.Second)
+	m.applySubagentEvent(&core.Event{Type: "subagent.started", TaskID: "root", At: at, Data: map[string]any{
+		"child_task_id": "c1", "agent_id": "agt_c1", "agent_name": "researcher",
+		"description": "Survey the code", "background": true, "depth": float64(1),
+	}})
+	if len(m.subagents) != 1 || m.subagents[0].Name != "researcher" || !m.subagents[0].Background {
+		t.Fatalf("started event not applied: %+v", m.subagents)
+	}
+	if m.agentNames["agt_c1"] != "researcher" {
+		t.Fatal("name not cached")
+	}
+	// Duplicate start is ignored.
+	m.applySubagentEvent(&core.Event{Type: "subagent.started", Data: map[string]any{"child_task_id": "c1"}})
+	if len(m.subagents) != 1 {
+		t.Fatal("duplicate start added a row")
+	}
+	m.applySubagentEvent(&core.Event{Type: "subagent.finished", At: time.Now(), Data: map[string]any{
+		"child_task_id": "c1", "state": "COMPLETED", "elapsed_ms": float64(3000),
+	}})
+	if m.subagents[0].State != core.TaskCompleted {
+		t.Fatalf("state %s", m.subagents[0].State)
+	}
+	if got := strings.Join(m.history, ""); !strings.Contains(got, `Agent "Survey the code" finished · 3s`) {
+		t.Fatalf("notice: %q", got)
+	}
+}
+
+func TestAbsorbEventsTracksActivity(t *testing.T) {
+	t.Parallel()
+	var e subagentEntry
+	e.absorbEvents("t1", []*core.Event{
+		{Seq: 1, Type: "tool.start", Data: map[string]any{"tool": "bash", "command": "ls -la"}},
+		{Seq: 2, Type: "task.progress", Data: map[string]any{"used_tokens": float64(15400)}},
+		{Seq: 3, Type: "tool.start", Data: map[string]any{"tool": "read", "path": "a.txt"}},
+	})
+	if e.Activity != "Read(a.txt)" || e.ToolUses != 2 || e.Tokens != 15400 || e.lastSeq != 3 {
+		t.Fatalf("activity: %+v", e)
+	}
+	// Events from a resumed task restart the cursor.
+	e.absorbEvents("t2", []*core.Event{{Seq: 1, Type: "tool.start", Data: map[string]any{"tool": "bash", "command": "pwd"}}})
+	if e.seqTask != "t2" || e.lastSeq != 1 || e.Activity != "Bash(pwd)" {
+		t.Fatalf("resumed cursor: %+v", e)
+	}
+}
+
+func TestTasksDialogGroups(t *testing.T) {
+	t.Parallel()
+	m := agentModel(
+		running("t1", "alpha", "Live work"),
+		finished("t2", "beta", "Just done", core.TaskCompleted, 5*time.Second),
+		finished("t3", "gamma", "Long ago", core.TaskCompleted, 5*time.Minute),
+	)
+	m.tasks = &tasksDialog{}
+	out := m.renderTasksDialog(100)
+	for _, want := range []string{"Background", "Running", "Live work", "Completed", "✔ Just done", "done · beta", "Earlier in this session (1)"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("dialog missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Long ago") {
+		t.Fatal("earlier group should start collapsed")
+	}
+	m = update(t, m, keyMsg("down"), keyMsg("down"))
+	if !strings.Contains(m.renderTasksDialog(100), "enter to show") {
+		t.Fatal("collapsed header hint missing")
+	}
+	m = update(t, m, keyMsg("enter"))
+	if out := m.renderTasksDialog(100); !strings.Contains(out, "Long ago") || !strings.Contains(out, "started 5m ago") {
+		t.Fatalf("expanded group:\n%s", out)
+	}
+	m = update(t, m, keyMsg("down"), keyMsg("enter"))
+	if m.tasks != nil || m.viewKey != "t3" {
+		t.Fatalf("enter on a row should view it: tasks=%v view=%q", m.tasks, m.viewKey)
+	}
+}
+
+func TestTasksDialogEmpty(t *testing.T) {
+	t.Parallel()
+	m := agentModel()
+	m.tasks = &tasksDialog{}
+	out := m.renderTasksDialog(80)
+	if !strings.Contains(out, "No tasks currently running") || !strings.Contains(out, "esc to close") {
+		t.Fatalf("empty dialog:\n%s", out)
+	}
+	m = update(t, m, keyMsg("esc"))
+	if m.tasks != nil {
+		t.Fatal("esc should close the dialog")
+	}
+}
+
+func TestMouseClickViewsAgentAndOpensHub(t *testing.T) {
+	t.Parallel()
+	m := agentModel(running("t1", "alpha", "Count words"))
+	_, spans := m.layout()
+	var row, hub *footerSpan
+	for i := range spans {
+		switch spans[i].Index {
+		case 1:
+			row = &spans[i]
+		case -1:
+			hub = &spans[i]
+		}
+	}
+	if row == nil || hub == nil {
+		t.Fatalf("spans missing row or hub: %+v", spans)
+	}
+	lines := strings.Split(m.View(), "\n")
+	if !strings.Contains(lines[row.Line], "alpha") {
+		t.Fatalf("row span points at %q", lines[row.Line])
+	}
+	if got := cellsFrom(lines[hub.Line], hub.Col); !strings.HasPrefix(got, "← for agents") {
+		t.Fatalf("hub span points at %q", got)
+	}
+	mm, _ := m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: 4, Y: row.Line})
+	if mm.(model).viewKey != "t1" {
+		t.Fatal("click should view the agent")
+	}
+}
+
+func TestHubGroupsSessionsLikeReference(t *testing.T) {
+	t.Parallel()
+	m := agentModel()
+	now := time.Now()
+	m = update(t, m, agentHubLoadedMsg{sessions: []hubSession{
+		{Current: true, SessionID: "ses_me", State: core.TaskCompleted},
+		{SessionID: "ses_w", AgentID: "agt_w", Name: "builder", TaskID: "t_w", State: core.TaskRunning, Brief: "Build the API", Started: now.Add(-40 * time.Second)},
+		{SessionID: "ses_a", AgentID: "agt_a", Name: "deployer", TaskID: "t_a", State: core.TaskWaitingApproval, Brief: "Deploy"},
+		{SessionID: "ses_c", AgentID: "agt_c", Name: "fixer", TaskID: "t_c", State: core.TaskCompleted, Brief: "Fix bug", Started: now.Add(-time.Minute), Finished: now.Add(-50 * time.Second)},
+	}})
+	if m.agents != 2 {
+		t.Fatalf("badge should count working + needs-input sessions other than mine, got %d", m.agents)
+	}
+	out := m.View()
+	order := []string{"2 awaiting input", "Needs input", "❯ ✻ current session", "? deployer", "Working", "◯ builder  Build the API", "40s", "Completed", "✔ fixer", "10s", "describe a task for a new session", "? for shortcuts"}
+	pos := 0
+	for _, want := range order {
+		i := strings.Index(out[pos:], want)
+		if i < 0 {
+			t.Fatalf("hub missing %q after offset %d:\n%s", want, pos, out)
+		}
+		pos += i
+	}
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if len(lines) > m.height {
+		t.Fatalf("hub is %d lines for height %d", len(lines), m.height)
+	}
+	// ↓↓ selects builder (needs: me, deployer; then working: builder).
+	m = update(t, m, keyMsg("down"), keyMsg("down"), keyMsg("enter"))
+	if m.overlay != nil || m.viewKey != "t_w" {
+		t.Fatalf("enter should view builder: overlay=%v key=%q", m.overlay != nil, m.viewKey)
+	}
+	if !strings.Contains(m.View(), "Message @builder…") {
+		t.Fatal("viewing a hub session should address it")
+	}
+}
+
+func TestHubCurrentSessionReturnsToMain(t *testing.T) {
+	t.Parallel()
+	m := agentModel(running("t1", "alpha", "x"))
+	m.viewAgent(m.subagents[0])
+	m = update(t, m, agentHubLoadedMsg{sessions: []hubSession{{Current: true}}})
+	m = update(t, m, keyMsg("enter"))
+	if m.overlay != nil || m.viewKey != "" {
+		t.Fatal("enter on the current session should return to main")
+	}
+}
+
+func TestHubTypingAndShortcuts(t *testing.T) {
+	t.Parallel()
+	m := agentModel()
+	m = update(t, m, agentHubLoadedMsg{sessions: []hubSession{{Current: true}}})
+	m = update(t, m, keyMsg("?"))
+	if !m.overlay.shortcuts || !strings.Contains(m.View(), "ctrl+x to stop") {
+		t.Fatal("? should show the shortcut sheet")
+	}
+	m = update(t, m, keyMsg("?"), keyMsg("f"), keyMsg("i"), keyMsg("x"))
+	if m.overlay.input != "fix" || !strings.Contains(m.View(), "❯ fix") {
+		t.Fatalf("typing should fill the new-session prompt, got %q", m.overlay.input)
+	}
+	m = update(t, m, keyMsg("esc"))
+	if m.overlay == nil || m.overlay.input != "" {
+		t.Fatal("esc should first clear the prompt")
+	}
+	m = update(t, m, keyMsg("esc"))
+	if m.overlay != nil {
+		t.Fatal("second esc should return")
+	}
+}
+
+func TestLeftOpensHubOnlyOnEmptyPrompt(t *testing.T) {
+	t.Parallel()
+	m := agentModel()
+	_, cmd := m.Update(keyMsg("left"))
+	if cmd != nil {
+		t.Fatal("without a client the hub has nothing to load")
+	}
+	m.input.SetValue("abc")
+	mm, _ := m.Update(keyMsg("left"))
+	if mm.(model).input.Position() != 2 {
+		t.Fatal("← in a non-empty prompt must move the cursor")
+	}
+}
+
+func TestLiveSessionCount(t *testing.T) {
+	t.Parallel()
+	got := liveSessionCount([]hubSession{
+		{Current: true, State: core.TaskRunning},
+		{State: core.TaskRunning},
+		{State: core.TaskWaitingApproval},
+		{State: core.TaskCompleted},
+	})
+	if got != 2 {
+		t.Fatalf("got %d", got)
+	}
+}
+
+func TestStopAllChord(t *testing.T) {
+	t.Parallel()
+	m := agentModel(running("t1", "a", "x"), running("t2", "b", "y"))
+	m = update(t, m, keyMsg("ctrl+x"))
+	if !m.chordX {
+		t.Fatal("ctrl+x should arm the chord")
+	}
+	// No client: stopAgent is a no-op but the chord must disarm.
+	m = update(t, m, keyMsg("ctrl+k"))
+	if m.chordX {
+		t.Fatal("ctrl+k should consume the chord")
+	}
+}
+
+func TestResizeKeepsPromptAnchored(t *testing.T) {
+	t.Parallel()
+	m := agentModel(running("t1", "alpha", "Count words"), running("t2", "beta", "Inspect"))
+	for _, sz := range [][2]int{{160, 45}, {80, 24}, {60, 18}} {
+		m = update(t, m, tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
+		lines := strings.Split(strings.TrimRight(m.View(), "\n"), "\n")
+		if len(lines) > sz[1] {
+			t.Fatalf("%dx%d: view is %d lines", sz[0], sz[1], len(lines))
+		}
+		if !strings.Contains(lines[len(lines)-1], "beta") {
+			t.Fatalf("%dx%d: panel not at the bottom: %q", sz[0], sz[1], lines[len(lines)-1])
+		}
+		for _, l := range lines {
+			if lipgloss.Width(l) > sz[0] {
+				t.Fatalf("%dx%d: line overflows (%d): %q", sz[0], sz[1], lipgloss.Width(l), l)
+			}
+		}
+	}
+}
+
+func TestHitTestFooter(t *testing.T) {
+	t.Parallel()
+	spans := []footerSpan{{Line: 2, Col: 0, End: 20, Index: 0}, {Line: 3, Col: 0, End: 20, Index: 1}}
+	if got := hitTestFooter(spans, 3, 5); got != 1 {
+		t.Fatalf("got %d, want 1", got)
+	}
+	if got := hitTestFooter(spans, 3, 40); got != noHit {
+		t.Fatalf("out of range click got %d", got)
+	}
+}
+
+func TestFitWidthAndTruncateAreRuneSafe(t *testing.T) {
+	t.Parallel()
+	if got := fitWidth("héllo wörld", 6); lipgloss.Width(got) != 6 || !strings.HasSuffix(got, "…") {
+		t.Fatalf("fitWidth: %q", got)
+	}
+	if got := truncate("日本語テキスト", 3); got != "日本語…" {
+		t.Fatalf("truncate: %q", got)
+	}
+	if agentsLabel(0) != "← for agents" || agentsLabel(1) != "← 1 agent" || agentsLabel(2) != "← 2 agents" {
+		t.Fatal("agents label plural")
+	}
+}
+
+// cellsFrom returns s from display column col onwards.
+func cellsFrom(s string, col int) string {
+	used := 0
+	for i, r := range s {
+		if used >= col {
+			return s[i:]
+		}
+		used += lipgloss.Width(string(r))
+	}
+	return ""
+}
+
+func TestSelectionSticksWhenAgentFinishes(t *testing.T) {
+	t.Parallel()
+	m := agentModel(running("t1", "alpha", "a"), running("t2", "beta", "b"))
+	m = update(t, m, keyMsg("down"), keyMsg("down"), keyMsg("down"))
+	if m.panelSelKey != "t2" {
+		t.Fatalf("selected %q, want t2", m.panelSelKey)
+	}
+	// t1 and t2 finish while the panel is focused on t2.
+	m.mergeSubagents([]subagentEntry{
+		finished("t1", "alpha", "a", core.TaskCompleted, 0),
+		finished("t2", "beta", "b", core.TaskCompleted, 0),
+	})
+	rows := m.panelRows()
+	if len(rows) != 2 || m.panelSel != 1 {
+		t.Fatalf("selected finished row should stay: rows=%d sel=%d", len(rows), m.panelSel)
+	}
+	if got := m.panelHint(); got != "enter to view · x to dismiss" {
+		t.Fatalf("hint %q", got)
+	}
+	m = update(t, m, keyMsg("enter"))
+	if m.viewKey != "t2" {
+		t.Fatalf("enter should still view t2, got %q", m.viewKey)
+	}
+}
+
+func TestResumedAgentTimesFollowUp(t *testing.T) {
+	t.Parallel()
+	e := finished("t1", "alpha", "Count", core.TaskCompleted, time.Minute)
+	m := agentModel(e)
+	m.applyAgentAction(agentActionMsg{key: "t1", what: "send", resumed: "t9"})
+	if d := m.subagents[0].elapsed(time.Now()); d > 2*time.Second {
+		t.Fatalf("resumed agent should time its follow-up, got %s", d)
+	}
+}
+
+func TestHubSpaceIsSingle(t *testing.T) {
+	t.Parallel()
+	m := agentModel()
+	m = update(t, m, agentHubLoadedMsg{sessions: []hubSession{{Current: true}}})
+	m = update(t, m, keyMsg("a"), tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}, keyMsg("b"))
+	if m.overlay.input != "a b" {
+		t.Fatalf("input %q", m.overlay.input)
+	}
+}
