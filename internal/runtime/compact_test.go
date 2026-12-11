@@ -17,7 +17,7 @@ func TestAutoCompactAtThreshold(t *testing.T) {
 	t.Parallel()
 	run := newTestRun(t,
 		toolTurn(call("c1", "transcript", map[string]any{"action": "append", "content": "note"})), // 120 tokens of context
-		textTurn(summaryReply, model.Usage{InputTokens: 900}), // the compaction call
+		textTurn(summaryReply, model.Usage{InputTokens: 900}),                                     // the compaction call
 		textTurn("done", model.Usage{}),
 	)
 	run.cfg.AutoCompactTokens = 100
