@@ -1,0 +1,40 @@
+ ▐▛███▛█   EVRA v0.6.0
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/evra-mem
+
+❯ Remember: my project is called Bluebird. Just say ok.
+
+  Thought for 2s, 0 tool calls
+
+● OK.
+
+✻ Brewed for 2s · 1.6k tokens · $0.00
+
+❯ What is my project called? One word.
+
+  Thought for 1s, 0 tool calls
+
+● Bluebird
+
+✻ Pondered for 1s · 1.6k tokens · $0.00
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [AUTONOMOUS]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ctx 0%
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

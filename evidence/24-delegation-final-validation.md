@@ -56,3 +56,28 @@ full parent loop successfully.
   parent's transcript or credentials.
 - The memory store loses spawned child agents on restart — expected for
   `EVRA_TRANSPORT=memory` with no `EVRA_DB_URL`.
+
+## Follow-up fix (2026-12-11, v0.6.0): conversation memory
+
+A report from a live `evra chat` session showed the agent denying it had ever
+spawned subagents. Root cause: every chat message was submitted as a **new
+task**, which created a **new session**, a new workspace and an empty
+`transcript.json`. The model never saw earlier turns — including its own
+`task` tool calls — so both the conversation and the subagent history were
+lost.
+
+Fix: task submission accepts `session_id` (validated for existence and agent
+ownership), the TUI captures the session from its first task and continues it,
+and stopped sessions are reactivated on continuation. Verified live:
+
+```
+❯ Remember: my project is called Bluebird. Just say ok.
+● OK.
+❯ What is my project called? One word.
+● Bluebird
+```
+
+Prompt caching was added in the same change: Anthropic requests mark the system
+prompt and tool block with `cache_control: ephemeral`; pricing bills cached
+input at `CacheReadPerMTok`; OpenAI-compatible usage is normalized so cached
+tokens reported inside `prompt_tokens` are not charged twice.
