@@ -34,6 +34,42 @@ POST /v1/agents
 
 An agent definition states identity and boundaries only — never a workflow.
 
+`provider` names a provider defined in the server's settings (built-in or
+custom; see [configuration.md](configuration.md)). Each task runs on its
+agent's provider, so `PATCH /v1/agents/{id}` with `{"provider":"ollama","model":"qwen3:8b"}`
+switches an agent; an empty provider means the server default.
+
+## Models
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/v1/models` | Every provider the server can use, with its models. |
+
+```json
+{
+  "provider": "anthropic",
+  "model": "claude-sonnet-5-5",
+  "providers": [
+    {
+      "name": "anthropic", "title": "Anthropic", "active": true, "configured": true,
+      "key_env": ["ANTHROPIC_API_KEY"], "default_model": "claude-sonnet-5-5",
+      "models": ["claude-fable-5-2", "claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"],
+      "source": "live"
+    },
+    {
+      "name": "chatgpt", "title": "ChatGPT subscription", "active": false, "configured": false,
+      "auth": "chatgpt-oauth", "models": ["gpt-5", "gpt-5-codex"], "source": "settings"
+    }
+  ]
+}
+```
+
+`configured` is true when the provider has its key or sign-in. For a `local`
+server it also means the server answered. `source` is `live` when the list
+came from the provider's `{baseUrl}/models` (`discoverModels`), and `settings`
+when it came from the provider's `models`. Live lists are cached for 10
+minutes. `error` explains a failed discovery.
+
 ## Sessions
 
 | Method | Path | Description |
@@ -114,6 +150,10 @@ A task in `WAITING_FOR_APPROVAL` resumes on approval and fails on denial.
 | --- | --- | --- |
 | `GET` | `/healthz` | Liveness + component status. |
 | `GET` | `/v1/runtime/info` | Runtime config, model, transport, executor. |
+
+The per-user daemon (`onlybash server --daemon`) serves this same API on a
+random loopback port and requires `Authorization: Bearer <~/.onlybash/daemon/control.key>`
+on every `/v1` route. Clients find it through `~/.onlybash/daemon.lock`.
 
 ## Event types
 

@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"flag"
+	"github.com/jymchng/onlybash/internal/daemon"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/server"
@@ -21,8 +24,12 @@ var serverEntrypoint func([]string) int
 func runServer(args []string) error {
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
 	addr := fs.String("addr", "", "listen address (default :8080)")
+	asDaemon := fs.Bool("daemon", false, "run as the per-user daemon (random loopback port, control key, lock file, idle exit)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *asDaemon {
+		return runDaemon()
 	}
 
 	cfg, err := config.Load()
@@ -72,4 +79,75 @@ func setupLogger(cfg *config.Config) {
 		h = slog.NewJSONHandler(os.Stderr, opts)
 	}
 	slog.SetDefault(slog.New(h))
+}
+
+// runDaemon is `onlybash server --daemon`, started by clients through
+// internal/daemon. It listens on a random loopback port, requires the
+// control key, advertises itself in daemon.lock and exits when idle.
+func runDaemon() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	setupLogger(cfg)
+	m := daemon.Manager{Home: config.Home(), Version: version}
+	if st := m.Status(context.Background()); st.Running && st.Lock.PID != os.Getpid() {
+		slog.Info("another daemon is already running", "pid", st.Lock.PID, "url", st.Lock.URL)
+		return nil
+	}
+	key, err := m.ControlKey()
+	if err != nil {
+		return err
+	}
+	cfg.APIToken = key
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	srv, err := server.New(ctx, cfg, server.Options{Version: version})
+	if err != nil {
+		return err
+	}
+	defer srv.Close()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	exe, _ := os.Executable()
+	lock := daemon.Lock{
+		PID:          os.Getpid(),
+		Version:      version,
+		URL:          "http://" + ln.Addr().String(),
+		StartedAt:    time.Now().UTC(),
+		Origin:       "transient",
+		SpawnedBy:    daemon.SpawnerFromEnv(),
+		LaunchTarget: exe,
+	}
+	if err := m.WriteLock(lock); err != nil {
+		_ = ln.Close()
+		return err
+	}
+	defer m.RemoveLock(lock.PID)
+
+	if cfg.DaemonIdle > 0 {
+		go func() {
+			t := time.NewTicker(30 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if srv.IdleFor() > cfg.DaemonIdle {
+						slog.Info("daemon idle; exiting", "idle", cfg.DaemonIdle.String())
+						stop()
+						return
+					}
+				}
+			}
+		}()
+	}
+	slog.Info("onlybash daemon listening", "url", lock.URL, "pid", lock.PID,
+		"provider", cfg.Provider, "version", version, "idle_exit", cfg.DaemonIdle.String())
+	return srv.Serve(ctx, ln)
 }

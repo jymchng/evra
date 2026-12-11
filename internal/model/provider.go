@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,28 +12,104 @@ import (
 // provider default and is useful for gateways and OpenAI-compatible servers;
 // HTTPClient overrides the default client for tests and custom transports.
 type ProviderConfig struct {
-	Name       string
-	Model      string
-	APIKey     string
-	BaseURL    string
-	HTTPClient *http.Client
+	Name    string
+	Model   string
+	APIKey  string
+	BaseURL string
+	// Wire overrides the API dialect for a custom provider name that is not
+	// in the registry ("openai" or "anthropic").
+	Wire Wire
+	// AuthHeader sends the key in this header verbatim instead of the
+	// dialect's default ("Authorization: Bearer" or "x-api-key").
+	AuthHeader string
+	// Headers are extra request headers (e.g. OpenRouter's HTTP-Referer).
+	Headers map[string]string
+	// TokenSource supplies an OAuth access token and account id per request
+	// (the chatgpt provider).
+	TokenSource func(ctx context.Context) (token, accountID string, err error)
+	HTTPClient  *http.Client
+
+	// ExactBaseURL uses an OpenAI-style BaseURL verbatim (it already holds
+	// the version segment, e.g. ".../v1" or ".../v1beta/openai"). When false
+	// a missing "/v1" is added, the legacy ONLYBASH_BASE_URL behaviour.
+	// Anthropic-style roots never include the version; it is always added.
+	ExactBaseURL bool
 }
 
-// NewFromConfig constructs the provider selected by cfg.Name. Recognised names
-// are "anthropic" (also "claude"), "openai" (also "openai-compatible" and
-// "compatible"), and "fake". Names are matched case-insensitively.
+// NewFromConfig constructs a provider for cfg.Wire. When Wire is empty the
+// legacy provider names select it ("anthropic"/"claude", "openai" and
+// "openai-compatible", "chatgpt", "fake"); provider definitions themselves
+// live in internal/config.
 func NewFromConfig(cfg ProviderConfig) (Provider, error) {
+	switch cfg.wire() {
+	case WireAnthropic:
+		return NewAnthropic(cfg)
+	case WireOpenAI:
+		return NewOpenAI(cfg)
+	case WireCodex:
+		return NewCodex(cfg)
+	case WireFake:
+		return NewFake(nil), nil
+	}
+	if strings.TrimSpace(cfg.Name) == "" {
+		return nil, fmt.Errorf("model: provider name is required")
+	}
+	if cfg.Wire != "" {
+		return nil, fmt.Errorf("model: provider %q: unknown api %q (want openai, anthropic or codex)", cfg.Name, cfg.Wire)
+	}
+	return nil, fmt.Errorf("model: unknown provider %q (define it in settings with an \"api\")", cfg.Name)
+}
+
+// wire is cfg.Wire, or the wire a legacy provider name implies.
+func (cfg ProviderConfig) wire() Wire {
+	if cfg.Wire != "" {
+		return cfg.Wire
+	}
 	switch strings.ToLower(strings.TrimSpace(cfg.Name)) {
 	case "anthropic", "claude":
-		return NewAnthropic(cfg)
+		return WireAnthropic
 	case "openai", "openai-compatible", "openai_compatible", "compatible":
-		return NewOpenAI(cfg)
+		return WireOpenAI
+	case "chatgpt", "codex":
+		return WireCodex
 	case "fake":
-		return NewFake(nil), nil
-	case "":
-		return nil, fmt.Errorf("model: provider name is required")
+		return WireFake
+	}
+	return ""
+}
+
+// openaiURL is the OpenAI-style endpoint for path: BaseURL verbatim when
+// ExactBaseURL, else with "/v1" added when missing.
+func (cfg ProviderConfig) openaiURL(path string) string {
+	base := baseURLOr(cfg.BaseURL, "https://api.openai.com/v1")
+	if cfg.ExactBaseURL {
+		return base + "/" + path
+	}
+	return endpointURL(base, "v1", path)
+}
+
+// anthropicURL is the Anthropic-style endpoint: the root plus "/v1/<path>",
+// tolerating a root that already ends in "/v1".
+func (cfg ProviderConfig) anthropicURL(path string) string {
+	return endpointURL(baseURLOr(cfg.BaseURL, "https://api.anthropic.com"), "v1", path)
+}
+
+// setAuth applies the key and extra headers to r. defHeader is the dialect's
+// header; bearer says whether its value takes a "Bearer " prefix.
+func (cfg ProviderConfig) setAuth(r *http.Request, defHeader string, bearer bool) {
+	for k, v := range cfg.Headers {
+		r.Header.Set(k, v)
+	}
+	if cfg.APIKey == "" {
+		return
+	}
+	switch {
+	case cfg.AuthHeader != "":
+		r.Header.Set(cfg.AuthHeader, cfg.APIKey)
+	case bearer:
+		r.Header.Set(defHeader, "Bearer "+cfg.APIKey)
 	default:
-		return nil, fmt.Errorf("model: unknown provider %q (want anthropic, openai or fake)", cfg.Name)
+		r.Header.Set(defHeader, cfg.APIKey)
 	}
 }
 

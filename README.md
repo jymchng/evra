@@ -21,56 +21,90 @@ OnlyBash implements three ideas from the agent-harness research papers in
 ## Install
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/jymchng/onlybash/main/install.sh | sh
+```
+
+The [installer](install.sh) downloads the latest
+[release](https://github.com/jymchng/onlybash/releases) for your OS and
+architecture, verifies it against `checksums.txt`, and puts `onlybash` in
+`~/.local/bin` (set `ONLYBASH_INSTALL_DIR` to change that, `ONLYBASH_VERSION`
+to pin a tag). On Windows, download the `.zip` from the releases page. Later:
+
+```sh
+onlybash update
+```
+
+From source (Go 1.26+):
+
+```sh
 go install github.com/jymchng/onlybash/cmd/onlybash@latest
 ```
 
-or:
-
-```sh
-git clone https://github.com/jymchng/onlybash && cd onlybash && make build
-```
-
-Requires Go 1.26+.
-
 ## Quick start
 
-```sh
-# Start the API server (in-memory store + fabric by default).
-export ANTHROPIC_API_KEY=sk-...
-onlybash server
+Give it a model, then start the TUI:
 
-# In another shell — define an agent, submit a task, stream its progress.
-onlybash agent create --name research-agent --model claude-sonnet-5-5 --mode autonomous
+```sh
+onlybash auth login chatgpt          # your ChatGPT subscription (browser, or a device code over SSH)
+# or any provider's key:
+export ANTHROPIC_API_KEY=sk-ant-...  # or: onlybash auth login anthropic
+onlybash                             # the Claude-Code-style TUI
+```
+
+Bare `onlybash` opens the TUI. It talks to a per-user background daemon that
+starts on demand, so every `onlybash` you open shares the same sessions and
+agents (`←` opens the agents hub). In the TUI, `/model` lists every provider
+with its models underneath.
+
+```sh
+onlybash config providers            # 20+ built-in providers and what each needs
+onlybash config set provider ollama  # switch the default (local, no key)
+onlybash status | restart | stop     # the per-user daemon
+```
+
+Scripting the same daemon:
+
+```sh
+onlybash agent create --name research-agent --mode autonomous
 onlybash task submit --agent research-agent "Explain the CAP theorem with a worked example"
 onlybash task watch tsk_...
+onlybash run "Summarise README.md in three bullets"
 ```
 
-Or run a single task without the server:
+Running the API server yourself (for a team, with PostgreSQL or NATS):
 
 ```sh
-onlybash run --model claude-sonnet-5-5 "Summarise README.md in three bullets"
-```
-
-Interactive terminal client (Claude-Code-style TUI):
-
-```sh
-onlybash chat --agent research-agent
+onlybash server --addr :8080         # then: onlybash --server http://host:8080 ...
 ```
 
 ## Configuration
 
-Everything is environment-driven; see [.env.example](.env.example). Notable
-settings:
+OnlyBash owns `~/.onlybash`. It holds `settings.json`, `auth.json`, the
+daemon's lock, key and log, and session workspaces. Settings follow Claude
+Code's model:
 
-| Variable | Default | Notes |
-| --- | --- | --- |
-| `ONLYBASH_PROVIDER` | `anthropic` | `anthropic`, `openai`, `fake`. |
-| `ONLYBASH_MODEL` | `claude-sonnet-5-5` | Passed through to the provider. |
-| `ONLYBASH_BASE_URL` | — | Point at any OpenAI-compatible endpoint (vLLM, proxies). |
-| `ONLYBASH_TRANSPORT` | `memory` | `nats` enables JetStream-backed fabric. |
-| `ONLYBASH_DB_URL` | — | PostgreSQL DSN; omit for in-memory. |
-| `ONLYBASH_EXECUTOR` | `local` | `docker` for container isolation. |
-| `ONLYBASH_API_TOKEN` | — | Enables bearer auth on `/v1`. |
+- **Layers:** user `~/.onlybash/settings.json`, project
+  `./.onlybash/settings.json` and `settings.local.json`, and administrator
+  `managed-settings.json`. `ONLYBASH_*` environment variables override every
+  file.
+- **Settings keys:** an `env` block, `apiKeyHelper`, and camelCase keys.
+- **Providers are data:** each provider is an entry under `"providers"`. The
+  built-ins ship as an [embedded defaults file](internal/config/defaults/providers.json),
+  and you add or override providers the same way:
+
+```json
+{
+  "provider": "gw",
+  "model": "gpt-6-luna",
+  "providers": {
+    "gw": { "api": "openai", "baseUrl": "http://localhost:4000/v1", "apiKeyEnv": "GW_KEY", "discoverModels": true }
+  }
+}
+```
+
+See [docs/configuration.md](docs/configuration.md) for every key, the
+provider fields, `onlybash auth` (ChatGPT OAuth and key management) and the
+daemon.
 
 ## What it looks like
 
@@ -92,7 +126,11 @@ CREATED → ACCEPTED → RUNNING
 ## Repository layout
 
 ```
-cmd/onlybash          CLI: server, run, chat, agent, task, session
+cmd/onlybash      CLI controllers: TUI, server, auth, config, status/restart/update, agent, task, session
+internal/config   Layered settings.json + data-driven providers (defaults/providers.json)
+internal/auth     Credential store (auth.json) and ChatGPT OAuth
+internal/daemon   Per-user daemon: lock file, control key, on-demand start, idle exit
+internal/update   Self-update from GitHub releases (checksum-verified)
 internal/api      HTTP Agent API, SSE, auth, error model
 internal/core     Domain model and AMP envelope
 internal/fabric   Session registry + transports + routing
@@ -100,7 +138,7 @@ internal/runtime  Freehand loop, tools, workspace, meter
 internal/sandbox  Local and Docker executors
 internal/store    Memory + PostgreSQL persistence
 internal/tui      Claude-Code-style terminal client
-internal/model    Provider abstraction
+internal/model    Wire protocols: OpenAI-compatible, Anthropic, ChatGPT Codex
 docs/             Architecture, API, protocol, TUI specs
 ```
 

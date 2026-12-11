@@ -1,4 +1,6 @@
-// Package config loads OnlyBash configuration from the environment.
+// Package config loads OnlyBash configuration from the environment and the
+// layered settings files (see settings.go). Environment variables win over
+// settings, settings win over built-in defaults and the provider registry.
 package config
 
 import (
@@ -23,6 +25,33 @@ type Config struct {
 	Model    string
 	APIKey   string
 	BaseURL  string
+	// Wire, AuthHeader and Headers come from a provider's settings entry;
+	// empty values take the registry's defaults.
+	Wire       string
+	AuthHeader string
+	Headers    map[string]string
+	// KeySource says where APIKey came from (an env var name or a settings
+	// file field), for `onlybash config`. Never the key itself.
+	KeySource string
+
+	// Server and Mode are client defaults (`onlybash chat`).
+	Server string
+	Mode   string
+
+	// DaemonIdle stops the per-user daemon after this long without a
+	// client or a running task; 0 means never.
+	DaemonIdle time.Duration
+
+	// SettingsFiles lists the settings files that exist, lowest precedence
+	// first; EnvApplied names variables set from their "env" blocks.
+	SettingsFiles []string
+	EnvApplied    []string
+
+	// settings is the merged settings, kept to resolve other providers.
+	settings *Settings
+	// baseFromEnv is set when BaseURL came from ONLYBASH_BASE_URL, whose
+	// version segment is optional (it is added when missing).
+	baseFromEnv bool
 
 	Transport string
 	NATSURL   string
@@ -42,26 +71,40 @@ type Config struct {
 	DefaultExecution core.ExecutionConfig
 }
 
-// Load reads configuration from the environment, applying defaults.
+// Load reads configuration from the settings files and the environment,
+// applying defaults. It first exports the settings' "env" block, so that
+// block may also set ONLYBASH_* variables.
 func Load() (*Config, error) {
+	st, err := LoadSettings()
+	if err != nil {
+		return nil, err
+	}
+	applied := st.ApplyEnv()
+
 	c := &Config{
-		APIAddr:          env("ONLYBASH_API_ADDR", ":8080"),
+		APIAddr:          pick("ONLYBASH_API_ADDR", st.APIAddr, ":8080"),
 		MachineID:        env("ONLYBASH_MACHINE_ID", defaultMachineID()),
-		DataDir:          env("ONLYBASH_DATA_DIR", ".onlybash"),
-		APIToken:         os.Getenv("ONLYBASH_API_TOKEN"),
-		Provider:         strings.ToLower(env("ONLYBASH_PROVIDER", "anthropic")),
-		Model:            env("ONLYBASH_MODEL", "claude-sonnet-5-5"),
-		BaseURL:          os.Getenv("ONLYBASH_BASE_URL"),
-		Transport:        strings.ToLower(env("ONLYBASH_TRANSPORT", "memory")),
-		NATSURL:          env("ONLYBASH_NATS_URL", "nats://127.0.0.1:4222"),
-		DBURL:            os.Getenv("ONLYBASH_DB_URL"),
-		Executor:         strings.ToLower(env("ONLYBASH_EXECUTOR", "local")),
-		SandboxImage:     env("ONLYBASH_SANDBOX_IMAGE", "python:3.12-slim"),
+		DataDir:          pick("ONLYBASH_DATA_DIR", st.DataDir, Home()),
+		APIToken:         pick("ONLYBASH_API_TOKEN", st.APIToken, ""),
+		Provider:         strings.ToLower(pick("ONLYBASH_PROVIDER", st.Provider, "anthropic")),
+		Transport:        strings.ToLower(pick("ONLYBASH_TRANSPORT", st.Transport, "memory")),
+		NATSURL:          pick("ONLYBASH_NATS_URL", st.NATSURL, "nats://127.0.0.1:4222"),
+		DBURL:            pick("ONLYBASH_DB_URL", st.DBURL, ""),
+		Executor:         strings.ToLower(pick("ONLYBASH_EXECUTOR", st.Executor, "local")),
+		SandboxImage:     pick("ONLYBASH_SANDBOX_IMAGE", st.SandboxImage, "python:3.12-slim"),
 		SandboxCPUs:      env("ONLYBASH_SANDBOX_CPUS", "2"),
 		SandboxMemory:    env("ONLYBASH_SANDBOX_MEMORY", "2g"),
-		LogLevel:         strings.ToLower(env("ONLYBASH_LOG_LEVEL", "info")),
-		LogFormat:        strings.ToLower(env("ONLYBASH_LOG_FORMAT", "json")),
+		LogLevel:         strings.ToLower(pick("ONLYBASH_LOG_LEVEL", st.LogLevel, "info")),
+		LogFormat:        strings.ToLower(pick("ONLYBASH_LOG_FORMAT", st.LogFormat, "json")),
+		Server:           pick("ONLYBASH_SERVER", st.Server, ""),
+		Mode:             strings.ToLower(pick("ONLYBASH_MODE", st.Mode, "")),
+		EnvApplied:       applied,
 		DefaultExecution: core.DefaultExecutionConfig(),
+	}
+	for _, p := range SettingsPaths() {
+		if _, err := os.Stat(p); err == nil {
+			c.SettingsFiles = append(c.SettingsFiles, p)
+		}
 	}
 
 	ttl, err := time.ParseDuration(env("ONLYBASH_LEASE_TTL", "30s"))
@@ -70,20 +113,27 @@ func Load() (*Config, error) {
 	}
 	c.LeaseTTL = ttl
 
-	if c.SandboxNet, err = parseBool(env("ONLYBASH_SANDBOX_NETWORK", "false")); err != nil {
+	netDefault := "false"
+	if st.SandboxNetwork != nil && *st.SandboxNetwork {
+		netDefault = "true"
+	}
+	if c.SandboxNet, err = parseBool(env("ONLYBASH_SANDBOX_NETWORK", netDefault)); err != nil {
 		return nil, fmt.Errorf("ONLYBASH_SANDBOX_NETWORK: %w", err)
 	}
 
-	// API key fallbacks by provider.
-	if c.APIKey = os.Getenv("ONLYBASH_API_KEY"); c.APIKey == "" {
-		switch c.Provider {
-		case "anthropic":
-			c.APIKey = os.Getenv("ANTHROPIC_API_KEY")
-		case "openai":
-			c.APIKey = os.Getenv("OPENAI_API_KEY")
-		}
+	switch idle := st.DaemonIdleMinutes; {
+	case idle < 0:
+		c.DaemonIdle = 0
+	case idle == 0:
+		c.DaemonIdle = 60 * time.Minute
+	default:
+		c.DaemonIdle = time.Duration(idle) * time.Minute
 	}
 
+	c.settings = st
+	if err := c.resolveProvider(); err != nil {
+		return nil, err
+	}
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
@@ -92,10 +142,18 @@ func Load() (*Config, error) {
 
 // Validate checks enumerations and required combinations.
 func (c *Config) Validate() error {
-	switch c.Provider {
-	case "anthropic", "openai", "fake":
+	if c.Wire == "" {
+		// A hand-built Config: take the api from the provider definition.
+		_, ps, ok := c.LookupProvider(c.Provider)
+		if !ok {
+			return fmt.Errorf("provider %q is not defined (see `onlybash config providers`)", c.Provider)
+		}
+		c.Wire = ps.API
+	}
+	switch c.Wire {
+	case "openai", "anthropic", "codex", "fake":
 	default:
-		return fmt.Errorf("ONLYBASH_PROVIDER %q: want anthropic, openai or fake", c.Provider)
+		return fmt.Errorf("provider %q: api %q: want openai, anthropic or codex", c.Provider, c.Wire)
 	}
 	switch c.Transport {
 	case "memory", "nats":
@@ -124,6 +182,13 @@ func (c Config) Redacted() Config {
 	if c.APIToken != "" {
 		c.APIToken = "***"
 	}
+	if len(c.Headers) > 0 {
+		h := make(map[string]string, len(c.Headers))
+		for k := range c.Headers {
+			h[k] = "***"
+		}
+		c.Headers = h
+	}
 	if c.DBURL != "" {
 		c.DBURL = redactDSN(c.DBURL)
 	}
@@ -143,6 +208,17 @@ func redactDSN(dsn string) string {
 		return dsn
 	}
 	return dsn[:schemeEnd+3] + "***@" + dsn[at+1:]
+}
+
+// pick returns the environment value for k, else the settings value, else def.
+func pick(k, setting, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	if setting != "" {
+		return setting
+	}
+	return def
 }
 
 func env(k, def string) string {

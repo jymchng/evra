@@ -1,0 +1,51 @@
+package api
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+// ModelCatalog is the GET /v1/models response: every provider the server can
+// use and the models it offers.
+type ModelCatalog struct {
+	// Provider and Model are the server defaults for new agents.
+	Provider  string           `json:"provider"`
+	Model     string           `json:"model"`
+	Providers []ProviderModels `json:"providers"`
+}
+
+// ProviderModels is one provider in the catalog.
+type ProviderModels struct {
+	Name       string   `json:"name"`
+	Title      string   `json:"title"`
+	Active     bool     `json:"active"`
+	Configured bool     `json:"configured"`
+	Local      bool     `json:"local,omitempty"`
+	KeyEnv     []string `json:"key_env,omitempty"`
+	// Auth is how the provider authenticates: apiKey, optional, none or
+	// chatgpt-oauth.
+	Auth         string   `json:"auth,omitempty"`
+	DefaultModel string   `json:"default_model,omitempty"`
+	Models       []string `json:"models"`
+	// Source is "live" (fetched from {baseUrl}/models) or "settings" (the
+	// provider's "models" list).
+	Source string `json:"source,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// SetModelCatalog installs the catalog source for GET /v1/models.
+func (s *Server) SetModelCatalog(fn func(context.Context) ModelCatalog) { s.catalog = fn }
+
+func (s *Server) mountModelRoutes(r chi.Router) {
+	r.Get("/models", s.handleListModels)
+}
+
+func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
+	if s.catalog == nil {
+		writeJSON(w, http.StatusOK, ModelCatalog{Providers: []ProviderModels{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, s.catalog(r.Context()))
+}

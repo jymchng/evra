@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/core"
 	"github.com/jymchng/onlybash/internal/tui"
 )
@@ -20,7 +21,11 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 	agent := fs.String("agent", "", "agent id (an ephemeral agent is created when empty)")
 	model := fs.String("model", "", "model identifier")
 	provider := fs.String("provider", "", "model provider")
-	mode := fs.String("mode", string(core.ModeAutonomous), "initial autonomy mode: guided|adaptive|autonomous")
+	defMode := string(core.ModeAutonomous)
+	if cfg := loadedConfig(); cfg != nil && cfg.Mode != "" {
+		defMode = cfg.Mode
+	}
+	mode := fs.String("mode", defMode, "initial autonomy mode: guided|adaptive|autonomous")
 	workspace := fs.String("workspace", "", "workspace path shown in the header")
 
 	code, ok, rest := parseFlags(fs, args, stderr)
@@ -37,6 +42,17 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 
 	ctx, cancel := signalContext()
 	defer cancel()
+	// Zero setup: with no server named, the TUI uses the per-user daemon
+	// (started on demand), so every `onlybash` of this user shares it.
+	if cf.server == "" {
+		cfg, err := config.Load()
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if !cfg.Configured(cfg.Provider) {
+			return fail(stderr, errNoCredentials(cfg))
+		}
+	}
 	c := newAPIClient(cf)
 
 	agentID, err := ensureAgent(ctx, c, *agent, *model, *provider, string(autonomy))
@@ -56,6 +72,7 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 		Client:    c,
 		AgentID:   agentID,
 		Model:     effectiveModel,
+		Provider:  firstNonEmptyStr(*provider, defaultProvider()),
 		Mode:      autonomy,
 		Workspace: ws,
 		Version:   version,

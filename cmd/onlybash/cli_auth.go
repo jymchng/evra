@@ -1,0 +1,288 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/jymchng/onlybash/internal/auth"
+	"github.com/jymchng/onlybash/internal/config"
+)
+
+func init() { subcommands["auth"] = runAuth }
+
+const authUsage = `Usage:
+  onlybash auth                          Show credentials for every provider
+  onlybash auth login chatgpt            Sign in with your ChatGPT account (OAuth): opens a
+                                         browser, or prints a device code on a headless machine
+      --device-auth                      always use the device code
+  onlybash auth login PROVIDER           Store an API key (prompted, or --key KEY, or stdin)
+  onlybash auth logout PROVIDER          Remove a stored credential
+
+Credentials are kept in ~/.onlybash/auth.json (mode 0600). An API key in the
+environment (e.g. OPENAI_API_KEY) or in settings.json takes precedence.`
+
+// runAuth is the controller for `onlybash auth`; the logic lives in
+// internal/auth (credential store and ChatGPT OAuth).
+func runAuth(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] == "status" || args[0] == "list" {
+		return authStatus(stdout, stderr)
+	}
+	switch args[0] {
+	case "help", "-h", "--help":
+		fmt.Fprintln(stdout, authUsage)
+		return exitOK
+	case "login":
+		return authLogin(args[1:], stdout, stderr)
+	case "logout":
+		if len(args) != 2 {
+			return usageError(stderr, "auth logout PROVIDER")
+		}
+		name := canonicalProvider(args[1])
+		ok, err := auth.NewStore(config.Home()).Delete(name)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if !ok {
+			fmt.Fprintf(stdout, "no stored credential for %s\n", name)
+			return exitOK
+		}
+		fmt.Fprintf(stdout, "logged out of %s\n", name)
+		return exitOK
+	default:
+		return usageError(stderr, "auth: unknown subcommand %q\n\n%s", args[0], authUsage)
+	}
+}
+
+func canonicalProvider(name string) string {
+	if cfg := loadedConfig(); cfg != nil {
+		if key, _, ok := cfg.LookupProvider(name); ok {
+			return key
+		}
+	}
+	return strings.ToLower(strings.TrimSpace(name))
+}
+
+func authLogin(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("onlybash auth login", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	device := fs.Bool("device-auth", false, "ChatGPT: sign in with a device code (no browser)")
+	key := fs.String("key", "", "API key (otherwise prompted or read from stdin)")
+	// Accept flags before or after the provider name.
+	var name string
+	var rest []string
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") && name == "" {
+			name = a
+			continue
+		}
+		rest = append(rest, a)
+	}
+	if err := fs.Parse(rest); err != nil {
+		return exitUsage
+	}
+	if name == "" {
+		return usageError(stderr, "auth login PROVIDER  (e.g. chatgpt, anthropic, openai, openrouter)")
+	}
+	name = canonicalProvider(name)
+	store := auth.NewStore(config.Home())
+	ctx, cancel := signalContext()
+	defer cancel()
+
+	if name == auth.ChatGPTProvider {
+		cred, err := chatgptLogin(ctx, *device, stdout)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if err := store.Put(auth.ChatGPTProvider, cred); err != nil {
+			return fail(stderr, err)
+		}
+		who := cred.Email
+		if who == "" {
+			who = "your ChatGPT account"
+		}
+		plan := ""
+		if cred.Plan != "" {
+			plan = " (" + cred.Plan + " plan)"
+		}
+		fmt.Fprintf(stdout, "✓ Signed in as %s%s. Use it with: onlybash config set provider chatgpt\n", who, plan)
+		return exitOK
+	}
+
+	secret := strings.TrimSpace(*key)
+	if secret == "" {
+		var err error
+		secret, err = readSecret(fmt.Sprintf("API key for %s: ", name), stdout)
+		if err != nil {
+			return fail(stderr, err)
+		}
+	}
+	if secret == "" {
+		return usageError(stderr, "no key given")
+	}
+	if err := store.Put(name, auth.Credential{Type: "api_key", Key: secret}); err != nil {
+		return fail(stderr, err)
+	}
+	fmt.Fprintf(stdout, "✓ Stored key %s for %s in %s\n", auth.Mask(secret), name, store.Path())
+	return exitOK
+}
+
+// chatgptLogin picks the flow: a browser where one can open, else (or with
+// --device-auth) a device code the user enters on any device.
+func chatgptLogin(ctx context.Context, device bool, stdout io.Writer) (auth.Credential, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	if !device && canOpenBrowser() {
+		fmt.Fprintln(stdout, "Opening your browser to sign in to ChatGPT…")
+		cred, err := auth.BrowserLogin(ctx, func(u string) {
+			if err := openBrowser(u); err != nil {
+				fmt.Fprintf(stdout, "Could not open a browser. Visit this URL on this machine:\n\n  %s\n\n", u)
+			} else {
+				fmt.Fprintf(stdout, "If it did not open, visit:\n\n  %s\n\n", u)
+			}
+		})
+		if err == nil || ctx.Err() != nil {
+			return cred, err
+		}
+		fmt.Fprintf(stdout, "Browser sign-in failed (%v); falling back to a device code.\n\n", err)
+	}
+	dc, err := auth.StartDeviceLogin(ctx)
+	if err != nil {
+		return auth.Credential{}, err
+	}
+	fmt.Fprintf(stdout, "To sign in, open this page on any device:\n\n  %s\n\nand enter the code:\n\n  %s\n\nWaiting for approval… (ctrl+c to cancel)\n", dc.VerifyURL, dc.UserCode)
+	return auth.PollDeviceLogin(ctx, dc)
+}
+
+// canOpenBrowser reports whether this looks like a desktop session rather
+// than a headless or remote (SSH) one.
+func canOpenBrowser() bool {
+	if os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" {
+		return false
+	}
+	switch runtime.GOOS {
+	case "darwin", "windows":
+		return true
+	default:
+		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+			return false
+		}
+		_, err := exec.LookPath("xdg-open")
+		return err == nil
+	}
+}
+
+func openBrowser(u string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", u)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", u)
+	default:
+		cmd = exec.Command("xdg-open", u)
+	}
+	return cmd.Start()
+}
+
+// readSecret prompts on a terminal without echo, or reads one line from
+// piped stdin.
+func readSecret(prompt string, stdout io.Writer) (string, error) {
+	fi, err := os.Stdin.Stat()
+	tty := err == nil && fi.Mode()&os.ModeCharDevice != 0
+	if tty {
+		fmt.Fprint(stdout, prompt)
+		if runtime.GOOS != "windows" {
+			if exec.Command("stty", "-F", "/dev/tty", "-echo").Run() == nil ||
+				exec.Command("stty", "-f", "/dev/tty", "-echo").Run() == nil {
+				defer func() {
+					_ = exec.Command("stty", "-F", "/dev/tty", "echo").Run()
+					_ = exec.Command("stty", "-f", "/dev/tty", "echo").Run()
+					fmt.Fprintln(stdout)
+				}()
+			}
+		}
+	}
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && err != io.EOF {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
+
+func authStatus(stdout, stderr io.Writer) int {
+	store := auth.NewStore(config.Home())
+	creds, names, err := store.List()
+	if err != nil {
+		return fail(stderr, err)
+	}
+	active := ""
+	if cfg := loadedConfig(); cfg != nil {
+		active = cfg.Provider
+	}
+	tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
+	fmt.Fprintln(tw, "\tPROVIDER\tCREDENTIAL\tSOURCE")
+	seen := map[string]bool{}
+	mark := func(n string) string {
+		if n == active {
+			return "*"
+		}
+		return " "
+	}
+	for _, n := range names {
+		c := creds[n]
+		seen[n] = true
+		switch c.Type {
+		case "oauth":
+			desc := "ChatGPT session"
+			if c.Email != "" {
+				desc += " · " + c.Email
+			}
+			if c.Plan != "" {
+				desc += " · " + c.Plan
+			}
+			if time.Now().After(c.ExpiresAt) {
+				desc += " · token expired (refreshes on use)"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", mark(n), n, desc, store.Path())
+		default:
+			fmt.Fprintf(tw, "%s\t%s\tkey %s\t%s\n", mark(n), n, auth.Mask(c.Key), store.Path())
+		}
+	}
+	if cfg := loadedConfig(); cfg != nil {
+		for _, name := range cfg.ProviderNames() {
+			if seen[name] {
+				continue
+			}
+			_, ps, _ := cfg.LookupProvider(name)
+			for _, k := range ps.APIKeyEnv {
+				if v := os.Getenv(k); v != "" {
+					fmt.Fprintf(tw, "%s\t%s\tkey %s\t$%s\n", mark(name), name, auth.Mask(v), k)
+					seen[name] = true
+					break
+				}
+			}
+			if !seen[name] && ps.APIKey != "" {
+				fmt.Fprintf(tw, "%s\t%s\tkey %s\tsettings.json\n", mark(name), name, auth.Mask(ps.APIKey))
+				seen[name] = true
+			}
+			if !seen[name] && ps.APIKeyHelper != "" {
+				fmt.Fprintf(tw, "%s\t%s\tapiKeyHelper\tsettings.json\n", mark(name), name)
+				seen[name] = true
+			}
+		}
+	}
+	_ = tw.Flush()
+	if len(seen) == 0 {
+		fmt.Fprintln(stdout, "\nNo credentials yet. Try: onlybash auth login chatgpt   or   onlybash auth login anthropic")
+	}
+	return exitOK
+}
