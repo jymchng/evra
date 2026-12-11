@@ -1,0 +1,95 @@
+=== CLAUDE CODE v2.1.341 (100x32) ===
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  gpt-6-luna with xhigh effort · API Usage Billing
+ ▝▝   ▝▝   /tmp/claude_study
+
+  Updated: 8 features, 44 fixes, 23 other changes
+  code.claude.com/docs/en/changelog for details
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m
+  tokens · update Claude Code, or see the docs
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          ✔ Update installed · Restart to update
+──────────────────────────────────────────────────────────────────
+❯ Try "fix lint errors"
+──────────────────────────────────────────────────────────────────
+  [CAVEMAN]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 3 agents
+
+=== EVRA v0.8.5 (100x32) ===
+ ▐▛███▛█   EVRA v0.8.5
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/parity
+
+❯ hi
+
+  Thought for 1s, 0 tool calls
+
+● Hi! How can I help?
+
+✻ Brewed for 1s · 1.6k tokens · $0.00
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  [AUTONOMOUS]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ctx 0% · ← 1 agents
+
+
+
+=== STRUCTURAL COMPARISON ===
+
+Position            Claude Code                      EVRA
+------------------  -------------------------------  ------------------------------
+logo block          lines 1-3, accent                lines 1-3, accent
+product + version   line 1 right column              line 1 right column
+session facts       model · effort · billing         model · mode · runtime
+workspace path      line 3                           line 3
+user turn           ❯ at col 0                       ❯ at col 0
+status line         2-space indent, dim              ���-space indent, dim
+assistant turn      ● at col 0, 2-space hang         ● at col 0, 2-space hang
+cost line           ✻ <verb> for Ns · ...            ✻ <verb> for Ns · tokens · $
+upper rule          full width, dim                  full width, dim
+prompt              ❯ + text, col 0                  ❯ + text, col 0
+lower rule          full width, dim                  full width, dim
+mode chip           [CAVEMAN]                        [AUTONOMOUS]
+footer              ⏵⏵ auto mode on ... · ← N agents  ⏵⏵ auto mode on ... · ← N agents
+input anchoring     bottom of viewport               bottom of viewport
+
+NOTES
+- Both leave the header pinned to the top and the input pinned to the bottom,
+  with the transcript filling the space between.
+- The line above the upper rule is a transient notification slot in Claude Code
+  (an update notice here, the effort indicator in other states). EVRA leaves it
+  empty rather than inventing a permanent status line, which was what produced
+  the earlier misaligned line.
+- Mode chips differ only in name ([CAVEMAN] is a Claude Code theme label;
+  [AUTONOMOUS] is EVRA's autonomy mode).
+- EVRA's footer adds `ctx N%` and drops `done <time>`, both by styling choice.
