@@ -105,3 +105,14 @@ func TestBackgroundShells(t *testing.T) {
 		t.Fatalf("notices repeated: %v", n)
 	}
 }
+
+func TestShellsNotifyDeliversOnce(t *testing.T) {
+	r := runtime.NewShells()
+	r.Notify("ses_1", "Background agent \"x\" finished.")
+	if got := r.TakeNotices("ses_1"); len(got) != 1 || got[0] != "Background agent \"x\" finished." {
+		t.Fatalf("notices: %v", got)
+	}
+	if got := r.TakeNotices("ses_1"); len(got) != 0 {
+		t.Fatalf("delivered twice: %v", got)
+	}
+}

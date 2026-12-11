@@ -1,0 +1,45 @@
+[38;5;205m██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║[39m
+[38;5;205m██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║[39m
+[38;5;205m╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║[39m
+[38;5;205m ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝[39m
+
+                [38;5;241m── THE BASH-POWERED WORKSPACE ──[39m
+
+[1mOnlyBash v0.1.0-dev[0m[38;5;241m · codex-auto-review[39m
+[38;5;241m/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/goalproj[39m
+
+[38;5;205m❯ [39mSpawn two subagents in the background, in one message: one runs `sleep 15; echo A`, the other runs `sleep
+  25; echo B`. Do not wait or poll and your turn now; you will be notified. When each reports, tell me its
+  output.
+
+[38;5;205m● [39mAgent[38;5;241m(Run delayed A command)[39m
+  [38;5;241m⎿ [39m [38;5;241mBackgrounded agent (↓ to manage · ctrl+o to view)[39m
+
+[38;5;205m● [39mAgent[38;5;241m(Run delayed B command)[39m
+  [38;5;241m⎿ [39m [38;5;241mBackgrounded agent (↓ to manage · ctrl+o to view)[39m
+[38;5;241mThought for 6s, ran 2 agents[39m
+
+[38;5;205m● [39mBoth subagents have been started in the background. I’ll report their outputs when they finish.
+
+[38;5;241m✻ Brewed for 6s · 9.7k tokens · $0.03[39m
+
+[38;5;42m●[39m Agent "Run delayed A command" finished[38;5;241m · 17s[39m
+
+[38;5;241mThought for 1s[39m
+
+[38;5;205m● [39mAgent A output: `A`
+
+[38;5;241m✻ Pondered for 1s · 3.4k tokens · $0.01[39m
+
+[38;5;42m●[39m Agent "Run delayed B command" finished[38;5;241m · 27s[39m
+
+[38;5;241mThought for 1s[39m
+
+[38;5;205m● [39mAgent B output: `B`
+
+[38;5;241m✻ Noodled for 1s · 3.4k tokens · $0.01[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7mT[0m[38;5;240mry "how does <filepath> work?"[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents[39m
+

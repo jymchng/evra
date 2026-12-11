@@ -1,0 +1,45 @@
+[38;5;205m ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗[39m
+[38;5;205m██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║[39m
+[38;5;205m██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║[39m
+[38;5;205m██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║[39m
+[38;5;205m╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║[39m
+[38;5;205m ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝[39m
+
+                [38;5;241m── THE BASH-POWERED WORKSPACE ──[39m
+
+[1mOnlyBash v0.1.0-dev[0m[38;5;241m · codex-auto-review[39m
+[38;5;241m/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/goalproj[39m
+
+[38;5;205m❯ [39mSpawn two subagents in one message, in parallel: one runs `sleep 20; echo A`, the other runs `sleep 20; echo
+  B`. Then report both outputs.
+
+[38;5;205m● [39mAgent[38;5;241m(Run sleep echo A)[39m
+  [38;5;241m⎿ [39m [38;5;241mBackgrounded agent (↓ to manage · ctrl+o to view)[39m
+
+[38;5;205m● [39mAgent[38;5;241m(Run sleep echo B)[39m
+  [38;5;241m⎿ [39m [38;5;241mBackgrounded agent (↓ to manage · ctrl+o to view)[39m
+
+[38;5;205m● [39mAgent[38;5;241m(Collect output A)[39m
+  [38;5;241m⎿ [39m [38;5;241mBash(ps -eo pid,stat,etime,cmd --sort=-etime | head -30)[39m
+     [38;5;241mBash(ps -eo pid,ppid,stat,etime,args | grep -vE '(^| )\[[^]]+\]' | grep -vE 'systemd|kthreadd|ps -eo|gre…
+[39m     [38;5;241mBash(find . -maxdepth 3 -type f -printf '%TY-%Tm-%Td %TH:%TM:%TS %p\n' 2>/dev/null | sort -r | head -30;…
+[39m     [38;5;241m+1 more tool use[39m
+
+[38;5;205m·[38;5;241m Cogitating… (24s)[39m
+[38;5;241m  ⎿  Tip: Say "fan out subagents" to run work in parallel[39m
+
+
+
+
+
+
+
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [38;5;240mTry "how does <filepath> work?"[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for agents · ↓ to manage[39m
+  [1m● main[0m
+  [38;5;241m◯ agent_a  Bash(sleep 20; echo A)                                                                       20s[39m
+  [38;5;241m◯ agent_b  Bash(sleep 20; echo B)                                                                       18s[39m
+  [38;5;241m◯ agent_a  Bash(find . -maxdepth 3 -type f -printf '%TY-%Tm-%Td %TH:%TM:%TS …)                          16s[39m
+

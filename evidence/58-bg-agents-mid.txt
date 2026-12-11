@@ -1,0 +1,45 @@
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · codex-auto-review
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/goalproj
+
+❯ Spawn two subagents in the background, in one message: one runs `sleep 15; echo A`, the other runs `sleep
+  15; echo B`. Do not wait or poll; you will be notified. When both have reported, tell me both outputs.
+
+● Agent(Run sleep command A)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent(Run sleep command B)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+· Spelunking… (14s)
+  ⎿  Tip: Say "fan out subagents" to run work in parallel
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for agents · ↓ to manage
+  ● main
+  ◯ agent-a  Bash(sleep 15; echo A)                                                                       12s
+  ◯ agent-b  Bash(sleep 15; echo B)                                                                       10s
+

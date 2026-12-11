@@ -1,0 +1,45 @@
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · codex-auto-review
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/goalproj
+
+❯ Spawn two subagents in one message, in parallel: one runs `sleep 20; echo A`, the other runs `sleep 20; echo
+  B`. Then report both outputs.
+
+● Agent(Run sleep echo A)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent(Run sleep echo B)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent(Collect output A)
+  ⎿  Bash(ps -eo pid,stat,etime,cmd --sort=-etime | head -30)
+     Bash(ps -eo pid,ppid,stat,etime,args | grep -vE '(^| )\[[^]]+\]' | grep -vE 'systemd|kthreadd|ps -eo|gre…
+     Bash(find . -maxdepth 3 -type f -printf '%TY-%Tm-%Td %TH:%TM:%TS %p\n' 2>/dev/null | sort -r | head -30;…
+     +1 more tool use
+
+· Cogitating… (24s)
+  ⎿  Tip: Say "fan out subagents" to run work in parallel
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for agents · ↓ to manage
+  ● main
+  ◯ agent_a  Bash(sleep 20; echo A)                                                                       20s
+  ◯ agent_b  Bash(sleep 20; echo B)                                                                       18s
+  ◯ agent_a  Bash(find . -maxdepth 3 -type f -printf '%TY-%Tm-%Td %TH:%TM:%TS …)                          16s
+

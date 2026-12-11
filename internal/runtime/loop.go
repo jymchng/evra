@@ -358,6 +358,14 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		}
 		tr.Append(assistant)
 
+		if len(resp.Message.ToolCalls) == 0 && cfg.Shells != nil && cfg.Session != nil {
+			// Something ended during this last call: tell the model and go
+			// on rather than finish without it.
+			if notices := cfg.Shells.TakeNotices(cfg.Session.ID); len(notices) > 0 {
+				tr.Append(TranscriptEntry{Role: model.RoleUser, Content: noticeMessage(notices), Timestamp: now()})
+				continue
+			}
+		}
 		if len(resp.Message.ToolCalls) == 0 {
 			result.Output = text
 			_ = tr.Save()
@@ -370,40 +378,24 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		toolErrored := false
 		finished := false
 		var stopErr error
+		// Several subagent calls in one turn run at once, as Claude Code
+		// runs parallel Agent calls; everything else runs in order. Results
+		// are recorded in call order either way.
+		parallel := e.startParallel(runCtx, &cfg, st, resp.Message.ToolCalls)
 		for _, call := range resp.Message.ToolCalls {
-			if berr := e.interruption(runCtx, st); berr != nil {
-				stopErr = berr
-				break
+			var out toolResult
+			var payload string
+			if p := parallel[call.ID]; p != nil {
+				<-p.done
+				out, payload = p.out, p.payload
+				delete(parallel, call.ID)
+			} else {
+				if berr := e.interruption(runCtx, st); berr != nil {
+					stopErr = berr
+					break
+				}
+				out, payload = e.runToolCall(runCtx, &cfg, st, call)
 			}
-			e.emit(&cfg, "tool.start", map[string]any{
-				"tool_call_id": call.ID,
-				"tool":         call.Name,
-				"name":         call.Name,
-				"command":      commandPreview(call.Name, call.Arguments),
-				"arguments":    call.Arguments,
-				"turn":         st.turn,
-			})
-			toolStart := now()
-			out := st.tools.dispatch(runCtx, call)
-			payload := capToolPayload(out.encode(), e.toolOutputBudget(&cfg))
-			endData := map[string]any{
-				"tool_call_id": call.ID,
-				"tool":         call.Name,
-				"name":         call.Name,
-				"is_error":     out.IsError,
-				"duration_ms":  now().Sub(toolStart).Milliseconds(),
-				"turn":         st.turn,
-				// A short human-readable outcome powers the ⎿ result line in
-				// clients without shipping the whole payload.
-				"summary": resultSummary(call.Name, out),
-				// A short, line-numbered preview powers the reference's ⎿ block
-				// under Write/Edit results. Bounded so the event stays small.
-				"preview": resultPreview(call.Name, call.Arguments, out),
-			}
-			for k, v := range shellPreview(call.Name, out) {
-				endData[k] = v
-			}
-			e.emit(&cfg, "tool.end", endData)
 			if out.IsError {
 				toolErrored = true
 			}
@@ -425,6 +417,21 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			}
 		}
 
+		// Stopped early: subagents already started still finish, and their
+		// results are recorded so each tool call keeps its result.
+		for _, call := range resp.Message.ToolCalls {
+			if p := parallel[call.ID]; p != nil {
+				<-p.done
+				tr.Append(TranscriptEntry{Role: model.RoleTool, Content: p.payload, ToolCallID: call.ID, Name: call.Name, Timestamp: now()})
+			}
+		}
+		// Background shells or agents that ended while this run worked are
+		// reported before the next model call, not only next run.
+		if stopErr == nil && !finished && cfg.Shells != nil && cfg.Session != nil {
+			if notices := cfg.Shells.TakeNotices(cfg.Session.ID); len(notices) > 0 {
+				tr.Append(TranscriptEntry{Role: model.RoleUser, Content: noticeMessage(notices), Timestamp: now()})
+			}
+		}
 		if err := tr.Save(); err != nil {
 			return finalize(fmt.Errorf("runtime: save transcript: %w", err))
 		}
@@ -1090,4 +1097,79 @@ func humanBytes(n int) string {
 		return fmt.Sprintf("%.1fKB", float64(n)/(1<<10))
 	}
 	return fmt.Sprintf("%dB", n)
+}
+
+// runToolCall runs one tool call: tool.start, the tool, tool.end. It
+// returns the result and its transcript payload.
+func (e *EngineImpl) runToolCall(ctx context.Context, cfg *Config, st *runState, call model.ToolCall) (toolResult, string) {
+	e.emit(cfg, "tool.start", map[string]any{
+		"tool_call_id": call.ID,
+		"tool":         call.Name,
+		"name":         call.Name,
+		"command":      commandPreview(call.Name, call.Arguments),
+		"arguments":    call.Arguments,
+		"turn":         st.turn,
+	})
+	toolStart := e.now(cfg)
+	out := st.tools.dispatch(ctx, call)
+	payload := capToolPayload(out.encode(), e.toolOutputBudget(cfg))
+	endData := map[string]any{
+		"tool_call_id": call.ID,
+		"tool":         call.Name,
+		"name":         call.Name,
+		"is_error":     out.IsError,
+		"duration_ms":  e.now(cfg).Sub(toolStart).Milliseconds(),
+		"turn":         st.turn,
+		// A short human-readable outcome powers the ⎿ result line in
+		// clients without shipping the whole payload.
+		"summary": resultSummary(call.Name, out),
+		// A short, line-numbered preview powers the reference's ⎿ block
+		// under Write/Edit results. Bounded so the event stays small.
+		"preview": resultPreview(call.Name, call.Arguments, out),
+	}
+	for k, v := range shellPreview(call.Name, out) {
+		endData[k] = v
+	}
+	e.emit(cfg, "tool.end", endData)
+	return out, payload
+}
+
+// pendingCall is a tool call running alongside others.
+type pendingCall struct {
+	out     toolResult
+	payload string
+	done    chan struct{}
+}
+
+// parallelTool reports whether calls to the tool may run side by side.
+func parallelTool(name string) bool {
+	n := strings.ToLower(name)
+	return n == "task" || n == "delegate"
+}
+
+// startParallel starts a turn's subagent calls together when there are
+// several; it returns them by call id (nil when there is nothing to do).
+func (e *EngineImpl) startParallel(ctx context.Context, cfg *Config, st *runState, calls []model.ToolCall) map[string]*pendingCall {
+	n := 0
+	for _, c := range calls {
+		if parallelTool(c.Name) {
+			n++
+		}
+	}
+	if n < 2 {
+		return nil
+	}
+	out := make(map[string]*pendingCall, n)
+	for _, c := range calls {
+		if !parallelTool(c.Name) {
+			continue
+		}
+		p := &pendingCall{done: make(chan struct{})}
+		out[c.ID] = p
+		go func(c model.ToolCall) {
+			defer close(p.done)
+			p.out, p.payload = e.runToolCall(ctx, cfg, st, c)
+		}(c)
+	}
+	return out
 }

@@ -286,7 +286,11 @@ place. `subagent.progress` is recorded once per tool call the child makes
 `subagent.finished` carries the final counts. A grandchild reports to its
 own parent only.
 
-`background` is true when the parent did not wait (`"wait": false`). A
+`background` is true when the parent did not wait (`"wait": false` or
+`"run_in_background": true`). Several `task` calls in one model message
+run in parallel. A background child's answer is delivered to the parent as
+a `<task-notification>` (before its next model call, or in a new turn the
+TUI starts when the parent is idle). A
 background child may finish after the parent task's stream has closed; its
 `subagent.finished` is still recorded and visible through
 `GET /v1/tasks/{task_id}/events`. The child task itself carries

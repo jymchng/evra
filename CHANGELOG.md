@@ -18,6 +18,13 @@ All notable changes to this project are documented here. The format follows
   /v1/shells/{id}`, `POST /v1/shells/{id}/kill`, `POST
   /v1/tasks/{id}/background`.
 
+- **Parallel and background subagents**, as Claude Code's Agent tool:
+  several `task` calls in one message run at once (results still in call
+  order); `run_in_background: true` (alias of `wait: false`) returns at
+  once. A background agent's answer reaches the parent as a
+  `<task-notification>`: before its next model call if it is still
+  working (a run that would end keeps going instead), or, when idle, the
+  TUI starts a turn for it, as for background shells.
 - **`web_fetch` and `web_search`**, Claude Code's WebFetch and WebSearch:
   fetch a page (HTML to text, 15-minute cache, cross-host redirects
   reported) and answer a prompt about it with the agent's model; search
