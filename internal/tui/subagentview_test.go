@@ -57,7 +57,7 @@ func TestRenderTranscriptOverlay(t *testing.T) {
 		{"role": "assistant", "content": "ALPHA"},
 	}
 	got := renderTranscriptOverlay(plainOpts(), newStyles(true), entry, entries, 80, 30, nil, 0)
-	for _, want := range []string{"agt_alpha", "❯ say ALPHA", "● ALPHA", "esc close"} {
+	for _, want := range []string{"agt_alpha", "❯ say ALPHA", "● ALPHA", "Esc Close"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in:\n%s", want, got)
 		}
@@ -76,7 +76,7 @@ func TestRenderTranscriptOverlayError(t *testing.T) {
 func TestRenderTranscriptOverlayEmpty(t *testing.T) {
 	t.Parallel()
 	got := renderTranscriptOverlay(plainOpts(), newStyles(true), subagentEntry{AgentID: "a"}, nil, 80, 30, nil, 0)
-	if !strings.Contains(got, "empty transcript") {
+	if !strings.Contains(got, "Empty Transcript") {
 		t.Fatalf("got:\n%s", got)
 	}
 }

@@ -171,7 +171,7 @@ func hitTestFooter(spans []footerSpan, y, x int) int {
 // renderTranscriptOverlay renders a subagent's transcript as a modal panel.
 func renderTranscriptOverlay(o Options, st styles, entry subagentEntry, entries []map[string]any, width, height int, err error, scroll int) string {
 	var b strings.Builder
-	title := "subagent " + entry.AgentID
+	title := "Subagent " + entry.AgentID
 	if o.Plain {
 		b.WriteString(title + "\n\n")
 	} else {
@@ -187,7 +187,7 @@ func renderTranscriptOverlay(o Options, st styles, entry subagentEntry, entries 
 		return b.String()
 	}
 	if len(entries) == 0 {
-		b.WriteString("  (empty transcript)\n")
+		b.WriteString("  (Empty Transcript)\n")
 		return b.String()
 	}
 	var lines []string
@@ -239,7 +239,7 @@ func renderTranscriptOverlay(o Options, st styles, entry subagentEntry, entries 
 		}
 	}
 	b.WriteString("\n")
-	hint := "  ↑/↓ scroll · esc close"
+	hint := "  ↑/↓ Scroll · Esc Close"
 	if o.Plain {
 		b.WriteString(hint + "\n")
 	} else {
@@ -292,7 +292,7 @@ type openAgentHubMsg struct{}
 // `← N agents` affordance.
 func renderAgentHub(o Options, st styles, sessions []agentHubRow, width, height int, err error, sel int) string {
 	var b strings.Builder
-	title := "agents"
+	title := "Agent Hub"
 	if o.Plain {
 		b.WriteString(title + "\n\n")
 	} else {
@@ -308,7 +308,7 @@ func renderAgentHub(o Options, st styles, sessions []agentHubRow, width, height 
 		return b.String()
 	}
 	if len(sessions) == 0 {
-		b.WriteString("  no live sessions\n")
+		b.WriteString("  No Live Sessions\n")
 		return b.String()
 	}
 	for i, row := range sessions {
@@ -324,7 +324,7 @@ func renderAgentHub(o Options, st styles, sessions []agentHubRow, width, height 
 		}
 	}
 	b.WriteString("\n")
-	hint := "  enter opens the session transcript · esc close"
+	hint := "  Enter Opens the Session Transcript · Esc Close"
 	if o.Plain {
 		b.WriteString(hint + "\n")
 	} else {

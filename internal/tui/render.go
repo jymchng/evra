@@ -368,7 +368,7 @@ func RenderToolResult(o Options, line string, detail []string) string {
 // reasons about. Each row leads with the agent, which is the durable identity.
 func RenderSubagents(tasks []*core.Task) string {
 	if len(tasks) == 0 {
-		return "no subagents"
+		return "No Subagents"
 	}
 	var b strings.Builder
 	for _, t := range tasks {

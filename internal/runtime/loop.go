@@ -704,7 +704,7 @@ func resultSummary(tool string, out toolResult) string {
 		}
 		return "Subagent completed"
 	}
-	return "Done"
+	return "Completed"
 }
 
 // resultPreview returns up to maxPreviewLines numbered lines of the content a

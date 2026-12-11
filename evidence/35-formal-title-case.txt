@@ -1,0 +1,40 @@
+ ▐▛███▛█   EVRA v0.1.0-dev
+▝▜██████▀  gpt-6-luna · autonomous · freehand
+ ▝▝   ▝▝   /tmp/parity
+
+❯ Write notes.txt with two lines: alpha and beta.
+
+● Write(notes.txt)
+  ⎿  Wrote 2 lines to notes.txt
+      1 alpha
+      2 beta
+Thought for 6s, 1 tool call
+
+● Created `notes.txt` with the two lines `alpha` and `beta`.
+
+✻ Brewed for 6s · 3.3k tokens · $0.01
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  [AUTONOMOUS]
+  ⏵⏵ auto mode on (shift+tab to cycle) · ctx 0% · ← 1 agents
+
+

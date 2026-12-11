@@ -24,7 +24,7 @@ func (m *model) execCommand(name string) tea.Cmd {
 				return "", err
 			}
 			if len(agents) == 0 {
-				return "no agents", nil
+				return "No Agents", nil
 			}
 			var b strings.Builder
 			for _, a := range agents {
@@ -41,7 +41,7 @@ func (m *model) execCommand(name string) tea.Cmd {
 				return "", err
 			}
 			if len(sessions) == 0 {
-				return "no live sessions", nil
+				return "No Live Sessions", nil
 			}
 			var b strings.Builder
 			for _, s := range sessions {

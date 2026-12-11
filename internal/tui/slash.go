@@ -17,14 +17,14 @@ type slashCommand struct {
 // slashCommands is the command surface exposed by the client. Commands are
 // real operations against the Agent API; none are decorative.
 var slashCommands = []slashCommand{
-	{Name: "/help", Description: "Show keyboard shortcuts and usage"},
-	{Name: "/agents", Description: "List registered agents"},
-	{Name: "/sessions", Description: "List live sessions"},
-	{Name: "/subagents", Description: "List the current task's subagents"},
-	{Name: "/watch", Description: "Stream events for a task id"},
-	{Name: "/mode", Description: "Cycle autonomy mode (same as shift+tab)"},
-	{Name: "/clear", Description: "Clear the visible transcript"},
-	{Name: "/quit", Description: "Exit evra"},
+	{Name: "/help", Description: "Show Keyboard Shortcuts and Usage"},
+	{Name: "/agents", Description: "List Registered Agents"},
+	{Name: "/sessions", Description: "List Live Sessions"},
+	{Name: "/subagents", Description: "List Spawned Subagents"},
+	{Name: "/watch", Description: "Stream Events for a Task"},
+	{Name: "/mode", Description: "Cycle Autonomy Mode (Shift+Tab)"},
+	{Name: "/clear", Description: "Clear the Visible Transcript"},
+	{Name: "/quit", Description: "Exit EVRA"},
 }
 
 // slashMenu renders the filtered command list above the input rule, matching
