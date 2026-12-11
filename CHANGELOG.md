@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Runtime subagent creation: the `task` tool delegates to another agent through
+  the server delegator, which resolves the child by id or unique name or spawns
+  a scoped child agent on the fly — parent's model, capabilities and sandbox,
+  budgets halved (floored at safe minimums), a linked child task with
+  `parent_task_id`, a depth cap of 4 and cancellation propagation. Children
+  never inherit the parent's transcript or credentials.
+
 ### Changed
 
 - `evra task watch` and the TUI share the Claude Code visual language: tool
