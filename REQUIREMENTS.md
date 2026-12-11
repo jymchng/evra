@@ -19,10 +19,14 @@ Newest additions are at the end of each section.
 | P9 | Skills and MCP servers, studied from Claude Code and configured the same way (`SKILL.md`, `.mcp.json`, `mcpServers`, scopes, approval). | ✅ v0.8.22 |
 | P10 | Claude Code's ask-user tool (AskUserQuestion) in OnlyBash. | ✅ |
 | P12 | A `send_message` tool, as Claude Code's SendMessage: the agent messages its own subagents and other sessions on this machine (now); remote sessions later. | ⏳ (remote: future) |
-| P13 | The harness's tool set, as Claude Code's: Skills, MCPs, Bash (background and foreground), Subagent / Agent, AskUserQuestion, SendMessage, **WebSearch**, **WebFetch** (implement the missing ones). | ⏳ |
+| P13 | The harness's tool set, as Claude Code's: Skills, MCPs, Bash (background and foreground), Subagent / Agent, AskUserQuestion, SendMessage, **WebSearch**, **WebFetch** (implement the missing ones). | 🚧 (WebSearch, WebFetch done; SendMessage next) |
 | P14 | Claude Code's permission modes, cycled with shift+tab: auto mode on, bypass permissions on, manual mode on, accept edits on, plan mode on. | ⏳ |
 | P15 | Slash commands: /autocompact, /compact, /model, /status, /clear, /exit, /skills, /mcp, /usage, /goal (add `/exit`). | ⏳ |
 | P16 | Use Claude Code's system prompt, tool descriptions and prompts. Done as prompts *modelled on* Claude Code's (same structure, guidance and tool contracts) in original wording: Anthropic's prompt text is not copied verbatim into this public repository. | ⏳ |
+| P17 | Subagents run in parallel: several Agent calls in one turn run at once, and the agent can background a subagent (Claude Code's run_in_background), so spawning never blocks the turn. | ⏳ |
+| P19 | Agents work in the user's project directory (the TUI's folder), not an empty session workspace, so "study this repository" sees the repository. | ⏳ |
+| P18 | Subagents can run in their own git worktrees (Claude Code's `isolation: "worktree"`), so parallel agents do not trample each other's changes. | ⏳ |
+| D5 | Document how WebSearch (and WebFetch) are implemented. | ✅ (`docs/web-tools.md`) |
 | P11 | Claude Code's `/goal` in OnlyBash. | ✅ |
 
 ## Terminal UI

@@ -191,6 +191,10 @@ func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *too
 	if e.delegator != nil {
 		r.register(e.taskTool(cfg))
 	}
+	if !cfg.NoWeb {
+		r.register(e.webFetchTool(cfg))
+		r.register(e.webSearchTool(cfg))
+	}
 	if cfg.Shells != nil {
 		r.register(shellOutputTool(cfg))
 		r.register(killShellTool(cfg))

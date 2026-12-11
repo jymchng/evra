@@ -78,7 +78,13 @@ type Config struct {
 	// Shells, when set, runs bash commands so they can move to the
 	// background (run_in_background, or ctrl+b through the API) and offers
 	// shell_output and kill_shell. Nil: bash runs and waits.
-	Shells    *Shells
+	Shells *Shells
+	// Web points web_fetch and web_search at their services (nil: the
+	// public ones). NoWeb withholds both (settings "webTools": false).
+	// They run in the server, not the sandbox, as Claude Code's do, so the
+	// sandbox's network switch does not govern them.
+	Web       *WebConfig
+	NoWeb     bool
 	Execution core.ExecutionConfig
 
 	Events      EventSink

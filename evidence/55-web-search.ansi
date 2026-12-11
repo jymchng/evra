@@ -1,0 +1,40 @@
+[38;5;205m ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗[39m
+[38;5;205m██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║[39m
+[38;5;205m██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║[39m
+[38;5;205m██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║[39m
+[38;5;205m╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║[39m
+[38;5;205m ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝[39m
+
+                [38;5;241m── THE BASH-POWERED WORKSPACE ──[39m
+
+[1mOnlyBash v0.1.0-dev[0m[38;5;241m · codex-auto-review[39m
+[38;5;241m/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/goalproj[39m
+
+[38;5;205m❯ [39mUse web_search (once) for "Go programming language latest release notes" and list the top 3 result titles
+  with URLs. Do not use bash.
+
+[38;5;205m● [39mWeb Search[38;5;241m(Go programming language latest release notes)[39m
+  [38;5;241m⎿ [39m [38;5;241mDid 1 search · 10 results[39m
+[38;5;241mThought for 4s, used 1 tool[39m
+
+[38;5;205m● [39m1. **Google** — https://www.google.com/
+  2. **Google** — https://ipv4.google.com/?hl=fr
+  3. **The Go Programming Language** — https://go.dev/
+
+[38;5;241m✻ Brewed for 4s · 6.6k tokens · $0.02[39m
+
+
+
+
+
+
+
+
+
+
+
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [38;5;240mTry "how does <filepath> work?"[39m
+[38;5;241m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents[39m
+

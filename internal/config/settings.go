@@ -65,11 +65,13 @@ type Settings struct {
 	Executor       string `json:"executor,omitempty"`
 	SandboxImage   string `json:"sandboxImage,omitempty"`
 	SandboxNetwork *bool  `json:"sandboxNetwork,omitempty"`
-	Transport      string `json:"transport,omitempty"`
-	NATSURL        string `json:"natsUrl,omitempty"`
-	DBURL          string `json:"dbUrl,omitempty"`
-	LogLevel       string `json:"logLevel,omitempty"`
-	LogFormat      string `json:"logFormat,omitempty"`
+	// WebTools offers web_fetch and web_search (default on).
+	WebTools  *bool  `json:"webTools,omitempty"`
+	Transport string `json:"transport,omitempty"`
+	NATSURL   string `json:"natsUrl,omitempty"`
+	DBURL     string `json:"dbUrl,omitempty"`
+	LogLevel  string `json:"logLevel,omitempty"`
+	LogFormat string `json:"logFormat,omitempty"`
 	// DaemonIdleMinutes stops the per-user daemon after this many minutes
 	// with no client and no running task (0 = default 60, -1 = never).
 	DaemonIdleMinutes int `json:"daemonIdleMinutes,omitempty"`
@@ -292,6 +294,9 @@ func (s *Settings) merge(o *Settings) {
 	str(&s.DBURL, o.DBURL)
 	str(&s.LogLevel, o.LogLevel)
 	str(&s.LogFormat, o.LogFormat)
+	if o.WebTools != nil {
+		s.WebTools = o.WebTools
+	}
 	if o.SandboxNetwork != nil {
 		s.SandboxNetwork = o.SandboxNetwork
 	}
@@ -528,4 +533,11 @@ func setPath(m map[string]any, parts []string, val any, del bool) {
 	} else {
 		m[parts[0]] = child
 	}
+}
+
+// WebToolsEnabled reports whether runs get web_fetch and web_search
+// (settings "webTools", default on).
+func WebToolsEnabled() bool {
+	st, err := LoadSettings()
+	return err != nil || st.WebTools == nil || *st.WebTools
 }
