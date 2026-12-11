@@ -22,6 +22,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **`/autocompact` slider.** `/autocompact` with no argument opens an
+  "Auto-compact window" sheet modelled on Claude Code's: `←/→` move a `▲`
+  along `auto · 100k … 1m`, Enter saves the threshold, Esc leaves it
+  unchanged. `/autocompact on|off|<tokens>` still sets it directly.
+- **`/compact [instructions]`** summarises the conversation now
+  (`POST /v1/sessions/{id}/compact`); automatic compaction runs at
+  `autoCompactTokens` (default 400k).
+- **Output cap** of 128,000 tokens per reply, configurable with
+  `maxOutputTokens` / `ONLYBASH_MAX_OUTPUT_TOKENS`; a model with a lower
+  limit is retried at it. Anthropic replies stream.
+- **Prompt caching for every provider**: `cache_control` breakpoints
+  (Anthropic, OpenRouter-style gateways), `prompt_cache_key` (OpenAI,
+  ChatGPT), `x-grok-conv-id` (xAI). `DISABLE_PROMPT_CACHING` turns it off.
+
 - **Zero-setup start.** Bare `onlybash` opens the TUI. An installer
   (`curl -fsSL https://raw.githubusercontent.com/jymchng/onlybash/main/install.sh | sh`)
   verifies the release checksum and installs to `~/.local/bin`.

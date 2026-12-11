@@ -96,3 +96,19 @@ func PromptCachePolicy() (disabled bool, ttl string) {
 	}
 	return disabled, ttl
 }
+
+// AutoCompactSettings reports the saved auto-compaction settings, ignoring
+// ONLYBASH_AUTOCOMPACT_TOKENS: whether it is on, and the threshold it uses
+// when on. envOverride is true when that variable decides instead.
+func AutoCompactSettings() (enabled bool, tokens int, envOverride bool) {
+	enabled, tokens = true, DefaultAutoCompactTokens
+	if st, err := LoadSettings(); err == nil {
+		if st.AutoCompact != nil {
+			enabled = *st.AutoCompact
+		}
+		if st.AutoCompactTokens > 0 {
+			tokens = st.AutoCompactTokens
+		}
+	}
+	return enabled, tokens, strings.TrimSpace(os.Getenv("ONLYBASH_AUTOCOMPACT_TOKENS")) != ""
+}

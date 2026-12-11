@@ -154,9 +154,9 @@ func TestAutocompactCommand(t *testing.T) {
 	if config.AutoCompactThreshold() != 0 {
 		t.Fatal("off did not disable auto-compaction")
 	}
-	m.execCommand("/autocompact") // toggles back on
+	m.execCommandArgs("/autocompact", "on")
 	if config.AutoCompactThreshold() != config.DefaultAutoCompactTokens {
-		t.Fatalf("toggle: %d", config.AutoCompactThreshold())
+		t.Fatalf("on: %d", config.AutoCompactThreshold())
 	}
 	m.execCommandArgs("/autocompact", "300k")
 	if config.AutoCompactThreshold() != 300_000 {

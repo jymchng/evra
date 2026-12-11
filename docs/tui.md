@@ -135,7 +135,7 @@ All commands call the real API; none are decorative:
 | `/help` | Show keyboard shortcuts. |
 | `/model` | Choose a provider and model: every provider from `GET /v1/models` with its models underneath, ready providers first; type to filter, Enter switches this session's agent, Esc clears the filter then closes. Providers that need a key or sign-in are collapsed to one line saying what they need. |
 | `/compact [instructions]` | Summarise the conversation so the next turn starts from the summary (`POST /v1/sessions/{id}/compact`); text after the command steers the summary. Refused while a turn runs. |
-| `/autocompact [on\|off\|<tokens>]` | Toggle automatic compaction, or set its threshold (`300k`). Writes `autoCompact` / `autoCompactTokens` to the user settings file; the daemon reads it before each run. The footer's `ctx N%` is the share of that threshold in use. |
+| `/autocompact [on\|off\|<tokens>]` | With no argument, opens the **Auto-compact window** slider (as in Claude Code): `←/→` move the `▲` along `auto · 100k … 1m`, Enter saves it (and turns auto-compaction on), Esc prints `⎿ … unchanged`. `auto` removes the saved threshold (default 400k). With an argument it sets the state directly: `on`, `off`, or a threshold (`300k`). Writes `autoCompact` / `autoCompactTokens` to the user settings file; the daemon reads it before each run. The footer's `ctx N%` is the share of that threshold in use. |
 | `/clear` | Clear the visible transcript and restore the header. |
 | `/quit` | Exit onlybash. |
 

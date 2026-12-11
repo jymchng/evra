@@ -28,6 +28,10 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 	case "/compact":
 		return m.compactCommand(args)
 	case "/autocompact":
+		if strings.TrimSpace(args) == "" {
+			m.openAutocompactSheet()
+			return nil
+		}
 		m.autocompactCommand(args)
 		return nil
 	case "/clear":
@@ -95,14 +99,13 @@ func (m *model) compactCommand(args string) tea.Cmd {
 type compactDoneMsg struct{ res *client.CompactResult }
 
 // autocompactCommand toggles automatic compaction in the user settings file,
-// which the daemon reads before every run: no argument flips it, "on"/"off"
-// set it, and a token count ("300k") sets the threshold and turns it on.
+// which the daemon reads before every run: "on"/"off" set it, and a token
+// count ("300k") sets the threshold and turns it on. With no argument the
+// slider opens instead (autocompact_sheet.go).
 func (m *model) autocompactCommand(args string) {
 	arg := strings.ToLower(strings.TrimSpace(args))
 	var err error
 	switch arg {
-	case "":
-		err = config.SetSetting("autoCompact", strconv.FormatBool(config.AutoCompactThreshold() == 0))
 	case "on", "true":
 		err = config.SetSetting("autoCompact", "true")
 	case "off", "false":

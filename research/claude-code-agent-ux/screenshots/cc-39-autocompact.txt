@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.345
+▝▜██████▀  gpt-6-luna · Claude Pro
+ ▝▝   ▝▝   /root/golang_projects/onlybash
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+❯ /autocompact
+  ⎿  Auto-compact window for gpt-6-luna unchanged: 1m tokens (default for an unrecognized model)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Auto-compact window
+  Current setting for gpt-6-luna: 1m tokens (default for an unrecognized model)
+
+  Auto-compact runs as the context nears this size, or your model's maximum context window if that is smaller.
+
+  The auto setting picks a window tuned for your model and is strongly recommended for the best cost and performance. You can override it
+  below.
+
+  Window: auto
+  ─▲─────────────────────────────────────────────────────────────
+  auto  100k  200k  300k  400k  500k  600k  700k  800k  900k   1m
+
+  ←/→ to adjust · enter to apply · esc to cancel

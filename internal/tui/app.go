@@ -87,6 +87,7 @@ type model struct {
 	viewEntry     *subagentEntry    // snapshot of the viewed agent
 	view          *agentView        // its transcript
 	picker        *modelPicker      // the /model sheet, when open
+	autocompact   *autocompactSheet // the /autocompact slider, when open
 	provider      string            // the agent's provider, as /model shows it
 	polling       bool              // an agentPollMsg tick is scheduled
 	loading       bool              // a tree fetch is in flight
@@ -190,6 +191,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.picker != nil {
 			return m, m.handlePickerKey(msg)
+		}
+		if m.autocompact != nil {
+			return m, m.handleAutocompactKey(msg)
 		}
 		if m.panelFocus {
 			if cmd, ok := m.handlePanelKey(key); ok {
@@ -897,6 +901,9 @@ func (m model) layout() (string, []footerSpan) {
 	if m.picker != nil {
 		// The /model sheet takes the prompt box's place.
 		bottom.WriteString(m.renderModelPicker(width, m.height))
+	} else if m.autocompact != nil {
+		// So does the /autocompact slider.
+		bottom.WriteString(m.renderAutocompactSheet(width))
 	} else {
 		// Stack completed paste rows above the live input line.
 		inputRows := append([]string{}, m.pasteHead...)

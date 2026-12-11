@@ -20,7 +20,7 @@ var slashCommands = []slashCommand{
 	{Name: "/help", Description: "Show Keyboard Shortcuts and Usage"},
 	{Name: "/model", Description: "Choose a Provider and Model"},
 	{Name: "/compact", Description: "Summarise the Conversation to Free Context"},
-	{Name: "/autocompact", Description: "Toggle Automatic Compaction (on|off|<tokens>)"},
+	{Name: "/autocompact", Description: "Set How Full the Context Gets Before Auto-Summarizing"},
 	{Name: "/clear", Description: "Clear the Visible Transcript"},
 	{Name: "/quit", Description: "Exit OnlyBash"},
 }
