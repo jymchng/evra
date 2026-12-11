@@ -73,6 +73,10 @@ type model struct {
 	// Slash command menu state.
 	menuOpen     bool
 	menuSel      int
+	mentionOpen  bool
+	mentionSel   int
+	knownAgents  []agentSummary
+	files        []string
 	commandStart time.Time
 	agents       int      // live session count for the footer badge
 	pasteHead    []string // completed lines of a multi-line paste
@@ -118,7 +122,7 @@ func newModel(o Options) model {
 // Init implements tea.Model. Focus returns the cursor blink command; calling
 // it here (idempotent) guarantees the input cursor is visible and blinking.
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.input.Focus(), m.animTick(), m.refreshAgents())
+	return tea.Batch(m.input.Focus(), m.animTick(), m.refreshAgents(), m.loadMentionSources())
 }
 
 // agentsRefreshedMsg carries the live session count for the footer badge.
@@ -205,6 +209,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.showHelp = false
 		case "up":
+			if m.mentionOpen {
+				if m.mentionSel > 0 {
+					m.mentionSel--
+				}
+				return m, nil
+			}
 			if m.menuOpen {
 				if m.menuSel > 0 {
 					m.menuSel--
@@ -213,6 +223,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.scroll++
 		case "down":
+			if m.mentionOpen {
+				if n := len(m.mentionTargets(activeToken(m.input.Value()))); m.mentionSel < n-1 {
+					m.mentionSel++
+				}
+				return m, nil
+			}
 			if m.menuOpen {
 				if m.menuSel < len(filterSlash(m.input.Value()))-1 {
 					m.menuSel++
@@ -223,6 +239,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.scroll--
 			}
 		case "enter":
+			if m.mentionOpen {
+				if token, ok := m.selectedMention(); ok {
+					m.input.SetValue(applyMention(m.input.Value(), token))
+					m.mentionOpen = false
+					m.mentionSel = 0
+					return m, nil
+				}
+				m.mentionOpen = false
+				return m, nil
+			}
 			if m.menuOpen {
 				if cmd, ok := selectedSlash(m.input.Value(), m.menuSel); ok {
 					m.menuOpen = false
@@ -267,6 +293,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case agentsLoadedMsg:
+		m.knownAgents = msg.agents
+		m.files = workspaceFiles(m.opts.Workspace, 200)
+		return m, nil
+
 	case agentsRefreshedMsg:
 		if msg.err == nil {
 			m.agents = msg.count
@@ -287,9 +318,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		elapsed := time.Since(m.commandStart).Round(time.Second)
+		// RenderAssistant emits no trailing blank line because in a turn the
+		// cost line follows it. A command has no cost line, so add the blank
+		// separator here or the next ❯ glues to the output.
 		m.history = append(m.history,
 			RenderStatusSummary(m.opts, "Ran", elapsed, msg.label)+
-				RenderAssistant(m.opts, msg.text, m.contentWidth()))
+				RenderAssistant(m.opts, msg.text, m.contentWidth())+"\n")
 		return m, nil
 
 	case streamEndMsg:
@@ -307,11 +341,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
-	// The command menu opens on the first "/" and tracks the input while open.
-	if k, ok := msg.(tea.KeyMsg); ok && k.String() == "/" && strings.TrimSpace(m.input.Value()) == "/" {
+	// The @ menu tracks an in-progress mention token.
+	if m.running {
+		m.mentionOpen = false
+	} else if tok, ok := activeMention(m.input.Value()); ok {
+		m.mentionOpen = true
+		if n := len(m.mentionTargets(tok)); n > 0 && m.mentionSel >= n {
+			m.mentionSel = n - 1
+		}
+	} else {
+		m.mentionOpen = false
+	}
+	// The command menu tracks any input that starts with "/", so it also opens
+	// when the field was not already empty.
+	if v := strings.TrimSpace(m.input.Value()); strings.HasPrefix(v, "/") && !strings.Contains(v, " ") {
+		if !m.menuOpen {
+			m.menuSel = 0
+		}
 		m.menuOpen = true
-		m.menuSel = 0
-	} else if m.menuOpen && !strings.HasPrefix(m.input.Value(), "/") {
+	} else if m.menuOpen && !strings.HasPrefix(strings.TrimSpace(m.input.Value()), "/") {
 		m.menuOpen = false
 	} else if m.menuOpen {
 		// Keep the selection in range as the list filters.
@@ -602,6 +650,11 @@ func (m model) View() string {
 	var b strings.Builder
 	b.WriteString(m.bodyView())
 	b.WriteString("\n")
+	if m.mentionOpen {
+		if menu := mentionMenu(m.mentionTargets(activeToken(m.input.Value())), m.mentionSel, m.contentWidth(), m.styles); menu != "" {
+			b.WriteString(menu)
+		}
+	}
 	// The command menu renders above the upper rule, as in the reference.
 	if m.menuOpen {
 		if menu := slashMenu(m.input.Value(), m.menuSel, m.contentWidth(), m.styles); menu != "" {

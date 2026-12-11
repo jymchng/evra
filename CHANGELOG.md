@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `@` mentions in the chat input: a filtered menu of agents (by name or id) and
+  workspace files (by relative path), with Enter completing the token. Ephemeral
+  `evra-cli` agents and session-internal files are filtered out.
+
 - **Subagent visibility.** `GET /v1/tasks/{task_id}/subagents` returns the
   child tasks a task spawned through the `task` tool (matched by
   `parent_task_id`), with `404` for an unknown parent and `{"subagents":[]}` for

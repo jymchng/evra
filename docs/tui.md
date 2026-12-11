@@ -92,6 +92,7 @@ fallback, no box drawing).
 | `↑` / `↓` | Scroll history; navigate the slash menu while it is open. |
 | `Tab` | Complete the highlighted slash command. |
 | `/` | Open the slash-command menu (filters as you type). |
+| `@` | Open the mention menu: agents by name/id, workspace files by path. Enter completes. |
 | `?` | Toggle shortcut help. |
 
 ## Slash commands
