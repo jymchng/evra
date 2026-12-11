@@ -19,6 +19,8 @@ type slashCommand struct {
 var slashCommands = []slashCommand{
 	{Name: "/help", Description: "Show Keyboard Shortcuts and Usage"},
 	{Name: "/model", Description: "Choose a Provider and Model"},
+	{Name: "/compact", Description: "Summarise the Conversation to Free Context"},
+	{Name: "/autocompact", Description: "Toggle Automatic Compaction (on|off|<tokens>)"},
 	{Name: "/clear", Description: "Clear the Visible Transcript"},
 	{Name: "/quit", Description: "Exit OnlyBash"},
 }
@@ -104,4 +106,21 @@ func selectedSlash(filter string, selected int) (slashCommand, bool) {
 		return slashCommand{}, false
 	}
 	return matches[selected], true
+}
+
+// parseSlashLine splits typed input such as "/compact focus on the API" into
+// a known command and its arguments. ok is false for anything else, so a
+// prompt that merely starts with "/" still goes to the model.
+func parseSlashLine(text string) (name, args string, ok bool) {
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, "/") {
+		return "", "", false
+	}
+	name, args, _ = strings.Cut(text, " ")
+	for _, c := range slashCommands {
+		if c.Name == name {
+			return name, strings.TrimSpace(args), true
+		}
+	}
+	return "", "", false
 }

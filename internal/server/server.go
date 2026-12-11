@@ -120,6 +120,7 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 	s.executor = exec
 	apiSrv.SetTaskExecutor(exec.Run)
 	apiSrv.SetTaskCanceller(exec.Cancel)
+	apiSrv.SetSessionCompactor(exec.CompactSession)
 	s.providers = newProviderSet(s)
 	apiSrv.SetModelCatalog(s.providers.Catalog)
 	apiSrv.SetDefaultModel(s.providers.DefaultModel)

@@ -58,15 +58,16 @@ func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.
 	execution := cfg.DefaultExecution
 
 	result, err := engine.Run(ctx, runtime.Config{
-		Provider:       provider,
-		Executor:       exec,
-		Pricing:        model.DefaultPricing(cfg.Model),
-		DefaultTimeout: 120 * time.Second,
-		Workspace:      ws,
-		TranscriptPath: filepath.Join(ws, "memory", "transcript.json"),
-		Prompt:         input,
-		Execution:      execution,
-		Clock:          nil,
+		Provider:          provider,
+		Executor:          exec,
+		Pricing:           model.DefaultPricing(cfg.Model),
+		DefaultTimeout:    120 * time.Second,
+		Workspace:         ws,
+		TranscriptPath:    filepath.Join(ws, "memory", "transcript.json"),
+		AutoCompactTokens: config.AutoCompactThreshold(),
+		Prompt:            input,
+		Execution:         execution,
+		Clock:             nil,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, "onlybash run --local:", err)

@@ -97,6 +97,7 @@ type model struct {
 	agents        int      // live session count for the footer badge
 	pasteHead     []string // completed lines of a multi-line paste
 	sessionID     string   // conversation session, reused across turns
+	ctxPercent    int      // context used, as a share of the auto-compact threshold
 
 	// Animation state: the glyph advances on a timer while the display verb
 	// persists for a few seconds, matching the captured reference.
@@ -344,6 +345,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			text := m.composedInput()
+			// A command typed with arguments ("/compact focus on X") closes
+			// the menu, so it is recognised here.
+			if name, args, ok := parseSlashLine(text); ok && args != "" {
+				m.input.Reset()
+				m.pasteHead = nil
+				return m, m.execCommandArgs(name, args)
+			}
 			// While an agent is viewed, typed text goes to that agent.
 			if e := m.viewedEntry(); e != nil && text != "" {
 				m.input.Reset()
@@ -490,6 +498,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case resultMsg:
 		m.finishTurn(msg.final, msg.res, msg.err)
 		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling())
+
+	case compactDoneMsg:
+		m.ctxPercent = 0
+		m.history = append(m.history, m.styles.dim.Render(fmt.Sprintf(
+			"  ✻ Conversation compacted · %s → %s tokens · the next turn starts from the summary",
+			humanTokens(int64(msg.res.TokensBefore)), humanTokens(int64(msg.res.TokensAfter))))+"\n\n")
+		return m, nil
 
 	case commandResultMsg:
 		m.running = false
@@ -743,6 +758,11 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		}
 	case "task.progress", "memory.updated", "turn.start":
 		m.readUsage(ev)
+	case "context.usage", "context.compacting", "context.compacted", "context.compact_failed":
+		m.readContext(ev)
+		if line := RenderEvent(m.opts, ev); line != "" {
+			m.history = append(m.history, line)
+		}
 	case "task.completed":
 		return m, m.fetchResult(ev)
 	case "task.failed":
@@ -758,6 +778,19 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		return m, m.readEvent()
 	}
 	return m, m.readEvent()
+}
+
+// readContext updates the footer's ctx% from a context.* event: the share of
+// the auto-compaction threshold the conversation now fills.
+func (m *model) readContext(ev *core.Event) {
+	used, ok := ev.Data["context_tokens"].(float64)
+	if !ok {
+		used, ok = ev.Data["tokens_after"].(float64)
+	}
+	limit, _ := ev.Data["autocompact_tokens"].(float64)
+	if ok && limit > 0 {
+		m.ctxPercent = min(100, int(used*100/limit))
+	}
 }
 
 // readUsage updates the token and cost counters from an event payload.
@@ -871,12 +904,13 @@ func (m model) layout() (string, []footerSpan) {
 		panel, panelSpans := m.renderAgentPanel(width)
 		viewed := m.viewedEntry()
 		fs := footerState{
-			Mode:      m.opts.Mode,
-			Cost:      m.cost,
-			Agents:    m.agents,
-			Running:   m.running,
-			Manage:    panel != "" && !m.panelFocus,
-			EscToStop: viewed != nil && viewed.live() && viewed.TaskID != "",
+			Mode:       m.opts.Mode,
+			Cost:       m.cost,
+			CtxPercent: m.ctxPercent,
+			Agents:     m.agents,
+			Running:    m.running,
+			Manage:     panel != "" && !m.panelFocus,
+			EscToStop:  viewed != nil && viewed.live() && viewed.TaskID != "",
 		}
 		if m.panelFocus {
 			fs.Hint = m.panelHint()
@@ -981,6 +1015,7 @@ func (m model) helpView() string {
   ←            on an empty prompt: open the agent hub
   ctrl+o       view the latest subagent
   ctrl+x ctrl+k  stop all agents
+  /compact     summarise the conversation to free context
   esc          interrupt the turn · stop the viewed agent · close help
   ?            toggle this help
 `

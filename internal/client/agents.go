@@ -383,3 +383,23 @@ func (c *Client) ListModels(ctx context.Context) (*ModelCatalog, error) {
 	}
 	return &out, nil
 }
+
+// CompactResult reports a session compaction.
+type CompactResult struct {
+	Trigger      string `json:"trigger"`
+	TokensBefore int    `json:"tokens_before"`
+	TokensAfter  int    `json:"tokens_after"`
+	Entries      int    `json:"entries_before"`
+	Summary      string `json:"summary"`
+}
+
+// CompactSession summarises a session's transcript in place, so the next
+// turn starts from the summary. instructions, if any, steer the summary.
+func (c *Client) CompactSession(ctx context.Context, sessionID, instructions string) (*CompactResult, error) {
+	var out CompactResult
+	body := map[string]string{"instructions": instructions}
+	if err := c.do(ctx, "POST", "/v1/sessions/"+sessionID+"/compact", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

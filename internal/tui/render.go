@@ -608,6 +608,16 @@ func RenderEvent(o Options, ev *core.Event) string {
 		return st.yellow.Render("■ cancelled") + "\n"
 	case "approval.required":
 		return st.yellow.Render("⚠ approval required") + "\n"
+	case "context.compacting":
+		return st.dim.Render("  ✻ Compacting conversation…") + "\n"
+	case "context.compacted":
+		before, _ := ev.Data["tokens_before"].(float64)
+		after, _ := ev.Data["tokens_after"].(float64)
+		return st.dim.Render(fmt.Sprintf("  ✻ Conversation compacted · %s → %s tokens",
+			humanTokens(int64(before)), humanTokens(int64(after)))) + "\n"
+	case "context.compact_failed":
+		msg, _ := ev.Data["error"].(string)
+		return st.yellow.Render("  ⚠ compaction failed: "+msg) + "\n"
 	default:
 		return ""
 	}

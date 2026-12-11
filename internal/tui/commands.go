@@ -2,20 +2,34 @@ package tui
 
 import (
 	"context"
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/config"
 )
 
 // execCommand runs a slash command against the live client. Every command is a
 // real operation; results are appended to the transcript like any other turn.
-func (m *model) execCommand(name string) tea.Cmd {
+func (m *model) execCommand(name string) tea.Cmd { return m.execCommandArgs(name, "") }
+
+// execCommandArgs runs a slash command with the text typed after its name.
+func (m *model) execCommandArgs(name, args string) tea.Cmd {
 	switch name {
 	case "/help":
 		m.history = append(m.history, m.helpView()+"\n")
 		return nil
 	case "/model":
 		return m.openModelPicker()
+	case "/compact":
+		return m.compactCommand(args)
+	case "/autocompact":
+		m.autocompactCommand(args)
+		return nil
 	case "/clear":
 		m.history = m.history[:0]
 		m.scroll = 0
@@ -47,4 +61,69 @@ type commandResultMsg struct {
 	label string
 	text  string
 	err   error
+}
+
+// compactCommand summarises the session's transcript on the server, so the
+// next turn starts from the summary. args steer the summary.
+func (m *model) compactCommand(args string) tea.Cmd {
+	switch {
+	case m.running:
+		m.history = append(m.history, m.styles.dim.Render("  wait for the turn to finish before /compact")+"\n\n")
+		return nil
+	case m.sessionID == "":
+		m.history = append(m.history, m.styles.dim.Render("  nothing to compact yet")+"\n\n")
+		return nil
+	case m.opts.Client == nil:
+		m.history = append(m.history, m.styles.red.Render("  no API client configured")+"\n\n")
+		return nil
+	}
+	c, sessionID := m.opts.Client, m.sessionID
+	m.commandStart = time.Now()
+	m.history = append(m.history, m.styles.dim.Render("  ✻ Compacting conversation…")+"\n")
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		res, err := c.CompactSession(ctx, sessionID, args)
+		if err != nil {
+			return commandResultMsg{label: "compact", err: err}
+		}
+		return compactDoneMsg{res: res}
+	}
+}
+
+// compactDoneMsg reports a finished /compact.
+type compactDoneMsg struct{ res *client.CompactResult }
+
+// autocompactCommand toggles automatic compaction in the user settings file,
+// which the daemon reads before every run: no argument flips it, "on"/"off"
+// set it, and a token count ("300k") sets the threshold and turns it on.
+func (m *model) autocompactCommand(args string) {
+	arg := strings.ToLower(strings.TrimSpace(args))
+	var err error
+	switch arg {
+	case "":
+		err = config.SetSetting("autoCompact", strconv.FormatBool(config.AutoCompactThreshold() == 0))
+	case "on", "true":
+		err = config.SetSetting("autoCompact", "true")
+	case "off", "false":
+		err = config.SetSetting("autoCompact", "false")
+	default:
+		n, perr := config.ParseTokens(arg)
+		if perr != nil || n <= 0 {
+			m.history = append(m.history, m.styles.red.Render("  usage: /autocompact [on|off|<tokens>]")+"\n\n")
+			return
+		}
+		if err = config.SetSetting("autoCompactTokens", strconv.Itoa(n)); err == nil {
+			err = config.SetSetting("autoCompact", "true")
+		}
+	}
+	if err != nil {
+		m.history = append(m.history, m.styles.red.Render("  ✗ "+err.Error())+"\n\n")
+		return
+	}
+	state := "off"
+	if th := config.AutoCompactThreshold(); th > 0 {
+		state = fmt.Sprintf("on at %s tokens", humanTokens(int64(th)))
+	}
+	m.history = append(m.history, m.styles.dim.Render("  auto-compact "+state)+"\n\n")
 }

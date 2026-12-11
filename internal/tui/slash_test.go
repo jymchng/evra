@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/jymchng/onlybash/internal/config"
 )
 
 // teaKeyMsg builds a rune key message for tests.
@@ -129,5 +131,52 @@ func TestExecClearCommand(t *testing.T) {
 	}
 	if !strings.Contains(joined, headerMarker) || !strings.Contains(m.View(), "OnlyBash") {
 		t.Fatalf("clear should restore the header:\\n%s", m.View())
+	}
+}
+
+func TestParseSlashLine(t *testing.T) {
+	if name, args, ok := parseSlashLine("  /compact focus on the API "); !ok || name != "/compact" || args != "focus on the API" {
+		t.Fatalf("got %q %q %v", name, args, ok)
+	}
+	if _, _, ok := parseSlashLine("/usr/bin is a path"); ok {
+		t.Fatal("unknown command should go to the model")
+	}
+	if _, _, ok := parseSlashLine("hello /compact"); ok {
+		t.Fatal("only a leading command counts")
+	}
+}
+
+func TestAutocompactCommand(t *testing.T) {
+	t.Setenv("ONLYBASH_HOME", t.TempDir())
+	t.Setenv("ONLYBASH_AUTOCOMPACT_TOKENS", "")
+	m := newModel(plainOpts())
+	m.execCommandArgs("/autocompact", "off")
+	if config.AutoCompactThreshold() != 0 {
+		t.Fatal("off did not disable auto-compaction")
+	}
+	m.execCommand("/autocompact") // toggles back on
+	if config.AutoCompactThreshold() != config.DefaultAutoCompactTokens {
+		t.Fatalf("toggle: %d", config.AutoCompactThreshold())
+	}
+	m.execCommandArgs("/autocompact", "300k")
+	if config.AutoCompactThreshold() != 300_000 {
+		t.Fatalf("threshold: %d", config.AutoCompactThreshold())
+	}
+	if !strings.Contains(strings.Join(m.history, ""), "auto-compact on at 300") {
+		t.Fatalf("no confirmation:\n%s", strings.Join(m.history, ""))
+	}
+	m.execCommandArgs("/autocompact", "bogus")
+	if !strings.Contains(strings.Join(m.history, ""), "usage: /autocompact") {
+		t.Fatal("bad argument not reported")
+	}
+}
+
+func TestCompactNeedsSession(t *testing.T) {
+	m := newModel(plainOpts())
+	if cmd := m.execCommand("/compact"); cmd != nil {
+		t.Fatal("compact without a session should not call the server")
+	}
+	if !strings.Contains(strings.Join(m.history, ""), "nothing to compact yet") {
+		t.Fatal("missing notice")
 	}
 }

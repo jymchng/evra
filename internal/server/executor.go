@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/core"
 	"github.com/jymchng/onlybash/internal/model"
 	"github.com/jymchng/onlybash/internal/runtime"
@@ -189,12 +190,14 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		DefaultTimeout: 120 * time.Second,
 		Workspace:      filepath.Join(ws, "workspace"),
 		TranscriptPath: filepath.Join(ws, "memory", "transcript.json"),
-		Prompt:         task.Input,
-		Execution:      task.Execution,
-		Events:         func(ev core.Event) { e.recordEvent(ctx, task, session, ev) },
-		Checkpoints:    &checkpointAdapter{st: s.Store},
-		Approvals:      e.approvalGate(task),
-		Clock:          core.Now,
+		// Read per run so /autocompact applies from the next turn.
+		AutoCompactTokens: config.AutoCompactThreshold(),
+		Prompt:            task.Input,
+		Execution:         task.Execution,
+		Events:            func(ev core.Event) { e.recordEvent(ctx, task, session, ev) },
+		Checkpoints:       &checkpointAdapter{st: s.Store},
+		Approvals:         e.approvalGate(task),
+		Clock:             core.Now,
 	}
 
 	// Each run gets its own engine so a delegated child can execute while the
@@ -503,4 +506,36 @@ func (e *Executor) Active() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return len(e.inflight)
+}
+
+// CompactSession summarises a session's transcript with the session agent's
+// provider and model, so the next turn starts from the summary. The caller
+// ensures no task is running in the session.
+func (e *Executor) CompactSession(ctx context.Context, sessionID, instructions string) (*runtime.CompactResult, error) {
+	s := e.srv
+	session, err := s.Store.GetSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	agent, err := s.Store.GetAgent(ctx, session.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	modelName := agent.Model
+	if modelName == "" && s.providers != nil {
+		modelName = s.providers.DefaultModel(ctx, agent.Provider)
+	}
+	provider, err := s.providerFor(agent.Provider)
+	if err != nil {
+		return nil, err
+	}
+	ws, err := e.workspace(session)
+	if err != nil {
+		return nil, err
+	}
+	tr := runtime.NewTranscript(filepath.Join(ws, "memory", "transcript.json"))
+	if err := tr.Load(); err != nil {
+		return nil, err
+	}
+	return runtime.Compact(ctx, provider, modelName, tr, runtime.CompactManual, instructions)
 }

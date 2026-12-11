@@ -38,6 +38,8 @@ type Server struct {
 	catalog func(context.Context) ModelCatalog
 	// defaultModel picks a model for agents created without one. Optional.
 	defaultModel func(ctx context.Context, provider string) string
+	// compact serves POST /v1/sessions/{id}/compact. Optional.
+	compact SessionCompactor
 }
 
 // TaskExecutor launches a task in a session. It must return promptly after
