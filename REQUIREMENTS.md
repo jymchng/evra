@@ -28,6 +28,7 @@ Newest additions are at the end of each section.
 | P18 | Subagents can run in their own git worktrees (Claude Code's `isolation: "worktree"`), so parallel agents do not trample each other's changes. | ✅ (each subagent gets a git worktree on branch onlybash/agent-…; unchanged ones removed; evidence/62) |
 | D5 | Document how WebSearch (and WebFetch) are implemented. | ✅ (`docs/web-tools.md`) |
 | P20 | Agent memory like Claude Code's: project/user memory files (ONLYBASH.md / CLAUDE.md / AGENTS.md) loaded into the prompt, /memory to view and edit them, and auto memory the agent keeps across sessions. | ⏳ |
+| T24 | /background (same as ←: send the running turn to the background), /rename (rename the session), /export (save the conversation as .txt), studied from Claude Code. | ⏳ |
 | P11 | Claude Code's `/goal` in OnlyBash. | ✅ |
 
 ## Terminal UI
