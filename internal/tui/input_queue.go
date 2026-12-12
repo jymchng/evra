@@ -54,7 +54,7 @@ func (m *model) dispatchQueued() tea.Cmd {
 	text := m.queued[0]
 	m.queued = m.queued[1:]
 	m.queuePlaceholder()
-	if name, args, ok := parseSlashLine(text, m.skillCmds...); ok {
+	if name, args, ok := m.slashLine(text); ok {
 		cmd := m.execCommandArgs(name, args)
 		if !m.canDrainQueue() {
 			return cmd

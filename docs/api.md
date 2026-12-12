@@ -346,6 +346,9 @@ non-UUID is refused with 422 and an id in use with 409.
 Task metadata `no_session_persistence: "true"` on a top-level task makes the
 daemon delete the session record and its folder when the run ends.
 
+Task metadata `disable_skills: "true"` removes the `skill` tool
+(`--disable-slash-commands`).
+
 Task metadata `effort` (`low`…`max`) sets the reasoning effort of every
 model call in the task.
 

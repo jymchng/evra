@@ -58,6 +58,9 @@ func taskMetadata(o Options) map[string]string {
 	if o.JSONSchema != "" {
 		md["json_schema"] = o.JSONSchema
 	}
+	if o.DisableSlashCommands {
+		md["disable_skills"] = "true"
+	}
 	if o.Effort != "" {
 		md["effort"] = o.Effort
 	}

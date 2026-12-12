@@ -49,7 +49,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var allowedTools, disallowedTools toolRuleList
 	var addDirs dirList
 	var toolsFlag optionalString
-	var partialMessages, replayUser, noPersistence, forkSession bool
+	var partialMessages, replayUser, noPersistence, forkSession, noSlash bool
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -71,6 +71,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&replayUser, "replay-user-messages", false, "with stream-json input and output: echo each user message back")
 		fs.BoolVar(&noPersistence, "no-session-persistence", false, "with --print: keep nothing to resume")
 		fs.BoolVar(&forkSession, "fork-session", false, "with --resume or --continue: continue in a new session, leaving the original as it was")
+		fs.BoolVar(&noSlash, "disable-slash-commands", false, "turn off slash commands and skills: text starting with / goes to the model")
 		fs.StringVar(&effort, "effort", "", "reasoning effort for the conversation: low, medium, high, xhigh or max")
 		fs.Var(&toolsFlag, "tools", `built-in tools to offer: "" for none, "default" for all, or names (e.g. "Bash,Edit,Read")`)
 		fs.Var(&addDirs, "add-dir", "another folder the file tools may use (repeatable)")
@@ -457,40 +458,41 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	}
 
 	opts := tui.Options{
-		ResumeTask:         activeTask,
-		Attached:           command == "attach",
-		SessionTitle:       attachedName,
-		InitialPrompt:      prompt,
-		PrintResult:        printResult,
-		OutputFormat:       outputFormat,
-		InputFormat:        inputFormat,
-		SystemPrompt:       systemPrompt,
-		AppendSystemPrompt: appendSystemPrompt,
-		MaxTurns:           maxTurns,
-		AllowedTools:       allowedTools,
-		FallbackModel:      fallbackModel,
-		AddDirs:            addDirs,
-		Tools:              toolsFlag.metadata(),
-		Effort:             effort,
-		NoPersistence:      noPersistence && printResult,
-		PartialMessages:    partialMessages,
-		ReplayUserMessages: replayUser,
-		NewSession:         newSessionID != "",
-		JSONSchema:         jsonSchema,
-		DisallowedTools:    disallowedTools,
-		MaxCost:            maxCost,
-		Execution:          execution,
-		Client:             c,
-		AgentHub:           command == "agents",
-		HubDirectory:       cwd,
-		AgentID:            agentID,
-		SessionID:          sessionID,
-		History:            entries,
-		Model:              effectiveModel,
-		Provider:           effectiveProvider,
-		Mode:               autonomy,
-		Workspace:          ws,
-		RemoteServer:       cf.server != "",
+		ResumeTask:           activeTask,
+		Attached:             command == "attach",
+		SessionTitle:         attachedName,
+		InitialPrompt:        prompt,
+		PrintResult:          printResult,
+		OutputFormat:         outputFormat,
+		InputFormat:          inputFormat,
+		SystemPrompt:         systemPrompt,
+		AppendSystemPrompt:   appendSystemPrompt,
+		MaxTurns:             maxTurns,
+		AllowedTools:         allowedTools,
+		FallbackModel:        fallbackModel,
+		AddDirs:              addDirs,
+		Tools:                toolsFlag.metadata(),
+		Effort:               effort,
+		DisableSlashCommands: noSlash,
+		NoPersistence:        noPersistence && printResult,
+		PartialMessages:      partialMessages,
+		ReplayUserMessages:   replayUser,
+		NewSession:           newSessionID != "",
+		JSONSchema:           jsonSchema,
+		DisallowedTools:      disallowedTools,
+		MaxCost:              maxCost,
+		Execution:            execution,
+		Client:               c,
+		AgentHub:             command == "agents",
+		HubDirectory:         cwd,
+		AgentID:              agentID,
+		SessionID:            sessionID,
+		History:              entries,
+		Model:                effectiveModel,
+		Provider:             effectiveProvider,
+		Mode:                 autonomy,
+		Workspace:            ws,
+		RemoteServer:         cf.server != "",
 		// Bypass is offered only when asked for at launch, as Claude Code.
 		Permission:  perm,
 		AllowBypass: !noBypass && (allowBypass || *skipPerms || perm == core.PermBypass),
