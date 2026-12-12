@@ -1,0 +1,25 @@
+Claude Code doctor
+
+Running: native (2.1.346)
+Commit: 196f1b6ab6d5
+Platform: linux-x64
+Path: ~/.local/share/claude/versions/2.1.346
+Config install method: native
+Search: OK (bundled)
+Auto-updates: enabled
+Auto-update channel: latest
+Last update attempt: success → 2.1.346 (2026-12-11)
+Managed settings (remote): not fetched — requires an Enterprise or Team subscription
+Organization policy: not applicable to individual subscription plans
+
+API connectivity
+- API (api.anthropic.com): answered HTTP 200 in 125 ms
+- Sign-in (platform.claude.com): answered HTTP 200 in 129 ms
+- ANTHROPIC_BASE_URL: not set · NODE_EXTRA_CA_CERTS: not set · CLAUDE_CODE_CLIENT_CERT: not set
+
+Remote Control
+Control this session from claude.ai/code or the Claude mobile app
+
+No installation issues found.
+
+For a full setup checkup that can also fix issues, run /doctor in a Claude Code session on this machine.

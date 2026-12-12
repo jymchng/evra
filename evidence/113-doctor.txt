@@ -1,0 +1,72 @@
+# onlybash doctor (P36), 2026-12-12. Reference: research/claude-code-cli/2.1.346-doctor.txt
+$ onlybash doctor   (gateway home, daemon running)
+OnlyBash doctor
+
+Running: dev
+Commit: none
+Platform: linux-amd64
+Path: <tmp>/onlybash
+Home: <tmp>/gwhome/.onlybash
+
+Settings
+- <tmp>/gwhome/.onlybash/settings.json: OK
+
+Daemon
+- running: pid 1168772, dev, http://127.0.0.1:41543
+
+Provider
+- gw (openai API) · model gpt-6-luna
+- credentials: GW_KEY
+- http://localhost:4000/v1: answered HTTP 404 in 99 ms
+
+No installation issues found.
+→ exit 0
+
+$ onlybash doctor   (stub home: no key exported, stub not running)
+OnlyBash doctor
+
+Running: dev
+Commit: none
+Platform: linux-amd64
+Path: <tmp>/onlybash
+Home: <tmp>/home/.onlybash
+
+Settings
+- <tmp>/home/.onlybash/settings.json: OK
+
+Daemon
+- not running (it starts with the next `onlybash`)
+
+Provider
+- stub (openai API) · model stub-model
+- credentials: none found
+- http://127.0.0.1:18913/v1: no answer (Get "http://127.0.0.1:18913/v1": dial tcp 127.0.0.1:18913: connect: connection refused)
+
+2 issue(s) found:
+- no credentials for stub: `onlybash auth login stub`, or set one of STUB_KEY
+- http://127.0.0.1:18913/v1 did not answer: no answer (Get "http://127.0.0.1:18913/v1": dial tcp 127.0.0.1:18913: connect: connection refused)
+→ exit 1
+
+$ onlybash doctor   (broken settings.json)
+OnlyBash doctor
+
+Running: dev
+Commit: none
+Platform: linux-amd64
+Path: <tmp>/onlybash
+Home: <tmp>/badhome/.onlybash
+
+Settings
+- <tmp>/badhome/.onlybash/settings.json: invalid (unexpected end of JSON input)
+
+Daemon
+- not running (it starts with the next `onlybash`)
+
+Provider
+- none chosen
+
+3 issue(s) found:
+- <tmp>/badhome/.onlybash/settings.json: unexpected end of JSON input
+- settings: settings <tmp>/badhome/.onlybash/settings.json: unexpected end of JSON input
+- no provider is chosen: run `onlybash` and pick one with /model, or set "provider" in settings
+→ exit 1

@@ -1,0 +1,20 @@
+# onlybash rm (P36), stub provider, 2026-12-12. Claude Code: 'remove a background session from the list … Its conversation is kept: claude --resume lists it.'
+$ onlybash --bg -n rmthree "say hi"
+backgrounded · ses_mxk87c9588e94f8b42185b5f · rmthree
+  onlybash attach ses_mxk87c9588e94f8b42185b5f    open in this terminal
+  onlybash agents             list sessions
+$ onlybash agents --json | grep -c rmthree
+1
+$ onlybash rm rmthree
+Removed ses_mxk87c9588e94f8b42185b5f from the list. Its conversation is kept: onlybash --resume ses_mxk87c9588e94f8b42185b5f
+→ exit 0
+$ onlybash agents --json | grep -c rmthree   (gone)
+0
+$ onlybash rm rmthree   (again)
+onlybash: session ses_mxk87c9588e94f8b42185b5f is not in the background list
+→ exit 1
+$ onlybash logs rmthree   (conversation kept)
+❯ say hi
+
+● Done.
+

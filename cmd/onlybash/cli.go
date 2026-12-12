@@ -94,7 +94,8 @@ func hoistGlobalFlags(args []string) []string {
 	}
 	// Command words are the leading non-flag tokens (at most two).
 	maxWords := 2
-	if positional[0] == "stop" || positional[0] == "kill" || positional[0] == "attach" {
+	switch positional[0] {
+	case "stop", "kill", "attach", "rm", "logs":
 		maxWords = 1
 	}
 	words := 0
@@ -137,6 +138,8 @@ Commands:
   mcp        Add, list and approve MCP servers (as "claude mcp")
   skills     List the skills agents can use (SKILL.md, shared with Claude Code)
   status     Show the per-user daemon (pid, version, uptime)
+  doctor     Check the installation: settings, daemon, provider and its API
+  rm ID|NAME  Take a finished background session off the list (its conversation is kept)
   restart    Restart the daemon (picks up a new binary, settings or credentials)
   stop [ID]  Stop a session, or the daemon when called without arguments
   kill ID    Stop a session and keep its conversation
@@ -165,6 +168,8 @@ Environment (overrides settings):
 // simpleHelp is the help of the commands that take no arguments.
 var simpleHelp = map[string]string{
 	"status":  "Show the per-user daemon: pid, version, url, uptime, log file.",
+	"doctor":  "Check the installation: version, settings files, daemon, provider credentials and API reachability.",
+	"rm":      "Take a finished background session off the `onlybash agents` list; its conversation is kept for --resume.",
 	"restart": "Restart the daemon so it picks up a new binary, settings or credentials.",
 	"stop":    "Stop a session by ID, or the daemon with no arguments.",
 	"logs":    "Print a session's recent conversation (by id or part of its name), or the daemon log.",
