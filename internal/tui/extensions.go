@@ -49,6 +49,11 @@ func taskMetadata(o Options) map[string]string {
 		md[projectDirKey] = dir
 	}
 	// Claude Code's --system-prompt and --append-system-prompt.
+	if o.PrintResult {
+		// Nobody wakes a print-mode run later: it waits for its
+		// background agents before it answers.
+		md["await_background_agents"] = "true"
+	}
 	if o.SystemPrompt != "" {
 		md["system_prompt"] = o.SystemPrompt
 	}

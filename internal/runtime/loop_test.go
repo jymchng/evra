@@ -1052,34 +1052,38 @@ func TestNoProvider(t *testing.T) {
 	}
 }
 
+// Every task call runs in the background: the tool returns "dispatched" at
+// once and the delegator still gets the work.
 func TestDelegation(t *testing.T) {
 	t.Parallel()
 	run := newTestRun(t,
-		toolTurn(call("c1", "task", map[string]any{"agent_id": "agt_child", "input": "subtask"})),
+		toolTurn(call("c1", "task", map[string]any{"agent_id": "agt_child", "input": "subtask", "wait": true})),
 		textTurn("done", model.Usage{}),
 	)
+	got := make(chan string, 1)
 	e := runtime.NewEngine(runtime.Options{})
 	e.SetDelegator(delegatorFunc(func(ctx context.Context, agentID, input string) (string, error) {
-		if agentID != "agt_child" || input != "subtask" {
-			t.Fatalf("delegate(%q, %q)", agentID, input)
+		if !runtime.DelegationOptionsFrom(ctx).Background {
+			t.Errorf("delegation not marked background")
 		}
+		got <- agentID + ":" + input
 		return "child answer", nil
 	}))
 	run.engine = e
 	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	run.script.mu.Lock()
-	second := run.script.requests[1]
-	run.script.mu.Unlock()
-	found := false
-	for _, m := range second.Messages {
-		if m.Role == model.RoleTool && strings.Contains(m.Content, "child answer") {
-			found = true
+	select {
+	case g := <-got:
+		if g != "agt_child:subtask" {
+			t.Fatalf("delegate got %q", g)
 		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("delegation never ran")
 	}
-	if !found {
-		t.Fatal("delegation answer missing from transcript")
+	res := toolResults(run.script.requests[1])
+	if len(res) != 1 || !strings.Contains(res[0], `"status":"dispatched"`) {
+		t.Fatalf("even wait:true must dispatch in the background: %v", res)
 	}
 }
 
@@ -1166,21 +1170,30 @@ func TestParallelSubagents(t *testing.T) {
 	started.Add(2)
 	both := make(chan struct{})
 	go func() { started.Wait(); close(both) }()
+	answers := make(chan string, 2)
 	tr.engine.SetDelegator(delegatorFunc(func(ctx context.Context, agentID, input string) (string, error) {
 		started.Done()
 		select {
 		case <-both:
+			answers <- "answer from " + agentID
 			return "answer from " + agentID, nil
 		case <-time.After(5 * time.Second):
+			answers <- "serial"
 			return "", errors.New("subagents ran one after the other")
 		}
 	}))
 	if _, err := tr.engine.Run(context.Background(), tr.cfg); err != nil {
 		t.Fatal(err)
 	}
-	res := toolResults(tr.script.requests[1])
-	if len(res) != 2 || !strings.Contains(res[0], "answer from agt_a") || !strings.Contains(res[1], "answer from agt_b") {
-		t.Fatalf("results (in call order): %v", res)
+	for i := 0; i < 2; i++ {
+		select {
+		case a := <-answers:
+			if a == "serial" {
+				t.Fatal("subagents ran one after the other")
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("subagents never finished")
+		}
 	}
 }
 
@@ -1325,6 +1338,65 @@ func TestDisableSkillsRemovesSkillTool(t *testing.T) {
 	for _, s := range run.script.requests[0].Tools {
 		if s.Name == "skill" {
 			t.Fatal("skill tool offered")
+		}
+	}
+}
+
+// A run that awaits its background agents (print mode, a subagent) does not
+// end with "I've asked a subagent…": it waits for the agent, gets its answer
+// as a notice, and answers with it. An interactive run ends at once.
+func TestRunAwaitsBackgroundAgents(t *testing.T) {
+	t.Parallel()
+	for _, await := range []bool{true, false} {
+		await := await
+		run := newTestRun(t,
+			toolTurn(call("c1", "task", map[string]any{"agent_id": "counter", "input": "count", "description": "Count lines"})),
+			textTurn("asked a subagent", model.Usage{}),
+			textTurn("main.go has 2 lines", model.Usage{}),
+		)
+		run.cfg.Shells = runtime.NewShells()
+		if await {
+			run.cfg.Task.Metadata = map[string]string{"await_background_agents": "true"}
+		}
+		release := make(chan struct{})
+		run.engine.SetDelegator(delegatorFunc(func(ctx context.Context, agentID, input string) (string, error) {
+			<-release
+			return "2 lines", nil
+		}))
+		if await {
+			// The agent finishes only after the model has answered without
+			// it ("asked a subagent"), so the run has to wait for it.
+			go func() {
+				for {
+					run.script.mu.Lock()
+					n := len(run.script.requests)
+					run.script.mu.Unlock()
+					if n >= 2 {
+						time.Sleep(50 * time.Millisecond)
+						close(release)
+						return
+					}
+					time.Sleep(5 * time.Millisecond)
+				}
+			}()
+		} else {
+			// The agent outlives the interactive run (released after it).
+			defer close(release)
+		}
+		res, err := run.engine.Run(context.Background(), run.cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if await {
+			if res.Output != "main.go has 2 lines" || len(run.script.requests) != 3 {
+				t.Fatalf("await: output %q after %d calls", res.Output, len(run.script.requests))
+			}
+			last := run.script.requests[2].Messages
+			if m := last[len(last)-1]; m.Role != model.RoleUser || !strings.Contains(m.Content, "2 lines") {
+				t.Fatalf("agent's answer not given to the model: %+v", m)
+			}
+		} else if res.Output != "asked a subagent" {
+			t.Fatalf("interactive: output %q", res.Output)
 		}
 	}
 }

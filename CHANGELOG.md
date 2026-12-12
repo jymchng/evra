@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- **Agents always run in the background.** Every `Agent(…)`/`task` call returns at once (`Backgrounded agent`), so the conversation stays usable while subagents work; their answers arrive as task notifications and wake the main agent. `onlybash -p` and subagents wait for their own background agents before answering, so print-mode results still include them. `/goal` is not judged while background agents work (it made the model start duplicate agents).
+- TUI: the conversation scrolls with the mouse wheel and PgUp/PgDn (the TUI owns the screen, so the terminal's scrollback could not); scrolling stops at the top and bottom, and the view holds still while output arrives.
+
 - TUI: during a turn, commands that only show something or change a setting for the next turn (`/effort`, `/model`, `/help`, `/status`, `/context`, `/tasks`, `/btw`, …) run at once instead of waiting in the queue; queued prompts are one block set off from the transcript; the input bar hides its cursor while ↓ has the focus on the agent list; a narrow footer drops the cycling hint first so `← for agents` stays whole.
 - Website: `npm run build` (and `dev`, `typecheck`) generates `src/data/providers.json` from the CLI's provider registry, so a fresh Netlify build no longer fails on the missing file.
 

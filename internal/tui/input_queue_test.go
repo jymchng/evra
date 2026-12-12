@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -143,5 +144,46 @@ func TestInputCursorHiddenWhilePanelFocused(t *testing.T) {
 	m.panelFocus = false
 	if v := m.View(); !strings.Contains(v, m.input.View()) || strings.Contains(v, blurred.View()) {
 		t.Fatal("cursor not back when the focus returns")
+	}
+}
+
+// The wheel and PgUp/PgDn scroll the conversation (the TUI owns the screen,
+// so the terminal's scrollback cannot); scrolling stops at the top and the
+// bottom.
+func TestConversationScrolls(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width, m.height = 60, 20
+	for i := 0; i < 60; i++ {
+		m.history = append(m.history, fmt.Sprintf("line %02d\n", i))
+	}
+	_ = m.View()
+	if !strings.Contains(m.View(), "line 59") || strings.Contains(m.View(), "line 00") {
+		t.Fatal("should start at the bottom")
+	}
+	next, _ := m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp})
+	m = next.(model)
+	if m.scroll != scrollLines || strings.Contains(m.View(), "line 59") {
+		t.Fatalf("wheel up: scroll %d", m.scroll)
+	}
+	for i := 0; i < 50; i++ {
+		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+		m = next.(model)
+	}
+	v := m.View()
+	if !strings.Contains(v, "line 00") || m.scroll != m.maxScroll() {
+		t.Fatalf("pgup should stop at the top: scroll %d max %d", m.scroll, m.maxScroll())
+	}
+	m.history = append(m.history, "new 1\n", "new 2\n")
+	for i := 0; i < 50; i++ {
+		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+		m = next.(model)
+	}
+	if m.scroll != 0 || !strings.Contains(m.View(), "new 2") {
+		t.Fatalf("pgdown should return to the bottom: scroll %d", m.scroll)
+	}
+	next, _ = m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
+	m = next.(model)
+	if m.scroll != 0 {
+		t.Fatal("cannot scroll below the bottom")
 	}
 }

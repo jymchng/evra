@@ -37,11 +37,11 @@ const transcriptDescription = `Read or change your working memory, the transcrip
 - view reads it back; append adds a note; replace rewrites it with the entries you give; prune shrinks it to max_bytes.
 - Use it to keep what matters as the run grows: record decisions and findings, and prune or summarise what no longer matters. The runtime checkpoints its own state separately, so editing the transcript loses nothing the runtime needs.`
 
-const taskDescription = `Start a subagent on a self-contained task and get its answer.
+const taskDescription = `Start a subagent on a self-contained task. It runs in the background: the call returns at once and its answer arrives as a task notification when it finishes.
 - agent_id names an existing agent (id or name), or gives a short name to a new subagent, which gets your model, tools, sandbox and permission mode.
 - The subagent does not see this conversation. Give it everything in input: the goal, the paths and findings it needs, the constraints, and what to report back.
 - Use it for wide searches or research that would fill your context with output, and to run independent pieces of work in parallel: several task calls in one message run at once.
-- By default you wait for the answer. Set run_in_background only for work your next step does not depend on. You are notified when it finishes: do not poll, and do not start another agent to fetch its result.
+- Every subagent runs in the background. Carry on with other work, or end your turn if you have none: you are woken with the answer when it finishes. Do not poll, do not sleep, and do not start another agent to fetch its result.
 - The user does not see the subagent's answer: pass on what matters in your own reply.
 - In a git repository each subagent works in its own worktree and branch by default. An unchanged worktree is removed; otherwise you are told its path and branch. Use isolation none for work that must happen in your folder.
 - Do not delegate work you can do in a call or two, and do not repeat work you delegated.`

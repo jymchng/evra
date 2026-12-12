@@ -157,12 +157,10 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"agent_id":          stringSchema("Who does the work: an existing agent's id or name, or a short descriptive name (e.g. \"explorer\") for a new subagent. Not a session id: message sessions with send_message."),
-					"input":             stringSchema("The whole task for the subagent. It does not see your conversation: include the goal, the context and findings it needs, constraints, and the form of answer you want."),
-					"description":       stringSchema("Short (3-5 word) label for the subtask, shown to the operator while the child works."),
-					"wait":              map[string]any{"type": "boolean", "description": "Wait for the subagent's answer (default true). false is the same as run_in_background."},
-					"isolation":         map[string]any{"type": "string", "enum": []string{"worktree", "none"}, "description": "worktree (the default in a git repository): the child works in its own git worktree of the project on its own branch, so parallel agents do not collide; an unchanged worktree is removed, otherwise you are told its path and branch. none: the child works in your folder."},
-					"run_in_background": map[string]any{"type": "boolean", "description": "Return at once and let the subagent work; you are told when it finishes. Use it only when you have other work meanwhile, not when your next step needs the answer. Several task calls in one message run in parallel either way."},
+					"agent_id":    stringSchema("Who does the work: an existing agent's id or name, or a short descriptive name (e.g. \"explorer\") for a new subagent. Not a session id: message sessions with send_message."),
+					"input":       stringSchema("The whole task for the subagent. It does not see your conversation: include the goal, the context and findings it needs, constraints, and the form of answer you want."),
+					"description": stringSchema("Short (3-5 word) label for the subtask, shown to the operator while the child works."),
+					"isolation":   map[string]any{"type": "string", "enum": []string{"worktree", "none"}, "description": "worktree (the default in a git repository): the child works in its own git worktree of the project on its own branch, so parallel agents do not collide; an unchanged worktree is removed, otherwise you are told its path and branch. none: the child works in your folder."},
 				},
 				"required": []string{"agent_id", "input"},
 			},
@@ -178,26 +176,27 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 			if args.Input == "" {
 				return errorResult("input is required")
 			}
-			wait := true
-			if args.Wait != nil {
-				wait = *args.Wait
-			}
-			if args.RunInBackground {
-				wait = false
-			}
+			// Every subagent runs in the background (owner's rule): the call
+			// returns at once, the agent works on, and its answer arrives as
+			// a task notification. wait and run_in_background are still
+			// accepted from older prompts and ignored.
+			wait := false
 			if args.Isolation != "" && args.Isolation != "worktree" && args.Isolation != "none" {
 				return errorResult("isolation must be \"worktree\" or \"none\"")
 			}
 			opts := DelegationOptions{Description: args.Description, Background: !wait, ToolCallID: toolCallIDFrom(ctx), Isolation: args.Isolation}
 			ctx = WithDelegationOptions(ctx, opts)
 			if !wait {
+				sid := ""
+				if cfg.Session != nil {
+					sid = cfg.Session.ID
+				}
+				cfg.Shells.AgentStarted(sid)
 				go func() {
 					bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Hour)
 					defer cancel()
 					answer, err := e.delegator.Delegate(bg, args.AgentID, args.Input)
-					if cfg.Shells != nil && cfg.Session != nil {
-						cfg.Shells.Notify(cfg.Session.ID, agentNotice(args.Description, args.AgentID, answer, err))
-					}
+					cfg.Shells.AgentEnded(sid, agentNotice(args.Description, args.AgentID, answer, err))
 				}()
 				return toolResult{Data: map[string]any{
 					"agent_id": args.AgentID,

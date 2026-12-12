@@ -77,10 +77,14 @@ type shell struct {
 // use NewShells.
 type Shells struct {
 	// notes are other notices for a session (background agents).
-	notes  map[string][]string
-	mu     sync.Mutex
-	shells map[string]*shell
-	seq    atomic.Int64
+	notes map[string][]string
+	// agents counts each session's background agents still working;
+	// changed is closed (and replaced) whenever one ends.
+	agents  map[string]int
+	changed chan struct{}
+	mu      sync.Mutex
+	shells  map[string]*shell
+	seq     atomic.Int64
 	// keep is how long finished shells stay listed.
 	keep time.Duration
 }
@@ -284,6 +288,82 @@ func (r *Shells) Notify(sessionID, notice string) {
 		r.notes = map[string][]string{}
 	}
 	r.notes[sessionID] = append(r.notes[sessionID], notice)
+}
+
+// AgentStarted records a background agent working for a session.
+func (r *Shells) AgentStarted(sessionID string) {
+	if r == nil || sessionID == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.agents == nil {
+		r.agents = map[string]int{}
+	}
+	r.agents[sessionID]++
+}
+
+// AgentEnded records that a background agent finished, with the notice that
+// carries its answer, and wakes WaitAgents.
+func (r *Shells) AgentEnded(sessionID, notice string) {
+	if r == nil || sessionID == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.agents[sessionID] > 0 {
+		r.agents[sessionID]--
+	}
+	if r.agents[sessionID] == 0 {
+		delete(r.agents, sessionID)
+	}
+	if r.notes == nil {
+		r.notes = map[string][]string{}
+	}
+	r.notes[sessionID] = append(r.notes[sessionID], notice)
+	if r.changed != nil {
+		close(r.changed)
+		r.changed = nil
+	}
+}
+
+// RunningAgents counts a session's background agents still working.
+func (r *Shells) RunningAgents(sessionID string) int {
+	if r == nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.agents[sessionID]
+}
+
+// WaitAgents blocks until one of the session's background agents ends (true)
+// or ctx is done (false). With none running it returns false at once, unless
+// a notice is already waiting (true).
+func (r *Shells) WaitAgents(ctx context.Context, sessionID string) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	if len(r.notes[sessionID]) > 0 {
+		r.mu.Unlock()
+		return true
+	}
+	if r.agents[sessionID] == 0 {
+		r.mu.Unlock()
+		return false
+	}
+	if r.changed == nil {
+		r.changed = make(chan struct{})
+	}
+	ch := r.changed
+	r.mu.Unlock()
+	select {
+	case <-ch:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // ShellNotice is the line the agent and the user see when a background

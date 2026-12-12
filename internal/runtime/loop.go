@@ -407,6 +407,16 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 				continue
 			}
 		}
+		if len(resp.Message.ToolCalls) == 0 && awaitsAgents(&cfg) && cfg.Shells.WaitAgents(runCtx, cfg.Session.ID) {
+			// A run nobody wakes later (print mode, a subagent answering
+			// its parent) does not end while its background agents work:
+			// it waits for the next one to finish and goes on with its
+			// answer.
+			if notices := cfg.Shells.TakeNotices(cfg.Session.ID); len(notices) > 0 {
+				tr.Append(TranscriptEntry{Role: model.RoleUser, Content: noticeMessage(notices), Timestamp: now()})
+				continue
+			}
+		}
 		if len(resp.Message.ToolCalls) == 0 && taskSchema(&cfg) != nil && st.nudges < structuredNudges {
 			// --json-schema: only structured_output delivers the result.
 			st.nudges++
@@ -1342,4 +1352,15 @@ func taskEffort(cfg *Config) string {
 		return e
 	}
 	return ""
+}
+
+// awaitsAgents reports whether a run waits for its background agents before
+// it ends: a subagent (its parent needs the whole answer) and a task whose
+// client asked for it ("await_background_agents", sent by print mode).
+// Interactive clients end the turn and are woken when an agent finishes.
+func awaitsAgents(cfg *Config) bool {
+	if cfg.Shells == nil || cfg.Session == nil || cfg.Task == nil {
+		return false
+	}
+	return cfg.Task.ParentTaskID != "" || cfg.Task.Metadata["await_background_agents"] == "true"
 }
