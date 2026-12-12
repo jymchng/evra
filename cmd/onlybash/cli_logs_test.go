@@ -23,3 +23,20 @@ func TestLogsRejectsTwoSelectors(t *testing.T) {
 		t.Fatalf("code %d, stderr %q", code, errb.String())
 	}
 }
+
+func TestOutputFormatFlags(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		code int
+		msg  string
+	}{
+		{[]string{"-p", "--output-format", "yaml", "hi"}, exitUsage, "must be text, json or stream-json"},
+		{[]string{"--output-format", "json", "--bg", "hi"}, exitUsage, "only works with --print"},
+		{[]string{"-p", "--output-format", "stream-json", "hi"}, exitError, "requires --verbose"},
+	} {
+		var out, errb strings.Builder
+		if code := launchChat("chat", tc.args, &out, &errb); code != tc.code || !strings.Contains(errb.String(), tc.msg) {
+			t.Errorf("%v: code %d, stderr %q", tc.args, code, errb.String())
+		}
+	}
+}

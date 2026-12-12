@@ -1,0 +1,24 @@
+# onlybash -p --output-format (P36), 2026-12-12
+## Stub provider (isolated home)
+$ onlybash -p --output-format json "say hi"
+{"duration_ms":251,"is_error":false,"num_turns":1,"result":"Done.","session_id":"ses_mxk6cju6d25c660ea8a18483","stop_reason":"end_turn","subtype":"success","terminal_reason":"completed","total_cost_usd":0,"type":"result","usage":{"input_tokens":10,"output_tokens":2}}
+→ exit 0
+$ onlybash -p --output-format stream-json --verbose "say hi"
+{"cwd":"/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj","model":"stub-model","permissionMode":"auto","session_id":"ses_mxk6ck2c8aced4a27d4ae9a0","subtype":"init","type":"system"}
+{"message":{"content":[{"text":"Done.","type":"text"}],"model":"stub-model","role":"assistant","type":"message"},"parent_tool_use_id":null,"session_id":"ses_mxk6ck2c8aced4a27d4ae9a0","type":"assistant"}
+{"duration_ms":251,"is_error":false,"num_turns":1,"result":"Done.","session_id":"ses_mxk6ck2c8aced4a27d4ae9a0","stop_reason":"end_turn","subtype":"success","terminal_reason":"completed","total_cost_usd":0,"type":"result","usage":{"input_tokens":10,"output_tokens":2}}
+→ exit 0
+$ onlybash -p --output-format stream-json "say hi"
+onlybash: when using --print, --output-format=stream-json requires --verbose
+→ exit 1
+$ onlybash -p --output-format text "say hi"
+Done.
+→ exit 0
+
+## gpt-6-luna through localhost:4000, with a tool call
+$ onlybash -p --output-format stream-json --verbose "Run ls internal/tui | wc -l with bash and tell me the number."
+{"cwd":"/root/golang_projects/onlybash","model":"gpt-6-luna","permissionMode":"auto","session_id":"ses_mxk6c2ee8cc8048f673718b2","subtype":"init","type":"system"}
+{"message":{"content":[{"id":"call_819b76cb51e54defac3a7364a069963e","input":{"command":"ls internal/tui | wc -l","description":"Count entries in internal/tui"},"name":"bash","type":"tool_use"}],"model":"gpt-6-luna","role":"assistant","type":"message"},"parent_tool_use_id":null,"session_id":"ses_mxk6c2ee8cc8048f673718b2","type":"assistant"}
+{"message":{"content":[{"content":"49","is_error":false,"tool_use_id":"call_819b76cb51e54defac3a7364a069963e","type":"tool_result"}],"role":"user"},"parent_tool_use_id":null,"session_id":"ses_mxk6c2ee8cc8048f673718b2","type":"user"}
+{"message":{"content":[{"text":"49","type":"text"}],"model":"gpt-6-luna","role":"assistant","type":"message"},"parent_tool_use_id":null,"session_id":"ses_mxk6c2ee8cc8048f673718b2","type":"assistant"}
+{"duration_ms":4250,"is_error":false,"num_turns":2,"result":"49","session_id":"ses_mxk6c2ee8cc8048f673718b2","stop_reason":"end_turn","subtype":"success","terminal_reason":"completed","total_cost_usd":0,"type":"result","usage":{"input_tokens":9441,"output_tokens":39}}

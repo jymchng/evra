@@ -25,6 +25,7 @@ type Options struct {
 	Execution     core.ExecutionConfig
 	InitialPrompt string
 	PrintResult   bool
+	OutputFormat  string // with PrintResult: "text" (default), "json" or "stream-json"
 	MaxCost       float64
 	Attached      bool // opened with onlybash attach; Ctrl+Z detaches the client
 	SessionTitle  string

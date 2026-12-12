@@ -948,11 +948,13 @@ func firstLine(s string, limit int) string {
 // resource snapshot so a client can render the result from the stream alone.
 func completionPayload(st *runState, output string) map[string]any {
 	return map[string]any{
-		"turn":         st.turn,
-		"output":       output,
-		"output_bytes": len(output),
-		"tokens":       st.meter.Usage().Total(),
-		"cost_usd":     st.meter.Cost(),
+		"turn":          st.turn,
+		"output":        output,
+		"output_bytes":  len(output),
+		"tokens":        st.meter.Usage().Total(),
+		"input_tokens":  st.meter.Usage().InputTokens,
+		"output_tokens": st.meter.Usage().OutputTokens,
+		"cost_usd":      st.meter.Cost(),
 	}
 }
 

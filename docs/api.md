@@ -326,6 +326,11 @@ stdout line, `(No output)`, or `Error: Exit code N`), `output` (up to 12
 further stdout lines), `stderr` (stderr lines, at least the first two) and
 `more` (lines left out).
 
+`task.completed` carries `output`, `tokens` and their split `input_tokens` /
+`output_tokens`, `cost_usd`, and the turn count (`turn` from the runtime,
+`turns` and `elapsed_ms` from the executor). `onlybash -p --output-format
+json|stream-json` builds Claude Code's result object from it.
+
 ### Subagent lifecycle events
 
 When a task delegates through the `task` tool, the **parent** task's stream

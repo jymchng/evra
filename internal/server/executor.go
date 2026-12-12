@@ -293,11 +293,13 @@ func (e *Executor) finish(ctx context.Context, task *core.Task, session *core.Se
 	e.recordEvent(ctx, task, session, core.Event{
 		Type: "task.completed",
 		Data: map[string]any{
-			"turns":      res.Turns,
-			"output":     res.Output,
-			"tokens":     res.Usage.Total(),
-			"cost_usd":   res.Cost,
-			"elapsed_ms": res.Elapsed.Milliseconds(),
+			"turns":         res.Turns,
+			"output":        res.Output,
+			"tokens":        res.Usage.Total(),
+			"input_tokens":  res.Usage.InputTokens,
+			"output_tokens": res.Usage.OutputTokens,
+			"cost_usd":      res.Cost,
+			"elapsed_ms":    res.Elapsed.Milliseconds(),
 		},
 	})
 	e.releaseSession(ctx, session)
