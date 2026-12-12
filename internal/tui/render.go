@@ -41,6 +41,7 @@ type Options struct {
 	Tools                         string   // --tools: "" all, "none", or the built-in tools to offer
 	PartialMessages               bool     // stream-json: also print text deltas (--include-partial-messages)
 	NoPersistence                 bool     // --no-session-persistence: the daemon deletes the session after the run
+	Effort                        string   // --effort: reasoning effort for each turn
 	ReplayUserMessages            bool     // stream-json input: echo each user line (--replay-user-messages)
 	replay                        map[string]any
 	JSONSchema                    string // with PrintResult: the result's JSON Schema (--json-schema)

@@ -58,6 +58,9 @@ func taskMetadata(o Options) map[string]string {
 	if o.JSONSchema != "" {
 		md["json_schema"] = o.JSONSchema
 	}
+	if o.Effort != "" {
+		md["effort"] = o.Effort
+	}
 	if o.NoPersistence {
 		md["no_session_persistence"] = "true"
 	}

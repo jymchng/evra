@@ -1,0 +1,12 @@
+# --effort (P36), 2026-12-12
+$ onlybash -p --effort low "say hi"
+Done.
+→ exit 0
+$ onlybash -p --effort huge "say hi"
+onlybash: --effort must be low, medium, high, xhigh or max
+→ exit 2
+# request body sent by the first run:
+{'model': 'stub-model', 'reasoning_effort': 'low'}
+$ onlybash -p --effort high --output-format json "What is 17*23? Number only."   (gpt-6-luna via localhost:4000)
+{"duration_ms":1776,"is_error":false,"num_turns":1,"result":"391","session_id":"ses_mxk7se7e16931b7287caf458","stop_reason":"end_turn","subtype":"success","terminal_reason":"completed","total_cost_usd":0,"type":"result","usage":{"input_tokens":4439,"output_tokens":5}}
+→ exit 0

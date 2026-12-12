@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--effort low|medium|high|xhigh|max` sets the reasoning effort sent to the provider.
+
 - `--fork-session` and `--no-session-persistence` work as in Claude Code.
 
 - `--tools`, `--include-partial-messages` and `--replay-user-messages` work as in Claude Code.

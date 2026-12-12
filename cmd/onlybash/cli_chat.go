@@ -44,7 +44,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var name string
 	var printResult, allowBypass, verbose bool
 	outputFormat, inputFormat := "text", "text"
-	var systemPrompt, appendSystemPrompt, fallbackModel, jsonSchema, newSessionID string
+	var systemPrompt, appendSystemPrompt, fallbackModel, jsonSchema, newSessionID, effort string
 	var maxTurns int
 	var allowedTools, disallowedTools toolRuleList
 	var addDirs dirList
@@ -71,6 +71,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&replayUser, "replay-user-messages", false, "with stream-json input and output: echo each user message back")
 		fs.BoolVar(&noPersistence, "no-session-persistence", false, "with --print: keep nothing to resume")
 		fs.BoolVar(&forkSession, "fork-session", false, "with --resume or --continue: continue in a new session, leaving the original as it was")
+		fs.StringVar(&effort, "effort", "", "reasoning effort for the conversation: low, medium, high, xhigh or max")
 		fs.Var(&toolsFlag, "tools", `built-in tools to offer: "" for none, "default" for all, or names (e.g. "Bash,Edit,Read")`)
 		fs.Var(&addDirs, "add-dir", "another folder the file tools may use (repeatable)")
 		for _, n := range []string{"allowed-tools", "allowedTools"} {
@@ -157,6 +158,11 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "--input-format must be text or stream-json")
 	case inputFormat == "stream-json" && outputFormat != "stream-json":
 		return fail(stderr, fmt.Errorf("--input-format=stream-json requires output-format=stream-json"))
+	}
+	switch effort {
+	case "", "low", "medium", "high", "xhigh", "max":
+	default:
+		return usageError(stderr, "--effort must be low, medium, high, xhigh or max")
 	}
 	if partialMessages && (!printResult || outputFormat != "stream-json") {
 		return fail(stderr, fmt.Errorf("--include-partial-messages requires --print and --output-format=stream-json"))
@@ -465,6 +471,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		FallbackModel:      fallbackModel,
 		AddDirs:            addDirs,
 		Tools:              toolsFlag.metadata(),
+		Effort:             effort,
 		NoPersistence:      noPersistence && printResult,
 		PartialMessages:    partialMessages,
 		ReplayUserMessages: replayUser,
