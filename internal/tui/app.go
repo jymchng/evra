@@ -151,6 +151,7 @@ type model struct {
 	ctxUsed         int                // context tokens of the last model call, for /context
 	ctxLimit        int                // the autocompact threshold it is measured against
 	ctxParts        map[string]int     // estimated tokens by category, for /context
+	statusText      string             // the statusLine command's last output
 	backgrounded    *BackgroundedError // set by /background; Run returns it
 	skillList       []skills.Skill     // this project's skills (extensions.go)
 	skillCmds       []slashCommand     // their slash-menu rows
@@ -245,7 +246,7 @@ func (m model) Init() tea.Cmd {
 		}, stripANSI(m.opts.SessionTitle)))
 	}
 	return tea.Batch(title, resume, frame, m.loadHub(true), m.loadMentionSources(),
-		m.loadSkills(false), m.loadMCP(false, true), scheduleInbox())
+		m.loadSkills(false), m.loadMCP(false, true), scheduleInbox(), m.refreshStatusLine())
 }
 
 // agentsRefreshedMsg carries the live session count for the footer badge.
@@ -810,7 +811,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.finishTurn(msg.final, msg.res, msg.err)
-		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling(), m.pollShells(), m.afterTurnGoal(msg.err))
+		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling(), m.pollShells(), m.afterTurnGoal(msg.err), m.refreshStatusLine())
 
 	case queueCancelError:
 		if msg.task == m.taskID && m.running {
@@ -845,6 +846,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.at >= 0 && msg.at+2 <= n {
 			// Put the answer where "asking aside…" was.
 			m.history = append(append(m.history[:msg.at:msg.at], m.history[n:]...), m.history[msg.at+2:n]...)
+		}
+		return m, nil
+	case statusLineMsg:
+		if m.opts.StatusLineCommand != "" {
+			m.statusText = msg.text
 		}
 		return m, nil
 	case rewoundMsg:
@@ -1457,6 +1463,7 @@ func (m model) layout() (string, []footerSpan) {
 			EscToStop:  viewed != nil && viewed.live() && viewed.TaskID != "",
 			Shells:     len(m.backgroundShells()),
 			BgFocus:    m.bgFocus,
+			Status:     m.statusText,
 		}
 		// Claude Code's passing notice, then the goal, flush right above
 		// the prompt.

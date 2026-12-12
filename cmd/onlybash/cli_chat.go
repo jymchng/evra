@@ -116,8 +116,14 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	mode := fs.String("mode", defMode, "initial autonomy mode: guided|adaptive|autonomous")
 	workspace := fs.String("workspace", "", "workspace path shown in the header")
 	defPerm, noBypass := "auto", false
-	if st, err := config.LoadSettings(); err == nil && st.Theme != "" {
-		tui.SetTheme(st.Theme)
+	statusLine := ""
+	if st, err := config.LoadSettings(); err == nil {
+		if st.Theme != "" {
+			tui.SetTheme(st.Theme)
+		}
+		if st.StatusLine != nil && (st.StatusLine.Type == "" || st.StatusLine.Type == "command") {
+			statusLine = st.StatusLine.Command
+		}
 	}
 	if st, err := config.LoadSettings(); err == nil && st.Permissions != nil {
 		// permissions.defaultMode and disableBypassPermissionsMode, as Claude Code.
@@ -577,6 +583,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		Bare:                 bare,
 		PermissionPromptTool: promptTool,
 		SettingSources:       settingSources,
+		StatusLineCommand:    statusLine,
 		StrictMCPConfig:      strictMCP,
 		NoPersistence:        noPersistence && printResult,
 		PartialMessages:      partialMessages,

@@ -40,6 +40,7 @@ var slashCommands = []slashCommand{
 	{Name: "/context", Description: "Show How Much of the Context Is in Use"},
 	{Name: "/btw", Description: "Ask a Side Question Without Adding It to the Conversation"},
 	{Name: "/recap", Description: "Recap Where This Conversation Stands"},
+	{Name: "/statusline", Description: "Set a Command Whose Output Shows Under the Footer"},
 	{Name: "/theme", Description: "Change the Colour Theme"},
 	{Name: "/rewind", Description: "Rewind the Conversation to Before an Earlier Prompt"},
 	{Name: "/resume", Description: "Resume Another Conversation From This Project"},

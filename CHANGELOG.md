@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `/statusline` and the `statusLine` setting, as in Claude Code.
+- Fixed: `theme` and `statusLine` in settings were dropped as Claude
+  Code-only keys.
 - `/permissions allow|ask|deny|remove <rule> [--user]` edits the rules.
 - `/context` splits the context by category; `context.usage` events carry `breakdown`.
 - Slash commands `/btw`, `/recap`, `/branch` (`/fork`), `/diff`, `/init`, `/resume`, `/rewind` and `/theme` (setting `theme`), as in Claude Code.
