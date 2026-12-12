@@ -77,3 +77,33 @@ func TestRenderInputFrameLines(t *testing.T) {
 		t.Fatalf("plain frame has ANSI: %q", got)
 	}
 }
+
+func TestStashReplacesDraftAndRestoresPaste(t *testing.T) {
+	m := newModel(plainOpts())
+	key := tea.KeyMsg{Type: tea.KeyCtrlS}
+	m.input.SetValue("first draft")
+	m = update(t, m, key)
+	if m.input.Value() != "" || !strings.Contains(m.View(), "draft stashed") {
+		t.Fatal(m.View())
+	}
+	m.pasteHead = []string{"  line one", ""}
+	m.input.SetValue("last line ")
+	m.input.SetCursor(3)
+	m = update(t, m, key, key)
+	if len(m.pasteHead) != 2 || m.pasteHead[0] != "  line one" || m.pasteHead[1] != "" || m.input.Value() != "last line " || m.input.Position() != 3 || m.stashedDraft != nil {
+		t.Fatal(m.inputLines())
+	}
+}
+
+func TestStashShellMode(t *testing.T) {
+	m := newModel(plainOpts())
+	key := tea.KeyMsg{Type: tea.KeyCtrlS}
+	m = update(t, m, keyMsg("!"), keyMsg("echo hello"), key)
+	if m.shellMode {
+		t.Fatal("stashing a shell command left the composer in shell mode")
+	}
+	m = update(t, m, key)
+	if !m.shellMode || m.input.Value() != "echo hello" {
+		t.Fatal(m.View())
+	}
+}

@@ -313,6 +313,8 @@ Run `onlybash --continue` (`-c`) to reopen the most recent top-level conversatio
 
 ### Input during a turn
 
+Ctrl+S stashes the current draft. The composer clears and shows `draft stashed` above it. Press Ctrl+S with an empty composer to restore the draft. Stashing another draft replaces the first.
+
 Enter queues messages, slash commands and shell commands in order. Up on an empty prompt brings the last queued item back for editing. Ctrl+X followed by Ctrl+S cancels the active server task and sends queued input when the task ends. The queue belongs to the open terminal client.
 
 ### Standalone agent hub

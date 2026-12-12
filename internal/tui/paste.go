@@ -39,3 +39,32 @@ func (m model) inputLines() []string {
 	lines = append(lines, m.input.Value())
 	return lines
 }
+
+// toggleDraftStash keeps the editable tail separate from completed paste rows.
+func (m *model) toggleDraftStash() {
+	if len(m.pasteHead) > 0 || m.input.Value() != "" {
+		m.stashedDraft = m.inputLines()
+		m.stashCursor = m.input.Position()
+		m.stashedShell = m.shellMode
+		if m.shellMode {
+			m.leaveShellMode()
+		}
+		m.pasteHead = nil
+		m.input.Reset()
+		m.menuOpen, m.mentionOpen = false, false
+	} else if rows := m.stashedDraft; len(rows) > 0 {
+		m.pasteHead = rows[:len(rows)-1]
+		tail := rows[len(rows)-1]
+		m.input.SetValue(tail)
+		m.input.SetCursor(m.stashCursor)
+		m.stashedDraft = nil
+		m.menuOpen = strings.HasPrefix(tail, "/") && !strings.Contains(tail, " ")
+		_, m.mentionOpen = activeMention(tail)
+		m.menuSel, m.mentionSel = 0, 0
+		if m.stashedShell {
+			m.enterShellMode()
+		} else if m.shellMode {
+			m.leaveShellMode()
+		}
+	}
+}
