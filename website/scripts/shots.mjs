@@ -10,6 +10,11 @@ const pages = [
   { path: "/contact", slug: "contact" },
   { path: "/terms", slug: "terms" },
   { path: "/privacy", slug: "privacy" },
+  { path: "/guides", slug: "guides" },
+  { path: "/guides/configuration", slug: "guide-configuration" },
+  { path: "/guides/local-provider", slug: "guide-local-provider" },
+  { path: "/guides/new-provider", slug: "guide-new-provider" },
+  { path: "/guides/connect-provider", slug: "guide-connect-provider" },
 ];
 
 const viewports = [

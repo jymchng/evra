@@ -21,9 +21,9 @@ const columns: { title: string; links: FooterLink[] }[] = [
     title: "Docs",
     links: [
       { href: "/docs", label: "Documentation" },
-      { href: "/docs#quickstart", label: "Quick start" },
-      { href: "/docs#cli", label: "CLI reference" },
-      { href: "/docs#api", label: "HTTP API" },
+      { href: "/guides", label: "All guides" },
+      { href: "/guides/configuration", label: "Configuration" },
+      { href: "/guides/local-provider", label: "Local providers" },
     ],
   },
   {

@@ -9,7 +9,13 @@ import { cn } from "@/lib/utils";
  * at /api/markdown/<slug> (linked as "View .md") so any page can be saved,
  * piped into an agent or pasted into a PR.
  */
-export type MarkdownSlug = "home" | "docs" | "contact" | "terms" | "privacy";
+export type MarkdownSlug =
+  | "home"
+  | "docs"
+  | "contact"
+  | "terms"
+  | "privacy"
+  | `guides-${string}`;
 
 export function CopyMarkdownButton({
   slug,

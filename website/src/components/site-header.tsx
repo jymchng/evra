@@ -14,6 +14,7 @@ const links = [
   { href: "/#providers", label: "Providers" },
   { href: "/#api", label: "API" },
   { href: "/docs", label: "Docs" },
+  { href: "/guides", label: "Guides" },
 ];
 
 export function SiteHeader() {

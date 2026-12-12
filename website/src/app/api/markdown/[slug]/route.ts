@@ -6,6 +6,7 @@ import {
   PRIVACY_MARKDOWN,
   TERMS_MARKDOWN,
 } from "@/lib/markdown-legal";
+import { guides, guideToMarkdown } from "@/lib/guides";
 
 const PAGES: Record<string, string> = {
   home: HOME_MARKDOWN,
@@ -15,8 +16,14 @@ const PAGES: Record<string, string> = {
   privacy: PRIVACY_MARKDOWN,
 };
 
+const GUIDE_PAGES = Object.fromEntries(
+  guides.map((g) => [`guides-${g.slug}`, guideToMarkdown(g)]),
+);
+
+const ALL_PAGES: Record<string, string> = { ...PAGES, ...GUIDE_PAGES };
+
 export function generateStaticParams() {
-  return Object.keys(PAGES).map((slug) => ({ slug }));
+  return Object.keys(ALL_PAGES).map((slug) => ({ slug }));
 }
 
 export async function GET(
@@ -24,7 +31,7 @@ export async function GET(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params;
-  const body = PAGES[slug];
+  const body = ALL_PAGES[slug];
 
   if (!body) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
