@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `NO_COLOR=1` keeps the interactive terminal client available with color disabled.
+
 - `/help` opens a tabbed sheet with shortcuts, built-in commands and discovered skills. Pressing `?` on an empty prompt shows shortcuts beneath the composer.
 
 - Choosing a model with `/model` saves the provider and model for future conversations.

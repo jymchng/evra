@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -261,6 +262,17 @@ func TestPlainForcedRespectsNoColor(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	if !plainForced(&bytes.Buffer{}) {
 		t.Fatal("NO_COLOR should force plain output")
+	}
+}
+
+func TestNonTerminalOutput(t *testing.T) {
+	file, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if isTTY(file) || isTTY(&bytes.Buffer{}) {
+		t.Fatal("headless output classified as a terminal")
 	}
 }
 

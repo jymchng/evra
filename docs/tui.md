@@ -178,7 +178,7 @@ turn ends. Plan approval (`exit_plan_mode`) uses the same box, titled
 | Error | red |
 | Tool / thinking | cyan |
 
-Use 256-colour-safe values and honour `NO_COLOR` and non-TTY output (plain text
+Setting `NO_COLOR=1` keeps the interactive composer, menus and keyboard controls on a terminal. Use 256-colour-safe values and honour non-TTY output (plain text
 fallback, no box drawing).
 
 ## Interaction
