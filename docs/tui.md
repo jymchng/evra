@@ -15,6 +15,10 @@ Use `/model` to change the current agent and remember that provider and model fo
 
 With `-p`, the prompt argument comes first and piped text follows on a new line. The final assistant text goes to stdout. A failed turn returns a nonzero exit status. Use `--max-budget-usd` with a positive amount to cap the cost of a print-mode task.
 
+`/btw <question>` and `/recap` are answered from a throwaway copy of the
+conversation with no tools; neither joins the conversation. `/branch`
+continues in a copy of the conversation and names the original to resume.
+`/diff` shows the uncommitted changes; `/init` asks for an AGENTS.md.
 `/permissions` lists the mode and the allow, ask and deny rules in effect.
 `/context` draws the context in use against the autocompact threshold.
 `/effort [level]` sets the reasoning effort of the next turns (`--effort`),

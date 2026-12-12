@@ -834,6 +834,26 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.applyMCP(msg)
 		return m, nil
 
+	case sideAnswerMsg:
+		text, failed := msg.text, msg.err != nil
+		if failed {
+			text = msg.err.Error()
+		}
+		n := len(m.history)
+		m.sessionReply(msg.command, text, failed)
+		if msg.at >= 0 && msg.at+2 <= n {
+			// Put the answer where "asking aside…" was.
+			m.history = append(append(m.history[:msg.at:msg.at], m.history[n:]...), m.history[msg.at+2:n]...)
+		}
+		return m, nil
+	case branchedMsg:
+		if msg.err != nil {
+			m.sessionReply("/branch", "Could not branch: "+msg.err.Error(), true)
+			return m, nil
+		}
+		m.sessionID, m.opts.SessionTitle = msg.to, msg.title
+		m.sessionReply("/branch", fmt.Sprintf("Branched conversation. You're now in the new one (%s). Back to the original: onlybash --resume %s in a new terminal.", msg.to, msg.from), false)
+		return m, nil
 	case commandResultMsg:
 		if msg.label == "compact" {
 			m.compacting = false

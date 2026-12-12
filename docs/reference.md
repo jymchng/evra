@@ -104,6 +104,11 @@ Type `/` in the TUI to filter them; skills appear in the same menu as
 | `/export [file]` | Save the conversation as plain text in the current folder |
 | `/background` (`/bg`) | Keep the session in the agents hub and free the terminal |
 | `/permissions` | The permission mode and the allow, ask and deny rules in effect (settings files plus this conversation's flags) |
+| `/btw <question>` | Ask aside: answered from a copy of the conversation without tools, and not added to it |
+| `/recap` | A one- or two-sentence recap of where the conversation stands (not added to it) |
+| `/branch [name]` (`/fork`) | Copy the conversation to a new session and continue there; the original stays |
+| `/diff` | The uncommitted changes (`git diff HEAD`, untracked files) |
+| `/init` | Ask the agent to write or improve the project's AGENTS.md |
 | `/context` | A grid of the context in use against the autocompact threshold |
 | `/effort [level]` | Set the reasoning effort for the next turns: low, medium, high, xhigh, max (`reset` for the provider default) |
 | `/add-dir <path>` | Let the file tools use another folder from the next turn |
