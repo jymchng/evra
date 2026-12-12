@@ -194,3 +194,30 @@ func (m *model) contextCommand() {
 	b.WriteString("\nAuto-compact at " + windowLabel(limit) + " tokens · /autocompact to change")
 	m.sessionReply("/context", b.String(), false)
 }
+
+// permissionsCommand runs /permissions: the allow, ask and deny rules in
+// effect, from the settings files and this conversation's flags
+// (--allowed-tools, --disallowed-tools, --settings), as Claude Code's
+// /permissions lists them.
+func (m *model) permissionsCommand() {
+	var allow, ask, deny []string
+	if st, err := config.LoadSettings(); err == nil && st.Permissions != nil {
+		allow, ask, deny = st.Permissions.Allow, st.Permissions.Ask, st.Permissions.Deny
+	}
+	allow = append(append([]string{}, allow...), m.opts.AllowedTools...)
+	deny = append(append([]string{}, deny...), m.opts.DisallowedTools...)
+	list := func(rules []string) string {
+		if len(rules) == 0 {
+			return "none"
+		}
+		return strings.Join(rules, ", ")
+	}
+	mode, _ := permLabel(m.opts.Permission)
+	mode = strings.TrimSpace(strings.TrimLeft(mode, "⏵⏸ "))
+	text := fmt.Sprintf("Mode: %s\nAllow (runs without asking): %s\nAsk (always asks): %s\nDeny (refused): %s\nRules live in permissions.allow/ask/deny of ~/.onlybash/settings.json or ./.onlybash/settings.json.",
+		mode, list(allow), list(ask), list(deny))
+	if len(m.opts.AddDirs) > 0 {
+		text += "\nWorking directories added: " + strings.Join(m.opts.AddDirs, ", ")
+	}
+	m.sessionReply("/permissions", text, false)
+}

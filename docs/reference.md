@@ -102,6 +102,7 @@ Type `/` in the TUI to filter them; skills appear in the same menu as
 | `/rename [name]` | Rename the conversation; without a name, one from the first prompt |
 | `/export [file]` | Save the conversation as plain text in the current folder |
 | `/background` (`/bg`) | Keep the session in the agents hub and free the terminal |
+| `/permissions` | The permission mode and the allow, ask and deny rules in effect (settings files plus this conversation's flags) |
 | `/context` | A grid of the context in use against the autocompact threshold |
 | `/effort [level]` | Set the reasoning effort for the next turns: low, medium, high, xhigh, max (`reset` for the provider default) |
 | `/add-dir <path>` | Let the file tools use another folder from the next turn |

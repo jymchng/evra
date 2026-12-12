@@ -74,6 +74,9 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 	case "/context":
 		m.contextCommand()
 		return nil
+	case "/permissions", "/allowed-tools":
+		m.permissionsCommand()
+		return nil
 	case "/quit", "/exit":
 		return tea.Quit
 	default:
