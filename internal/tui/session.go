@@ -8,7 +8,7 @@ import (
 )
 
 // sessionLearnedMsg carries the session a task is bound to.
-type sessionLearnedMsg struct{ sessionID string }
+type sessionLearnedMsg struct{ taskID, sessionID string }
 
 // learnSession reads the task once to discover its session. The executor
 // creates the session asynchronously, so this retries briefly.
@@ -23,7 +23,7 @@ func (m model) learnSession(taskID string) tea.Cmd {
 			task, err := c.GetTask(ctx, taskID)
 			cancel()
 			if err == nil && task.SessionID != "" {
-				return sessionLearnedMsg{sessionID: task.SessionID}
+				return sessionLearnedMsg{taskID: taskID, sessionID: task.SessionID}
 			}
 			time.Sleep(150 * time.Millisecond)
 		}

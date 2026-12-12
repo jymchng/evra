@@ -91,4 +91,15 @@ Newest additions are at the end of each section.
 | R10 | Test that every OnlyBash command works (CLI subcommands, TUI slash commands), with evidence. | 🚧 CLI ✅ (`scripts/cli-smoke.sh`, 57/57, evidence/67, 73); TUI slash commands next |
 | R9 | Save all screenshots: every tmux capture taken while studying Claude Code (`research/claude-code-agent-ux/screenshots/`) or verifying OnlyBash (`evidence/`) is kept in the repository. | ✅ (standing rule) |
 | R11 | Always save progress in `PROGRESS.md` and the owner's instructions in `REQUIREMENTS.md`; state this rule in `CLAUDE.md` and `AGENTS.md`. | ✅ rule in both files; P23/P24 progress saved in `PROGRESS.md` |
-| R12 | Merge the memory changes into dev and then main following AGENTS.md. | 🚧 |
+| R12 | Merge the memory changes into dev and then main following AGENTS.md. | ✅ |
+
+## Conversation controls
+
+| # | Requirement | Status |
+|---|---|---|
+| P28 | Continue and resume conversations like Claude Code. | ✅ |
+| P29 | Study and implement mid-turn message and command queuing and Ctrl+X Ctrl+S immediate sending. | ✅ |
+| P30 | Implement the onlybash agents entry point. | ✅ |
+| P31 | Use the authenticated OnlyBash TUI in tmux in /root/python_projects/agt to delegate a repository study and produce a report. | ✅ (subagents inspected; quota interrupted model synthesis; Codex finished report) |
+| P32 | Keep the OnlyBash input cursor steady. | ✅ |
+| P33 | Open the selected agents hub session with either Enter or Right. | ✅ |

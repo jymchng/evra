@@ -21,9 +21,14 @@ type Plain bool
 
 // Options configure a chat session.
 type Options struct {
-	Client  *client.Client
-	AgentID string
-	Model   string
+	ResumeTask   string
+	Client       *client.Client
+	AgentID      string
+	AgentHub     bool
+	HubDirectory string
+	SessionID    string
+	History      []map[string]any
+	Model        string
 	// Provider is the agent's provider (a settings provider name).
 	Provider string
 	Mode     core.AutonomyMode

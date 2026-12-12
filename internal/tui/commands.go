@@ -104,6 +104,7 @@ func (m *model) compactCommand(args string) tea.Cmd {
 		m.history = append(m.history, m.styles.red.Render("  no API client configured")+"\n\n")
 		return nil
 	}
+	m.compacting = true
 	c, sessionID := m.opts.Client, m.sessionID
 	m.commandStart = time.Now()
 	m.history = append(m.history, m.styles.dim.Render("  ✻ Compacting conversation…")+"\n")

@@ -617,3 +617,15 @@ func TestHubRenameAndReply(t *testing.T) {
 		t.Fatal("esc should close only the box")
 	}
 }
+
+func TestHubOpenSurvivesRefresh(t *testing.T) {
+	for _, key := range []tea.KeyType{tea.KeyEnter, tea.KeyRight} {
+		m := agentModel()
+		rows := []hubSession{{SessionID: "ses_selected", TaskID: "tsk_selected", Name: "selected", State: core.TaskCompleted}}
+		m = update(t, m, agentHubLoadedMsg{sessions: rows}, tea.KeyMsg{Type: key})
+		m = update(t, m, agentHubLoadedMsg{sessions: rows, refresh: true}, agentViewMsg{key: "tsk_selected", entries: []map[string]any{{"role": "assistant", "content": "selected transcript"}}})
+		if m.overlay != nil || m.viewKey != "tsk_selected" || !strings.Contains(m.View(), "selected transcript") {
+			t.Fatalf("%v did not keep the selected session open", key)
+		}
+	}
+}

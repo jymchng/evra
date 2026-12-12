@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -37,7 +39,10 @@ type (
 		final *core.Event
 	}
 	// streamEndMsg reports the end of the stream.
-	streamEndMsg struct{ err error }
+	streamEndMsg struct {
+		err    error
+		taskID string
+	}
 	// turnErrMsg reports a failure before or during submission.
 	turnErrMsg struct{ err error }
 )
@@ -120,26 +125,30 @@ type model struct {
 	sessTools  map[string]int
 	// openTool is the call whose tool row waits for its ⎿ result; notices
 	// arriving meanwhile are held so they do not split the row from it.
-	openTool      string
-	heldNotices   []string
-	askCalls      map[string]bool // ask_user_question and exit_plan_mode call ids (no tool row: the dialog and its answer show instead)
-	provider      string          // the agent's provider, as /model shows it
-	polling       bool            // an agentPollMsg tick is scheduled
-	loading       bool            // a tree fetch is in flight
-	chordX        bool            // ctrl+x pressed, awaiting ctrl+k
-	stopRequested map[string]bool
-	files         []string
-	commandStart  time.Time
-	agents        int                // live session count for the footer badge
-	pasteHead     []string           // completed lines of a multi-line paste
-	sessionID     string             // conversation session, reused across turns
-	skillList     []skills.Skill     // this project's skills (extensions.go)
-	skillCmds     []slashCommand     // their slash-menu rows
-	mcpStatus     []mcp.Status       // MCP servers, as last fetched
-	shellMode     bool               // "!" typed on an empty prompt; see shell.go
-	shellRunning  bool               // a shell-mode command is running
-	shellCancel   context.CancelFunc // stops it
-	ctxPercent    int                // context used, as a share of the auto-compact threshold
+	openTool        string
+	heldNotices     []string
+	askCalls        map[string]bool // ask_user_question and exit_plan_mode call ids (no tool row: the dialog and its answer show instead)
+	provider        string          // the agent's provider, as /model shows it
+	polling         bool            // an agentPollMsg tick is scheduled
+	loading         bool            // a tree fetch is in flight
+	queued          []string
+	sendNow         bool
+	cancelRequested bool
+	compacting      bool
+	chordX          bool // ctrl+x pressed, awaiting ctrl+k
+	stopRequested   map[string]bool
+	files           []string
+	commandStart    time.Time
+	agents          int                // live session count for the footer badge
+	pasteHead       []string           // completed lines of a multi-line paste
+	sessionID       string             // conversation session, reused across turns
+	skillList       []skills.Skill     // this project's skills (extensions.go)
+	skillCmds       []slashCommand     // their slash-menu rows
+	mcpStatus       []mcp.Status       // MCP servers, as last fetched
+	shellMode       bool               // "!" typed on an empty prompt; see shell.go
+	shellRunning    bool               // a shell-mode command is running
+	shellCancel     context.CancelFunc // stops it
+	ctxPercent      int                // context used, as a share of the auto-compact threshold
 
 	// Animation state: the glyph advances on a timer while the display verb
 	// persists for a few seconds, matching the captured reference.
@@ -156,17 +165,19 @@ func newModel(o Options) model {
 	ti := textinput.New()
 	ti.Placeholder = defaultPlaceholder
 	ti.Prompt = "❯ "
+	ti.Cursor.SetMode(cursor.CursorStatic)
 	ti.Focus()
 	ti.CharLimit = 8192
 
 	plain := o.Plain || plainForced(o.Out)
 	m := model{
-		launched: time.Now(),
-		opts:     o,
-		styles:   newStyles(plain),
-		plain:    plain,
-		input:    ti,
-		turn:     -1,
+		launched:  time.Now(),
+		opts:      o,
+		sessionID: o.SessionID,
+		styles:    newStyles(plain),
+		plain:     plain,
+		input:     ti,
+		turn:      -1,
 
 		agentNames:    map[string]string{},
 		stopRequested: map[string]bool{},
@@ -180,13 +191,27 @@ func newModel(o Options) model {
 	m.tipStart = now
 	m.lastFrame = now
 	m.history = append(m.history, headerMarker)
+	if len(o.History) > 0 {
+		m.history = append(m.history, renderTranscriptEntries(o, m.styles, o.History, m.contentWidth()))
+	}
+	if o.ResumeTask != "" {
+		m.startTurn()
+		m.taskID = o.ResumeTask
+		m.rootTasks = append(m.rootTasks, o.ResumeTask)
+	}
+	if o.AgentHub {
+		m.overlay = &overlayState{}
+	}
 	return m
 }
 
-// Init implements tea.Model. Focus returns the cursor blink command; calling
-// it here (idempotent) guarantees the input cursor is visible and blinking.
+// Init starts the background data loads and event timers.
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.input.Focus(), m.animTick(), m.loadHub(true), m.loadMentionSources(),
+	var resume tea.Cmd
+	if m.opts.ResumeTask != "" {
+		resume = m.openStream(m.opts.ResumeTask)
+	}
+	return tea.Batch(resume, m.animTick(), m.loadHub(true), m.loadMentionSources(),
 		m.loadSkills(false), m.loadMCP(false, true), scheduleInbox())
 }
 
@@ -215,6 +240,16 @@ func (m model) refreshAgents() tea.Cmd {
 
 // Update implements tea.Model.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	updated := next.(model)
+	if updated.canDrainQueue() {
+		queuedCmd := updated.dispatchQueued()
+		return updated, tea.Batch(cmd, queuedCmd)
+	}
+	return updated, cmd
+}
+
+func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
@@ -237,6 +272,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyMsg:
 		key := msg.String()
+		if key != "ctrl+k" && key != "ctrl+s" && key != "ctrl+x" {
+			m.chordX = false
+		}
 		if m.overlay != nil {
 			return m, m.handleHubKey(msg)
 		}
@@ -303,6 +341,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if m.running {
+				if len(m.queued) > 0 {
+					if m.sendNow {
+						return m, nil
+					}
+					m.sendNow = true
+					return m, m.cancelForQueue()
+				}
 				m.interrupt()
 				return m, nil
 			}
@@ -336,8 +381,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.viewAgent(m.subagents[n-1])
 			}
 		case "ctrl+x":
-			if len(m.panelRows()) > 0 {
+			if len(m.queued) > 0 || len(m.panelRows()) > 0 {
 				m.chordX = true
+				return m, nil
+			}
+		case "ctrl+s":
+			if m.chordX {
+				m.chordX = false
+				if m.running && len(m.queued) > 0 && !m.sendNow {
+					m.sendNow = true
+					return m, m.cancelForQueue()
+				}
 				return m, nil
 			}
 		case "ctrl+k":
@@ -379,10 +433,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if m.running {
+				if len(m.queued) > 0 {
+					if m.sendNow {
+						return m, nil
+					}
+					m.sendNow = true
+					return m, m.cancelForQueue()
+				}
 				m.interrupt()
 				return m, nil
 			}
 		case "up":
+			if len(m.queued) > 0 && m.composedInput() == "" {
+				i := len(m.queued) - 1
+				m.input.SetValue(m.queued[i])
+				m.input.CursorEnd()
+				m.queued = m.queued[:i]
+				m.queuePlaceholder()
+				return m, nil
+			}
 			if m.mentionOpen {
 				if m.mentionSel > 0 {
 					m.mentionSel--
@@ -450,12 +519,24 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						return m, nil
 					}
 					m.input.Reset()
+					if m.running || m.compacting {
+						m.enqueue(cmd.Name)
+						return m, nil
+					}
 					return m, m.execCommand(cmd.Name)
 				}
 				m.menuOpen = false
 				return m, nil
 			}
 			text := m.composedInput()
+			if (m.running || m.compacting) && m.viewKey == "" && text != "" {
+				if m.shellMode {
+					text = "!" + text
+					m.leaveShellMode()
+				}
+				m.enqueue(text)
+				return m, nil
+			}
 			// Shell mode, or a line pasted as "!cmd": run it locally.
 			if command, ok := m.shellLine(text); ok {
 				if command == "" || m.running || m.shellRunning {
@@ -529,7 +610,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.taskID = msg.taskID
 		m.rootTasks = append(m.rootTasks, msg.taskID)
 		// Capture the session id so later turns continue this conversation.
-		return m, tea.Batch(m.openStream(msg.taskID), m.learnSession(msg.taskID), m.ensurePolling())
+		return m, tea.Batch(m.openStream(msg.taskID), m.learnSession(msg.taskID), m.ensurePolling(), m.cancelForQueue())
 
 	case inboxTickMsg:
 		return m, tea.Batch(m.checkInbox(), scheduleInbox())
@@ -543,8 +624,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.readEvent()
 
 	case sessionLearnedMsg:
-		if msg.sessionID != "" {
+		if msg.taskID == m.taskID && msg.sessionID != "" {
 			m.sessionID = msg.sessionID
+			if m.sendNow {
+				return m, m.cancelForQueue()
+			}
 		}
 		return m, nil
 
@@ -565,7 +649,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.polling = false
 			return m, m.loadHub(true)
 		}
-		cmds := []tea.Cmd{agentPollTick(), m.loadSubagents(), m.loadHub(m.overlay == nil)}
+		cmds := []tea.Cmd{agentPollTick(), m.loadSubagents(), m.loadHub(true)}
 		if e := m.viewedEntry(); e != nil && (e.live() || m.view == nil || m.view.loading) {
 			cmds = append(cmds, m.loadView())
 		}
@@ -634,7 +718,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.ensurePolling()
 
 	case hubRefreshMsg:
-		return m, m.loadHub(m.overlay == nil)
+		return m, m.loadHub(true)
 
 	case agentsLoadedMsg:
 		m.knownAgents = msg.agents
@@ -648,13 +732,30 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case eventMsg:
+		if msg.ev.TaskID != "" && msg.ev.TaskID != m.taskID {
+			return m, nil
+		}
+		if msg.ev.SessionID != "" {
+			m.sessionID = msg.ev.SessionID
+		}
 		return m.handleEvent(msg.ev)
 
 	case resultMsg:
+		if msg.final != nil && msg.final.TaskID != "" && msg.final.TaskID != m.taskID {
+			return m, nil
+		}
 		m.finishTurn(msg.final, msg.res, msg.err)
 		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling(), m.pollShells(), m.afterTurnGoal(msg.err))
 
+	case queueCancelError:
+		if msg.task == m.taskID && m.running {
+			m.sendNow = false
+			m.cancelRequested = false
+			m.history = append(m.history, m.errorLine(msg.err.Error()))
+		}
+		return m, nil
 	case compactDoneMsg:
+		m.compacting = false
 		m.ctxPercent = 0
 		m.history = append(m.history, m.styles.dim.Render(fmt.Sprintf(
 			"  ✻ Conversation compacted · %s → %s tokens · the next turn starts from the summary",
@@ -670,7 +771,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case commandResultMsg:
-		m.running = false
+		if msg.label == "compact" {
+			m.compacting = false
+		}
 		if msg.err != nil {
 			m.history = append(m.history, m.styles.red.Render("  ✗ "+msg.err.Error())+"\n\n")
 			return m, nil
@@ -685,6 +788,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case streamEndMsg:
+		if msg.taskID != "" && msg.taskID != m.taskID {
+			return m, nil
+		}
 		if m.running {
 			m.finishTurn(nil, nil, msg.err)
 		}
@@ -733,6 +839,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // startTurn resets per-turn counters.
 func (m *model) startTurn() {
 	m.running = true
+	m.sendNow = false
+	m.cancelRequested = false
 	m.started = time.Now()
 	m.tools = 0
 	m.toolNames = nil
@@ -845,13 +953,14 @@ func (m model) openStream(taskID string) tea.Cmd {
 // readEvent reads exactly one event (or a stream end) from the open stream.
 func (m model) readEvent() tea.Cmd {
 	s := m.stream
+	taskID := m.taskID
 	if s == nil {
 		return nil
 	}
 	return func() tea.Msg {
 		ev, err, done := readStream(s)
 		if done {
-			return streamEndMsg{err: err}
+			return streamEndMsg{err: err, taskID: taskID}
 		}
 		return eventMsg{ev: ev}
 	}
@@ -1260,6 +1369,12 @@ func (m model) bodyView(avail int, _ string) string {
 		if m.running && m.question == nil {
 			body += m.liveView()
 		}
+		for _, text := range m.queued {
+			body += RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth()))
+		}
+		if len(m.queued) > 0 {
+			body += m.styles.dim.Render("  ⎿  Queued · ctrl+x ctrl+s to send now") + "\n"
+		}
 	}
 	lines := strings.Split(strings.TrimRight(body, "\n"), "\n")
 	if avail < 1 {
@@ -1309,7 +1424,8 @@ func (m model) liveView() string {
 func (m model) helpView() string {
 	return `OnlyBash shortcuts
 
-  enter        submit
+  enter        submit or queue while working
+  ctrl+x ctrl+s interrupt the current task and send queued input
   shift+tab    cycle mode (guided → adaptive → autonomous)
   ctrl+c       interrupt the running turn (twice to exit)
   ctrl+d       exit when the input is empty
@@ -1337,7 +1453,12 @@ func Run(ctx context.Context, opts Options) error {
 		opts.Mode = core.ModeAutonomous
 	}
 
-	if opts.Plain || plainForced(opts.Out) {
+	if opts.AgentHub {
+		out, ok := opts.Out.(*os.File)
+		if !ok || !isTTY(out) {
+			return fmt.Errorf("onlybash agents needs a terminal; use --json for scripting")
+		}
+	} else if opts.Plain || plainForced(opts.Out) {
 		return runPlain(ctx, opts)
 	}
 
@@ -1356,7 +1477,7 @@ func Run(ctx context.Context, opts Options) error {
 // and streams its result as plain text.
 func runPlain(ctx context.Context, opts Options) error {
 	out := opts.Out
-	fmt.Fprint(out, RenderHeader(opts, 0))
+	fmt.Fprint(out, RenderHeader(opts, 0), renderTranscriptEntries(opts, newStyles(true), opts.History, 80))
 
 	text, _ := readAllStrings()
 	text = strings.TrimSpace(text)
@@ -1371,6 +1492,7 @@ func runPlain(ctx context.Context, opts Options) error {
 	}
 	ref, err := opts.Client.SubmitTask(ctx, opts.AgentID, client.TaskSubmit{
 		Input:     text,
+		SessionID: opts.SessionID,
 		Execution: &core.ExecutionConfig{Mode: opts.Mode},
 		Metadata:  taskMetadata(opts),
 	}, "")

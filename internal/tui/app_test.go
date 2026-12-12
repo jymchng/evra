@@ -14,6 +14,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/charmbracelet/bubbles/cursor"
+
 	"github.com/jymchng/onlybash/internal/client"
 	"github.com/jymchng/onlybash/internal/core"
 )
@@ -248,5 +250,15 @@ func TestCtrlCTwiceWithFooterNotice(t *testing.T) {
 	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	if cmd == nil || fmt.Sprint(cmd()) != fmt.Sprint(tea.Quit()) {
 		t.Fatal("second ctrl+c did not quit")
+	}
+}
+
+func TestPromptCursorStaysVisible(t *testing.T) {
+	m := newModel(plainOpts())
+	if m.input.Cursor.Mode() != cursor.CursorStatic || m.input.Cursor.Blink {
+		t.Fatal("focused input needs a steady visible cursor")
+	}
+	if cmd := m.input.Focus(); cmd != nil {
+		t.Fatal("refocusing should not schedule a blink")
 	}
 }
