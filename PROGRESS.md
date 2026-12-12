@@ -179,3 +179,8 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - Evidence: `evidence/96-rename-export.txt` and `evidence/97-background.txt` (tmux with a stub provider in an isolated home: rename, export, background, reattach from another folder by id, background again). Race tests for the TUI and CLI pass.
 - Open: the export dialog's clipboard option; a model-generated name for `/rename`.
 
+## Every TUI slash command (R10)
+
+- A tmux pass against a stub provider ran each slash command after a model turn: /help, /model, /status, /usage, /config, /autocompact (slider, off, on), /goal, /mcp, /memory, /skills, /compact, /rename, /export, /clear, /exit. Each opened its sheet or printed its result. Captures: `evidence/98-slash-commands.txt`. /background is covered in `evidence/97-background.txt`.
+- Fixed during the pass: `/autocompact on` printed "400.0k tokens" while the slider says "400k"; both now use the slider's label.
+

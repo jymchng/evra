@@ -88,7 +88,7 @@ Newest additions are at the end of each section.
 | R6 | Never commit the `.txt` session transcripts; commit everything else. | ✅ (standing rule) |
 | R7 | Cut a new release after changes; install the build locally when asked. | ✅ (standing rule) |
 | R8 | Evidence (screenshots via tmux, e.g. building a FastAPI URL shortener in a tmp directory) goes in `evidence/`. | ✅ |
-| R10 | Test that every OnlyBash command works (CLI subcommands, TUI slash commands), with evidence. | 🚧 CLI ✅ (`scripts/cli-smoke.sh`, 57/57, evidence/67, 73); TUI slash commands next |
+| R10 | Test that every OnlyBash command works (CLI subcommands, TUI slash commands), with evidence. | ✅ CLI (`scripts/cli-smoke.sh`, 57/57, evidence/67, 73); every TUI slash command in tmux (evidence/98) |
 | R9 | Save all screenshots: every tmux capture taken while studying Claude Code (`research/claude-code-agent-ux/screenshots/`) or verifying OnlyBash (`evidence/`) is kept in the repository. | ✅ (standing rule) |
 | R11 | Always save progress in `PROGRESS.md` and the owner's instructions in `REQUIREMENTS.md`; state this rule in `CLAUDE.md` and `AGENTS.md`. | ✅ rule in both files; P23/P24 progress saved in `PROGRESS.md` |
 | R12 | Merge the memory changes into dev and then main following AGENTS.md. | ✅ |
