@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `/permissions` lists the permission rules in effect.
+
 - `/context` shows a grid of the context in use, as in Claude Code.
 
 - Slash commands `/effort`, `/add-dir` and `/copy`, as in Claude Code.
