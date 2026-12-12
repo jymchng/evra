@@ -286,6 +286,8 @@ Measured in tmux with Claude Code 2.1.346:
 * The working glyph pulses outward and inward through `· ✢ * ✶ ✻ ✽ ✻ ✶ * ✢` in roughly two seconds, resting longest at the ends.
 * The working verb (`Pondering…`, `Brewing…`, `Orbiting…`, …) persists across
   frames for the turn.
+* The verb line gains `(Ns · ↓ N tokens)` once the model has produced output, or
+  `(Ns)` after 10s without any, as in Claude Code.
 * A dim `⎿ Tip: …` line rotates under the spinner every ~8s.
 * The footer gains `· esc to interrupt` while a turn runs.
 * Tool calls render as `● ToolName(arg)` followed by `⎿ result` lines — the

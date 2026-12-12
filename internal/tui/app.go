@@ -152,6 +152,7 @@ type model struct {
 	ctxLimit        int                // the autocompact threshold it is measured against
 	ctxParts        map[string]int     // estimated tokens by category, for /context
 	statusText      string             // the statusLine command's last output
+	outChars        int                // model output this turn, for the working line's ↓ tokens
 	backgrounded    *BackgroundedError // set by /background; Run returns it
 	skillList       []skills.Skill     // this project's skills (extensions.go)
 	skillCmds       []slashCommand     // their slash-menu rows
@@ -990,6 +991,7 @@ func (m *model) startTurn() {
 		m.lastTaskID = m.taskID
 	}
 	m.answer = ""
+	m.outChars = 0
 	m.tokens = 0
 	m.cost = 0
 	m.taskID = ""
@@ -1243,6 +1245,7 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 	case "model.delta":
 		if text, ok := ev.Data["text"].(string); ok {
 			m.answer += text
+			m.outChars += len(text)
 		}
 	case "task.progress", "memory.updated", "turn.start":
 		m.readUsage(ev)
@@ -1584,12 +1587,12 @@ func (m model) liveView() string {
 	glyph := m.spinnerGlyph()
 	// The reference draws the spinner at column 0 with the tip hung under a
 	// ⎿ connector: "✽ Pondering…" / "  ⎿  Tip: …".
-	elapsed := shortDuration(time.Since(m.started))
+	status := m.verb + "…" + m.workingStatus(time.Since(m.started))
 	if m.plain {
-		b.WriteString("\n" + glyph + " " + m.verb + "… (" + elapsed + ")\n")
+		b.WriteString("\n" + glyph + " " + status + "\n")
 		b.WriteString("  ⎿  " + m.tip + "\n")
 	} else {
-		b.WriteString("\n" + st.accent.Render(glyph) + st.dim.Render(" "+m.verb+"… ("+elapsed+")") + "\n")
+		b.WriteString("\n" + st.accent.Render(glyph) + st.dim.Render(" "+status) + "\n")
 		b.WriteString(st.dim.Render("  ⎿  "+m.tip) + "\n")
 	}
 
@@ -1855,3 +1858,23 @@ func (o Options) turnExecution() core.ExecutionConfig {
 	}
 	return e
 }
+
+// workingStatus is the parenthetical after the verb. As in Claude Code it
+// appears once the model has produced tokens ("(7s · ↓ 129 tokens)"), or
+// after workingQuiet with none, so a silent wait still shows its length.
+func (m model) workingStatus(elapsed time.Duration) string {
+	out := int64((m.outChars + 3) / 4) // estimated output tokens
+	if out <= 0 {
+		if elapsed < workingQuiet {
+			return ""
+		}
+		return " (" + shortDuration(elapsed) + ")"
+	}
+	return " (" + shortDuration(elapsed) + " · ↓ " + humanTokens(out) + " tokens)"
+}
+
+// workingQuiet is how long the working line goes without a timer while no
+// output has arrived. Claude Code shows its timer with the first streamed
+// tokens (7–10s in evidence/121); OnlyBash receives output per model call,
+// so the timer also appears after this long.
+const workingQuiet = 10 * time.Second

@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- The working line shows `(Ns · ↓ N tokens)` once output arrives (or after 10s), as Claude Code does, instead of a timer from 0s.
 - `/statusline` and the `statusLine` setting, as in Claude Code.
 - Fixed: `theme` and `statusLine` in settings were dropped as Claude
   Code-only keys.
