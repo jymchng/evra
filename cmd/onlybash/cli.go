@@ -91,8 +91,12 @@ func hoistGlobalFlags(args []string) []string {
 		return args
 	}
 	// Command words are the leading non-flag tokens (at most two).
+	maxWords := 2
+	if positional[0] == "stop" || positional[0] == "kill" {
+		maxWords = 1
+	}
 	words := 0
-	for words < len(positional) && words < 2 && !strings.HasPrefix(positional[words], "-") {
+	for words < len(positional) && words < maxWords && !strings.HasPrefix(positional[words], "-") {
 		words++
 	}
 	out := make([]string, 0, len(args))
@@ -130,7 +134,8 @@ Commands:
   skills     List the skills agents can use (SKILL.md, shared with Claude Code)
   status     Show the per-user daemon (pid, version, uptime)
   restart    Restart the daemon (picks up a new binary, settings or credentials)
-  stop       Stop the daemon
+  stop [ID]  Stop a session, or the daemon when called without arguments
+  kill ID    Stop a session and keep its conversation
   logs       Print the daemon log
   update     Install the latest release (--check to only look)
   version    Print build information
@@ -157,7 +162,7 @@ Environment (overrides settings):
 var simpleHelp = map[string]string{
 	"status":  "Show the per-user daemon: pid, version, url, uptime, log file.",
 	"restart": "Restart the daemon so it picks up a new binary, settings or credentials.",
-	"stop":    "Stop the daemon (it starts again with the next onlybash command).",
+	"stop":    "Stop a session by ID, or the daemon with no arguments.",
 	"logs":    "Print the daemon log.",
 }
 
