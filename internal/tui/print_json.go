@@ -19,6 +19,18 @@ var ErrPrintFailed = fmt.Errorf("task failed")
 // assistant messages and tool uses, user tool results, then the result).
 // Field names follow Claude Code's where OnlyBash has the same data.
 func printJSON(ctx context.Context, opts Options, taskID string, stream *client.EventStream) error {
+	_, err := printJSONTurn(ctx, opts, taskID, stream, true)
+	return err
+}
+
+// printJSONTurn prints one task; withInit sends system/init first. It returns
+// the session the task ran in, so the next message can continue it.
+func printJSONTurn(ctx context.Context, opts Options, taskID string, stream *client.EventStream, withInit bool) (string, error) {
+	sid, err := printJSONEvents(ctx, opts, taskID, stream, withInit)
+	return sid, err
+}
+
+func printJSONEvents(ctx context.Context, opts Options, taskID string, stream *client.EventStream, withInit bool) (sessionOut string, err error) {
 	out := opts.Out
 	streaming := opts.OutputFormat == "stream-json"
 	enc := json.NewEncoder(out)
@@ -42,7 +54,8 @@ func printJSON(ctx context.Context, opts Options, taskID string, stream *client.
 				"content": []any{map[string]any{"type": "text", "text": text.String()}}}})
 		text.Reset()
 	}
-	initSent := false
+	initSent := !withInit
+	defer func() { sessionOut = sessionID }()
 	sendInit := func() {
 		if initSent {
 			return
@@ -91,9 +104,9 @@ func printJSON(ctx context.Context, opts Options, taskID string, stream *client.
 		ev, serr, done := readStream(stream)
 		if done {
 			if serr != nil {
-				return result(true, "error_during_execution", serr.Error(), nil)
+				return "", result(true, "error_during_execution", serr.Error(), nil)
 			}
-			return result(true, "error_during_execution", "task stream closed before completion", nil)
+			return "", result(true, "error_during_execution", "task stream closed before completion", nil)
 		}
 		if sessionID == "" && ev.SessionID != "" {
 			sessionID = ev.SessionID
@@ -138,16 +151,16 @@ func printJSON(ctx context.Context, opts Options, taskID string, stream *client.
 			if text.Len() == 0 && res != "" {
 				text.WriteString(res) // the answer arrived without deltas
 			}
-			return result(false, "success", res, ev.Data)
+			return "", result(false, "success", res, ev.Data)
 		case "task.failed":
 			msg, _ := ev.Data["error"].(string)
 			subtype := "error_during_execution"
 			if strings.Contains(msg, "max turns reached") {
 				subtype = "error_max_turns" // Claude Code's subtype for --max-turns
 			}
-			return result(true, subtype, msg, ev.Data)
+			return "", result(true, subtype, msg, ev.Data)
 		case "task.cancelled":
-			return result(true, "error_during_execution", "task cancelled", ev.Data)
+			return "", result(true, "error_during_execution", "task cancelled", ev.Data)
 		}
 	}
 }

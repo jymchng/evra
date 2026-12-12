@@ -1547,6 +1547,13 @@ func Run(ctx context.Context, opts Options) error {
 // runPlain prints the header and, when input is piped, submits a single task
 // and streams its result as plain text.
 func runPlain(ctx context.Context, opts Options) error {
+	if opts.PrintResult && opts.InputFormat == "stream-json" {
+		in := stdinReader
+		if in == nil {
+			in = defaultStdin
+		}
+		return runStreamInput(ctx, opts, in)
+	}
 	out := opts.Out
 	text := opts.InitialPrompt
 	if !opts.PrintResult {

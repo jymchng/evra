@@ -102,3 +102,19 @@ func TestPrintJSONFailure(t *testing.T) {
 		t.Fatalf("failure output: %s", buf.String())
 	}
 }
+
+func TestUserMessageText(t *testing.T) {
+	for line, want := range map[string]string{
+		`{"type":"user","message":{"role":"user","content":"hi"}}`:                                                                     "hi",
+		`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"a"},{"type":"image"},{"type":"text","text":"b"}]}}`: "a\nb",
+		`{"type":"control_request","request":{}}`:                                                                                      "",
+	} {
+		got, err := userMessageText(line)
+		if err != nil || got != want {
+			t.Errorf("%s: %q, %v", line, got, err)
+		}
+	}
+	if _, err := userMessageText("not json"); err == nil {
+		t.Error("bad line accepted")
+	}
+}

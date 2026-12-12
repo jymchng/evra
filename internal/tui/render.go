@@ -26,6 +26,7 @@ type Options struct {
 	InitialPrompt string
 	PrintResult   bool
 	OutputFormat  string // with PrintResult: "text" (default), "json" or "stream-json"
+	InputFormat   string // with PrintResult: "stream-json" reads user messages from stdin
 	// SystemPrompt replaces OnlyBash's system prompt for this conversation;
 	// AppendSystemPrompt is added after it (Claude Code's flags).
 	SystemPrompt       string
