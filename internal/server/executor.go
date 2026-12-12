@@ -752,13 +752,34 @@ func waitForAnswers(ctx context.Context, st store.Store, id string) (map[string]
 
 // permissionRules reads the settings' permissions block for a run (read
 // each run, so an edit applies from the next turn).
-func permissionRules() *runtime.PermissionRules {
-	st, err := config.LoadSettings()
-	if err != nil || st.Permissions == nil {
+func permissionRules(task *core.Task) *runtime.PermissionRules {
+	p := taskPermissionSettings(task)
+	if len(p.Allow)+len(p.Ask)+len(p.Deny) == 0 {
 		return nil
 	}
-	p := st.Permissions
 	return &runtime.PermissionRules{Allow: p.Allow, Ask: p.Ask, Deny: p.Deny}
+}
+
+// taskPermissionSettings reads the permission settings for the task's own
+// project folder (not the daemon's working directory), limited to the
+// sources in metadata setting_sources (--setting-sources).
+func taskPermissionSettings(task *core.Task) *config.PermissionSettings {
+	dir := ""
+	var sources []string
+	if task != nil {
+		if d := task.Metadata[ProjectDirKey]; filepath.IsAbs(d) {
+			dir = d
+		}
+		for _, s := range strings.Split(task.Metadata["setting_sources"], ",") {
+			if s = strings.TrimSpace(s); s != "" {
+				sources = append(sources, s)
+			}
+		}
+		if len(sources) == 0 && task.Metadata["setting_sources"] != "" {
+			sources = []string{"none"}
+		}
+	}
+	return config.TaskPermissions(dir, sources)
 }
 
 // taskPermissionRules adds a task's own rules (Claude Code's --allowedTools
@@ -767,7 +788,7 @@ func permissionRules() *runtime.PermissionRules {
 func taskPermissionRules(task *core.Task) *runtime.PermissionRules {
 	var rules *runtime.PermissionRules
 	if task.Metadata["bare"] != "true" { // --bare ignores the settings files
-		rules = permissionRules()
+		rules = permissionRules(task)
 	}
 	lines := func(key string) []string {
 		var out []string
@@ -797,11 +818,7 @@ func taskPermissionRules(task *core.Task) *runtime.PermissionRules {
 // modes settings forbid (permissions.defaultMode, disableBypassPermissionsMode,
 // disableAutoMode).
 func applyPermissionSettings(cfg *runtime.Config) {
-	st, err := config.LoadSettings()
-	if err != nil || st.Permissions == nil {
-		return
-	}
-	p := st.Permissions
+	p := taskPermissionSettings(cfg.Task)
 	if m, ok := core.ParsePermissionMode(p.DefaultMode); ok && m != "" {
 		cfg.DefaultPermission = m
 	}

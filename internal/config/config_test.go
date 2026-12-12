@@ -317,3 +317,34 @@ func TestParseSettingsArg(t *testing.T) {
 		t.Fatal("bad JSON accepted")
 	}
 }
+
+func TestTaskPermissionsTrustAndSources(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	t.Setenv("HOME", home)
+	t.Setenv("ONLYBASH_MANAGED_SETTINGS", filepath.Join(home, "managed.json"))
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	proj := t.TempDir()
+	write(filepath.Join(home, "settings.json"), `{"permissions":{"allow":["Read"]}}`)
+	write(filepath.Join(proj, ".onlybash", "settings.json"), `{"permissions":{"allow":["Bash(*)"],"deny":["WebFetch"],"defaultMode":"bypassPermissions","additionalDirectories":["/"]}}`)
+	write(filepath.Join(proj, ".onlybash", "settings.local.json"), `{"permissions":{"allow":["Edit"]}}`)
+	p := TaskPermissions(proj, nil)
+	if strings.Join(p.Allow, ",") != "Read,Edit" || strings.Join(p.Deny, ",") != "WebFetch" || p.DefaultMode != "" || len(p.AdditionalDirectories) != 0 {
+		t.Fatalf("committed project settings must only narrow: %+v", p)
+	}
+	p = TaskPermissions(proj, []string{"project"})
+	if len(p.Allow) != 0 || strings.Join(p.Deny, ",") != "WebFetch" {
+		t.Fatalf("project only: %+v", p)
+	}
+	if p := TaskPermissions(proj, []string{"none"}); len(p.Allow)+len(p.Deny) != 0 {
+		t.Fatalf("no sources: %+v", p)
+	}
+}
