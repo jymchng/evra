@@ -34,6 +34,9 @@ Newest additions are at the end of each section.
 | T24 | /background (same as ←: send the running turn to the background), /rename (rename the session), /export (save the conversation as .txt), studied from Claude Code. | ⏳ |
 | P21 | Claude Code's logic is ported, not only its look: each permission mode enforces what Claude Code's does (manual asks before edits and commands, accept edits auto-approves file edits, plan is read-only until the plan is approved, auto approves safe actions, bypass never asks). | ✅ (runtime `permit()`, permission prompt, `exit_plan_mode`; evidence/64, 65) |
 | P11 | Claude Code's `/goal` in OnlyBash. | ✅ |
+| P25 | Test OnlyBash memory in tmux. | ✅ |
+| P26 | Study Claude Code's `/memory` in tmux with `http://localhost:4000` and `gpt-6-luna`. | ✅ |
+| P27 | Verify Claude Code can return a model response through `http://localhost:4000` with `gpt-6-luna`. | 🚧 (gateway lists the model and returns HTTP 429 for completions while its deployment is in cooldown) |
 
 ## Terminal UI
 

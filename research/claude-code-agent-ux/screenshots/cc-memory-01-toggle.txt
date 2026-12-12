@@ -1,0 +1,30 @@
+❯ /memory
+  ⎿  Closed memory
+
+❯ /memory
+  ⎿  Opened ./CLAUDE.md
+
+     ▎ Using $VISUAL="/var/tmp/onlybash-claude-memory-study/editor". To change editor, set $EDITOR or
+     ▎ $VISUAL environment variable.
+
+❯ Return the project marker from your loaded instructions, followed by GATEWAY_OK. Use no tools.
+
+∷ There's an issue with the selected model (gpt-6-luna). It may not exist or you may not have
+  access to it. Run /model to pick a different model.
+
+❯ Reply with exactly GATEWAY_OK.
+
+∷ There's an issue with the selected model (gpt-6-luna). It may not exist or you may not have
+  access to it. Run /model to pick a different model.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Memory
+
+  ❯ Auto-memory  on
+
+    User instructions
+    Saved in /var/tmp/onlybash-claude-memory-study/config/CLAUDE.md
+  ❯ Project instructions   Saved in ./CLAUDE.md
+
+  Learn more: https://code.claude.com/docs/en/memory
+
+  ↑/↓ to navigate · space to toggle · esc to close

@@ -75,6 +75,12 @@ the fake-provider daemon opened and edited both `AGENTS.md` and `MEMORY.md`
 via `/memory` and saved the Auto-memory toggle. The reference interaction is
 recorded in [the Claude Code UX research](research/claude-code-agent-ux/README.md#memory-panel-2026-12-12).
 
+P25–P27 follow-up: the OnlyBash tmux test verified on-disk changes from the
+editor and Auto-memory toggle ([capture](evidence/74-onlybash-memory.txt)). The Claude Code v2.1.346 tmux study verified
+both editor targets and the user-scoped toggle. The configured gateway
+listed `gpt-6-luna` and returned HTTP 429 for model completions. Receiving a
+model response remains open. See [the reference findings and captures](research/claude-code-agent-ux/README.md#memory-panel-2026-12-12).
+
 ## Configuration and providers (P23, P24, released in v0.8.37)
 
 | Item | Status | Notes |

@@ -34,15 +34,25 @@ Claude Code's subagent and agent-management experience in EVRA.
 
 ## Memory panel (2026-12-12)
 
-In the isolated Claude Code v2.1.345 tmux session, `/memory` replaced the
-prompt with a Memory panel. It showed an Auto-memory toggle, user and
-project instruction files with location labels, and an entry to open the
-auto-memory folder. Up and Down moved the selection, Enter acted on the
-selected row, and Escape returned to the prompt.
+Claude Code v2.1.346 was tested in an isolated tmux session with
+`ANTHROPIC_BASE_URL=http://localhost:4000` and `ANTHROPIC_MODEL=gpt-6-luna`.
+`/memory` replaced the prompt with a Memory panel. Up and Down moved between
+user and project instruction rows, Enter opened the selected `CLAUDE.md`
+in `$VISUAL`, and Escape returned to the prompt. Tab focused the Auto-memory
+control and Space toggled it. Claude Code wrote `autoMemoryEnabled` into
+the isolated user `settings.json`. The open-folder row appeared when auto
+memory was enabled. See [the toggle capture](screenshots/cc-memory-01-toggle.txt).
 
-OnlyBash follows the same selection and editor interaction. It lists the
-Markdown files it discovers and opens the learned notes document directly
-for editing.
+The gateway's model list included `gpt-6-luna`. Completion requests from
+Claude Code retried after HTTP 429 responses and ended with a selected-model
+error. A direct Anthropic Messages request confirmed the gateway response
+said every deployment for the selected model was in cooldown. The UI study
+verified local changes to memory settings and opening instruction files.
+Model responses and learned-note recall through this gateway remain
+unverified. See [the gateway capture](screenshots/cc-memory-02-gateway.txt).
+
+OnlyBash lists the Markdown files it discovers and opens the learned notes
+document directly for editing.
 
 ## Blockers recorded honestly
 
