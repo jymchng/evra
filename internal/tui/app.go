@@ -146,6 +146,8 @@ type model struct {
 	stashCursor     int
 	pasteHead       []string           // completed lines of a multi-line paste
 	sessionID       string             // conversation session, reused across turns
+	pendingTitle    string             // /rename before the session existed
+	backgrounded    *BackgroundedError // set by /background; Run returns it
 	skillList       []skills.Skill     // this project's skills (extensions.go)
 	skillCmds       []slashCommand     // their slash-menu rows
 	mcpStatus       []mcp.Status       // MCP servers, as last fetched
@@ -658,6 +660,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case inboxMsg:
 		return m, m.applyInbox(msg.task)
 
+	case backgroundedMsg:
+		m.backgrounded = &BackgroundedError{SessionID: msg.sessionID, Title: msg.title}
+		m.closeStream()
+		return m, tea.Quit
+
 	case streamOpenedMsg:
 		m.stream = msg.stream
 		m.cancel = msg.cancel
@@ -666,6 +673,10 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sessionLearnedMsg:
 		if msg.taskID == m.taskID && msg.sessionID != "" {
 			m.sessionID = msg.sessionID
+			if t := m.pendingTitle; t != "" && m.opts.Client != nil {
+				m.pendingTitle = ""
+				return m, m.saveTitle(m.sessionID, t)
+			}
 			if m.sendNow {
 				return m, m.cancelForQueue()
 			}
@@ -1524,7 +1535,12 @@ func Run(ctx context.Context, opts Options) error {
 		tea.WithAltScreen(),
 		tea.WithMouseCellMotion(),
 	)
-	_, err := p.Run()
+	final, err := p.Run()
+	if err == nil {
+		if fm, ok := final.(model); ok && fm.backgrounded != nil {
+			return fm.backgrounded
+		}
+	}
 	return err
 }
 
