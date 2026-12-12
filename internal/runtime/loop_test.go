@@ -1204,3 +1204,19 @@ func TestRunSystemPromptFlags(t *testing.T) {
 		t.Fatalf("system prompt not replaced:\n%s", sys)
 	}
 }
+
+func TestDenyRuleNamingToolRemovesIt(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("ok", model.Usage{InputTokens: 1, OutputTokens: 1}))
+	run.cfg.Rules = &runtime.PermissionRules{Deny: []string{"Write", "Bash(rm *)"}}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, s := range run.script.requests[0].Tools {
+		names[s.Name] = true
+	}
+	if names["write"] || !names["bash"] || !names["edit"] {
+		t.Fatalf("tools offered: %v", names)
+	}
+}

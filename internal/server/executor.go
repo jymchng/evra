@@ -217,7 +217,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Ask:               e.askUser(task, session, depth),
 		Messenger:         &messenger{exec: e, task: task, session: session},
 		Modes:             s.modes,
-		Rules:             permissionRules(),
+		Rules:             taskPermissionRules(task),
 		ExternalTools:     runTools,
 		Checkpoints:       &checkpointAdapter{st: s.Store},
 		Approvals:         e.approvalGate(task),
@@ -717,6 +717,35 @@ func permissionRules() *runtime.PermissionRules {
 	}
 	p := st.Permissions
 	return &runtime.PermissionRules{Allow: p.Allow, Ask: p.Ask, Deny: p.Deny}
+}
+
+// taskPermissionRules adds a task's own rules (Claude Code's --allowedTools
+// and --disallowedTools, sent as the metadata allowed_tools and
+// disallowed_tools, one rule per line) to the settings' rules.
+func taskPermissionRules(task *core.Task) *runtime.PermissionRules {
+	rules := permissionRules()
+	lines := func(key string) []string {
+		var out []string
+		for _, l := range strings.Split(task.Metadata[key], "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	allow, deny := lines("allowed_tools"), lines("disallowed_tools")
+	if len(allow) == 0 && len(deny) == 0 {
+		return rules
+	}
+	merged := &runtime.PermissionRules{}
+	if rules != nil {
+		merged.Allow = append(merged.Allow, rules.Allow...)
+		merged.Ask = append(merged.Ask, rules.Ask...)
+		merged.Deny = append(merged.Deny, rules.Deny...)
+	}
+	merged.Allow = append(merged.Allow, allow...)
+	merged.Deny = append(merged.Deny, deny...)
+	return merged
 }
 
 // applyPermissionSettings sets a run's default permission mode and the

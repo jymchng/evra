@@ -326,6 +326,11 @@ stdout line, `(No output)`, or `Error: Exit code N`), `output` (up to 12
 further stdout lines), `stderr` (stderr lines, at least the first two) and
 `more` (lines left out).
 
+Task metadata `allowed_tools` and `disallowed_tools` (one permission rule
+per line) are added to the settings' allow and deny rules for that task. A
+deny rule that names a whole tool (`WebSearch`, `Write`) removes the tool from
+the run's tool list instead of refusing each call.
+
 Task metadata `system_prompt` replaces the run's built system prompt and
 `append_system_prompt` is added to its end (`onlybash --system-prompt`,
 `--append-system-prompt`).

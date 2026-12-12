@@ -31,17 +31,20 @@ type Options struct {
 	SystemPrompt       string
 	AppendSystemPrompt string
 	MaxTurns           int // with PrintResult: the most model turns (0: the agent's limit)
-	MaxCost            float64
-	Attached           bool // opened with onlybash attach; Ctrl+Z detaches the client
-	SessionTitle       string
-	ResumeTask         string
-	Client             *client.Client
-	AgentID            string
-	AgentHub           bool
-	HubDirectory       string
-	SessionID          string
-	History            []map[string]any
-	Model              string
+	// AllowedTools and DisallowedTools are permission rules for this
+	// conversation (Claude Code's --allowedTools / --disallowedTools).
+	AllowedTools, DisallowedTools []string
+	MaxCost                       float64
+	Attached                      bool // opened with onlybash attach; Ctrl+Z detaches the client
+	SessionTitle                  string
+	ResumeTask                    string
+	Client                        *client.Client
+	AgentID                       string
+	AgentHub                      bool
+	HubDirectory                  string
+	SessionID                     string
+	History                       []map[string]any
+	Model                         string
 	// Provider is the agent's provider (a settings provider name).
 	Provider string
 	Mode     core.AutonomyMode

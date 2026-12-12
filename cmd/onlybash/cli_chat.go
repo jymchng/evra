@@ -45,6 +45,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	outputFormat := "text"
 	var systemPrompt, appendSystemPrompt string
 	var maxTurns int
+	var allowedTools, disallowedTools toolRuleList
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -58,6 +59,12 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&systemPrompt, "system-prompt", "", "replace OnlyBash's system prompt for this conversation")
 		fs.StringVar(&appendSystemPrompt, "append-system-prompt", "", "add text to the end of the system prompt")
 		fs.IntVar(&maxTurns, "max-turns", 0, "with --print: the most model turns")
+		for _, n := range []string{"allowed-tools", "allowedTools"} {
+			fs.Var(&allowedTools, n, "permission rules allowed without asking, e.g. \"Bash(git *) Edit\"")
+		}
+		for _, n := range []string{"disallowed-tools", "disallowedTools"} {
+			fs.Var(&disallowedTools, n, "permission rules refused; a bare tool name removes the tool, e.g. \"WebSearch\"")
+		}
 		fs.BoolVar(&allowBypass, "allow-dangerously-skip-permissions", false, "offer bypass mode without selecting it")
 		fs.Float64Var(&maxCost, "max-budget-usd", 0, "maximum cost of a print-mode task")
 		fs.BoolVar(&latest, "continue", false, "continue the most recent conversation")
@@ -394,6 +401,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		SystemPrompt:       systemPrompt,
 		AppendSystemPrompt: appendSystemPrompt,
 		MaxTurns:           maxTurns,
+		AllowedTools:       allowedTools,
+		DisallowedTools:    disallowedTools,
 		MaxCost:            maxCost,
 		Execution:          execution,
 		Client:             c,
@@ -488,4 +497,42 @@ func conversationArgs(fs *flag.FlagSet, args []string) (opts []string, prompt, s
 
 func terminalFile(file *os.File) bool {
 	return term.IsTerminal(file.Fd())
+}
+
+// toolRuleList collects --allowedTools / --disallowedTools values. As in
+// Claude Code, one value may hold several rules separated by commas or
+// spaces; spaces inside a rule's parentheses belong to the rule.
+type toolRuleList []string
+
+func (l *toolRuleList) String() string { return strings.Join(*l, " ") }
+
+func (l *toolRuleList) Set(v string) error {
+	*l = append(*l, splitToolRules(v)...)
+	return nil
+}
+
+func splitToolRules(v string) []string {
+	var out []string
+	var cur strings.Builder
+	depth := 0
+	flush := func() {
+		if s := strings.TrimSpace(cur.String()); s != "" {
+			out = append(out, s)
+		}
+		cur.Reset()
+	}
+	for _, r := range v {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')' && depth > 0:
+			depth--
+		case (r == ',' || r == ' ' || r == '\t' || r == '\n') && depth == 0:
+			flush()
+			continue
+		}
+		cur.WriteRune(r)
+	}
+	flush()
+	return out
 }
