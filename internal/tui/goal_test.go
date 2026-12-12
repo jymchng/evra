@@ -1,10 +1,15 @@
 package tui
 
 import (
+	"errors"
+	"io"
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 )
 
 func TestGoalFlow(t *testing.T) {
@@ -70,5 +75,40 @@ func TestSettingsSheet(t *testing.T) {
 	m = pressKeys(t, m, kEsc)
 	if m.info != nil {
 		t.Fatal("esc")
+	}
+}
+
+func TestGoalTerminalFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		msg  tea.Msg
+	}{
+		{"model limit", eventMsg{ev: &core.Event{Type: "task.failed", Data: map[string]any{"error": "HTTP 429 usage_limit_reached"}}}},
+		{"cancelled", eventMsg{ev: &core.Event{Type: "task.cancelled"}}},
+		{"submit", turnErrMsg{err: errors.New("unavailable")}},
+		{"disconnected", streamEndMsg{err: io.EOF}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newModel(plainOpts())
+			m.width, m.height = 65, 30
+			m.goalCommand("study this repo")
+			m = update(t, m, tc.msg)
+			if v := m.View(); !strings.Contains(v, "❯ /goal study this repo\n  ⎿  Goal set: study this repo") || !strings.Contains(v, "◎ /goal paused") || strings.Contains(v, "/goal active") {
+				t.Fatal(v)
+			}
+			if cmd := m.applyGoalCheck(goalCheckedMsg{goal: m.goal, turn: m.turn, res: &client.GoalCheck{Met: true}}); cmd != nil || m.goal == nil {
+				t.Fatal("late check changed paused goal")
+			}
+		})
+	}
+}
+
+func TestGoalStatusDuringTurn(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width, m.height = 65, 30
+	m.goalCommand("study this repo")
+	m = update(t, m, keyMsg("/goal"), keyMsg("enter"))
+	if !m.running || m.info == nil || len(m.queued) > 0 || !strings.Contains(m.View(), "Goal active") {
+		t.Fatal(m.View())
 	}
 }

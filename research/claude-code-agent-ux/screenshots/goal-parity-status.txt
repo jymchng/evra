@@ -1,0 +1,35 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/onlybash-claude-memory-study/project
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the
+  docs
+
+❯ /goal please use subagents to study this repo
+  ⎿  Goal set: please use subagents to study this repo
+
+∷ Interrupted · What should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Goal active
+  running 3m
+
+  Goal:  please use subagents to study this repo
+
+  /goal clear to stop this goal early
+
+  esc to close

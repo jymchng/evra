@@ -35,8 +35,10 @@ type goalState struct {
 }
 
 type goalCheckedMsg struct {
-	res *client.GoalCheck
-	err error
+	goal *goalState
+	turn int
+	res  *client.GoalCheck
+	err  error
 }
 
 // goalPrompt is the first turn's prompt; goalContinue the next ones'.
@@ -52,12 +54,13 @@ func goalContinue(cond, reason string) string {
 func (m *model) goalCommand(args string) tea.Cmd {
 	args = strings.TrimSpace(args)
 	line := m.styles.dim.Render("  ⎿  ")
+	command := strings.TrimSuffix(RenderUserTurn(m.opts, wrapPrompt("/goal "+args, m.contentWidth())), "\n")
 	switch {
 	case args == "":
 		m.openInfo("Goal")
 		return nil
 	case args == "clear" || args == "off" || args == "stop":
-		m.history = append(m.history, RenderUserTurn(m.opts, "/goal "+args))
+		m.history = append(m.history, command)
 		if m.goal == nil {
 			m.history = append(m.history, line+"No goal set\n\n")
 			return nil
@@ -66,7 +69,7 @@ func (m *model) goalCommand(args string) tea.Cmd {
 		m.goal = nil
 		return nil
 	}
-	m.history = append(m.history, RenderUserTurn(m.opts, "/goal "+args), line+"Goal set: "+args+"\n\n")
+	m.history = append(m.history, command, line+"Goal set: "+args+"\n\n")
 	m.goal = &goalState{cond: args, set: time.Now()}
 	if m.running {
 		// The running turn goes on; the check follows it.
@@ -90,23 +93,25 @@ func (m *model) afterTurnGoal(err error) tea.Cmd {
 	}
 	c, sid := m.opts.Client, m.sessionID
 	if c == nil || sid == "" {
+		m.pauseGoal()
+		m.history = append(m.history, m.errorLine("Goal check unavailable: the conversation has no active session"))
 		return nil
 	}
 	g.checking = true
-	cond := g.cond
+	cond, turn := g.cond, m.turn
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		res, err := c.CheckGoal(ctx, sid, cond)
-		return goalCheckedMsg{res: res, err: err}
+		return goalCheckedMsg{goal: g, turn: turn, res: res, err: err}
 	}
 }
 
 // applyGoalCheck ends the goal or starts the next turn.
 func (m *model) applyGoalCheck(msg goalCheckedMsg) tea.Cmd {
 	g := m.goal
-	if g == nil {
-		return nil // cleared meanwhile
+	if g == nil || g.paused || msg.goal != nil && (msg.goal != g || msg.turn != m.turn) {
+		return nil // cleared, paused, replaced, or another turn started
 	}
 	g.checking = false
 	if msg.err != nil {
@@ -135,33 +140,43 @@ func (m model) goalIndicator() string {
 	if g == nil {
 		return ""
 	}
-	state := "active"
+	state := g.status()
 	if g.paused {
-		state = "paused"
+		return "◎ /goal " + state
 	}
 	return fmt.Sprintf("◎ /goal %s (%s)", state, shortDuration(time.Since(g.set).Round(time.Second)))
 }
 
-// goalTab is the /goal sheet's body.
-func (m model) goalTab() []string {
+func (g goalState) status() string {
+	if g.paused {
+		return "paused"
+	}
+	if g.checking {
+		return "checking"
+	}
+	return "active"
+}
+
+func (m model) goalTab(width int) []string {
 	st := m.styles
 	g := m.goal
 	if g == nil {
-		return []string{st.dim.Render("No goal set"), "", st.dim.Render("/goal <condition> to set one")}
+		return []string{st.dim.Render("No goal set"), st.dim.Render("/goal <condition> to set one")}
 	}
-	state := "active"
-	switch {
-	case g.checking:
-		state = "checking"
-	case g.paused:
-		state = "paused · send a message to resume"
+	status := "running " + shortDuration(time.Since(g.set).Round(time.Second))
+	if g.paused {
+		status = "Send a message to resume"
+	} else if g.checking {
+		status = "Checking the goal condition"
 	}
-	return []string{
-		g.cond, "",
-		st.bold.Render("Status:") + "  " + state,
-		st.bold.Render("Set:") + "     " + shortDuration(time.Since(g.set).Round(time.Second)) + " ago",
-		st.bold.Render("Turns:") + "   " + fmt.Sprint(g.turns),
-		st.bold.Render("Tokens:") + "  " + humanTokens(g.tokens),
-		"", st.dim.Render("/goal clear to stop"),
+	lines := []string{st.dim.Render(status), ""}
+	lines = append(lines, strings.Split(wrap("Goal:  "+g.cond, max(1, width-4)), "\n")...)
+	return append(lines, "", st.dim.Render("/goal clear to stop this goal early"))
+}
+
+func (m *model) pauseGoal() {
+	if m.goal != nil {
+		m.goal.checking = false
+		m.goal.paused = true
 	}
 }

@@ -49,6 +49,7 @@ func TestAgentHubEntry(t *testing.T) {
 	opts := plainOpts()
 	opts.AgentHub = true
 	m := newModel(opts)
+	m.width, m.height = 100, 35
 	if m.overlay == nil || !strings.Contains(m.View(), "Completed") {
 		t.Fatal("agents should open its hub")
 	}

@@ -27,11 +27,17 @@ import (
 
 // overlayState is the agent hub.
 type overlayState struct {
-	sessions  []hubSession
-	sel       int
-	err       error
-	shortcuts bool
-	input     string
+	hubPreferences
+	sessions   []hubSession
+	sel        int
+	err        error
+	shortcuts  bool
+	input      string
+	searching  bool
+	query      string
+	clearArmed time.Time
+	cleared    string
+	removeID   string
 	// ctrl+r: the selected row's name is being edited.
 	renaming   bool
 	renameText string
@@ -43,6 +49,7 @@ type overlayState struct {
 // hubSession is one conversation in the hub.
 type hubSession struct {
 	SessionID string
+	Directory string
 	AgentID   string
 	Name      string
 	TaskID    string // newest top-level task in the session
@@ -96,6 +103,7 @@ func fetchHubSessions(ctx context.Context, c *client.Client, current string, nam
 			order = append(order, t.SessionID)
 		}
 		h.Tasks++
+		h.Directory = t.Metadata["project_dir"]
 		// ListTasks is oldest-first, so the last task seen is the newest.
 		h.TaskID, h.State, h.Brief = t.ID, t.State, previewOneLine(t.Input)
 		h.Started = t.CreatedAt
@@ -178,9 +186,73 @@ func hubOrder(sessions []hubSession) (needs, working, completed []int) {
 	return
 }
 
-func (o *overlayState) flat() []int {
+type hubPreferences struct {
+	projects        bool
+	pinned, removed map[string]bool
+}
+
+type hubGroup struct {
+	name string
+	rows []int
+}
+
+func (o *overlayState) groups() []hubGroup {
 	n, w, c := hubOrder(o.sessions)
-	return append(append(n, w...), c...)
+	var groups []hubGroup
+	positions := map[string]int{}
+	query := strings.ToLower(strings.TrimSpace(o.query))
+	for _, i := range append(append(n, w...), c...) {
+		h := o.sessions[i]
+		if o.removed[h.SessionID] || (o.searching && !strings.Contains(strings.ToLower(h.Name+" "+h.Title+" "+h.Brief+" "+h.Directory+" "+h.SessionID), query)) {
+			continue
+		}
+		name := "Completed"
+		switch {
+		case o.pinned[h.SessionID]:
+			name = "Pinned"
+		case o.projects:
+			name = h.Directory
+			if name == "" {
+				name = "Other sessions"
+			}
+		case h.group() == "needs":
+			name = "Needs input"
+		case h.group() == "working":
+			name = "Working"
+		}
+		pos, exists := positions[name]
+		if !exists {
+			pos = len(groups)
+			positions[name] = pos
+			groups = append(groups, hubGroup{name: name})
+		}
+		groups[pos].rows = append(groups[pos].rows, i)
+	}
+	if pos := positions["Pinned"]; pos > 0 {
+		pinned := groups[pos]
+		copy(groups[1:pos+1], groups[:pos])
+		groups[0] = pinned
+	}
+	return groups
+}
+
+func (o *overlayState) flat() []int {
+	var flat []int
+	for _, g := range o.groups() {
+		flat = append(flat, g.rows...)
+	}
+	return flat
+}
+
+func (o *overlayState) selectSession(id string) {
+	flat := o.flat()
+	for pos, i := range flat {
+		if o.sessions[i].SessionID == id {
+			o.sel = pos
+			return
+		}
+	}
+	o.sel = max(0, min(o.sel, len(flat)-1))
 }
 
 // liveSessionCount is the `← N agents` badge: sessions at work or awaiting a
@@ -199,6 +271,23 @@ func liveSessionCount(sessions []hubSession) int {
 func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 	o := m.overlay
 	key := msg.String()
+	if key == "ctrl+c" {
+		o.input, o.query, o.replyText, o.renameText = "", "", "", ""
+		o.searching, o.replying, o.renaming, o.shortcuts = false, false, false, false
+		o.clearArmed = time.Time{}
+		o.removeID = ""
+		return m.confirmExit()
+	}
+	m.exitArmed = time.Time{}
+	if key != "esc" {
+		o.clearArmed = time.Time{}
+	}
+	if key != "ctrl+x" && o.removeID != "" {
+		o.removeID = ""
+		if key == "esc" {
+			return nil
+		}
+	}
 	if o.shortcuts && key != "?" {
 		o.shortcuts = false
 		if key == "esc" {
@@ -214,7 +303,73 @@ func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 			return cmd
 		}
 	}
+	if o.searching {
+		switch {
+		case key == "esc" || key == "ctrl+f":
+			o.searching = false
+			o.query = ""
+			o.sel = 0
+			return nil
+		case key == "backspace":
+			r := []rune(o.query)
+			if len(r) > 0 {
+				o.query = string(r[:len(r)-1])
+			}
+			o.sel = 0
+			return nil
+		case msg.Type == tea.KeyRunes && !msg.Alt || key == " ":
+			o.query += key
+			o.sel = 0
+			return nil
+		}
+	}
+	if msg.Alt && len(msg.Runes) == 1 && msg.Runes[0] >= '1' && msg.Runes[0] <= '9' {
+		i := int(msg.Runes[0] - '1')
+		if i >= len(flat) {
+			return nil
+		}
+		o.sel = i
+		key = "right"
+	}
 	switch key {
+	case "ctrl+f":
+		o.searching = true
+		o.query = ""
+		o.sel = 0
+	case "ctrl+s", "ctrl+t":
+		var id string
+		if o.sel < len(flat) {
+			id = o.sessions[flat[o.sel]].SessionID
+		}
+		if key == "ctrl+s" {
+			o.projects = !o.projects
+		} else if id != "" {
+			if o.pinned == nil {
+				o.pinned = map[string]bool{}
+			}
+			o.pinned[id] = !o.pinned[id]
+		}
+		o.selectSession(id)
+	case "alt+up", "alt+down":
+		start, prev := 0, 0
+		for _, g := range o.groups() {
+			end := start + len(g.rows)
+			if o.sel < end {
+				if key == "alt+down" && end < len(flat) {
+					o.sel = end
+				} else if key == "alt+up" {
+					o.sel = prev
+				}
+				break
+			}
+			prev, start = start, end
+		}
+	case "ctrl+j":
+		o.input += "\n"
+	case "ctrl+y":
+		if o.input == "" {
+			o.input, o.cleared = o.cleared, ""
+		}
 	case "ctrl+r":
 		if o.sel < len(flat) && o.input == "" {
 			h := o.sessions[flat[o.sel]]
@@ -231,12 +386,19 @@ func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 		o.input += " " // typing a new session's task
 	case "esc":
 		if o.input != "" {
+			if time.Since(o.clearArmed) > exitWindow {
+				o.clearArmed = time.Now()
+				return tea.Tick(exitWindow, func(time.Time) tea.Msg { return hubRedrawMsg{} })
+			}
+			o.clearArmed = time.Time{}
+			o.cleared = o.input
 			o.input = ""
 			return nil
 		}
 		if m.opts.AgentHub {
 			return tea.Quit
 		}
+		m.hubPreferences = o.hubPreferences
 		m.overlay = nil
 	case "?":
 		if o.input == "" {
@@ -259,15 +421,28 @@ func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 	case "ctrl+x":
 		if o.sel < len(flat) {
 			h := o.sessions[flat[o.sel]]
+			if h.SessionID == "" || h.Current {
+				return nil
+			}
+			if o.removeID == h.SessionID && h.State.Terminal() {
+				if o.removed == nil {
+					o.removed = map[string]bool{}
+				}
+				o.removed[h.SessionID] = true
+				o.sel = max(0, min(o.sel, len(flat)-2))
+				o.removeID = ""
+				return nil
+			}
+			o.removeID = h.SessionID
 			if h.TaskID != "" && !h.State.Terminal() {
 				return m.stopTask(h.TaskID)
 			}
 		}
 	case "right", "enter":
-		if key == "right" && o.input != "" {
+		if key == "right" && o.input != "" && !o.searching {
 			return nil
 		}
-		if strings.TrimSpace(o.input) != "" {
+		if !o.searching && strings.TrimSpace(o.input) != "" {
 			text := o.input
 			o.input = ""
 			return m.startHubSession(text)
@@ -276,6 +451,7 @@ func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		h := o.sessions[flat[o.sel]]
+		m.hubPreferences = o.hubPreferences
 		m.overlay = nil
 		if h.Current {
 			m.viewMain()
@@ -318,6 +494,7 @@ func (m *model) stopTask(taskID string) tea.Cmd {
 
 // hubRefreshMsg asks for a hub reload.
 type hubRefreshMsg struct{}
+type hubRedrawMsg struct{}
 
 // startHubSession starts a task in a fresh session of the current agent,
 // like the reference's "describe a task for a new session".
@@ -347,7 +524,7 @@ func (m model) renderAgentHub(width, height int) string {
 		width = 80
 	}
 	now := time.Now()
-	needs, working, completed := hubOrder(o.sessions)
+	needs, _, _ := hubOrder(o.sessions)
 	flat := o.flat()
 	selIdx := -1
 	if o.sel < len(flat) {
@@ -428,39 +605,40 @@ func (m model) renderAgentHub(width, height int) string {
 		}
 		return pointer + glyph + " " + nameText + "  " + st.dim.Render(brief) + strings.Repeat(" ", gap) + st.dim.Render(age) + "\n"
 	}
-	group := func(title, desc string, idx []int) {
-		b.WriteString("\n  " + st.bold.Render(title) + "\n")
-		b.WriteString("  " + st.dim.Render(fitWidth(desc, width-2)) + "\n")
-		limit := len(idx)
-		if title == "Completed" && limit > 8 {
-			limit = 8
-		}
-		for _, i := range idx[:limit] {
-			b.WriteString(row(i))
-		}
-		if limit < len(idx) {
-			b.WriteString("  " + st.dim.Render(fmt.Sprintf("… +%d more", len(idx)-limit)) + "\n")
+	groups := o.groups()
+	if len(groups) == 0 {
+		if o.searching {
+			fmt.Fprintf(&b, "\n  No sessions match %q\n", o.query)
+		} else {
+			b.WriteString("\n  Needs input\n  Sessions that have a question or need your decision land here\n\n  Working\n  Sessions at work, even after you exit\n\n  Completed\n  Finished sessions wait here for you to review\n")
 		}
 	}
-	group("Needs input", "Sessions that have a question or need your decision land here", needs)
-	group("Working", "Sessions at work, even after you exit", working)
-	group("Completed", "Finished sessions wait here for you to review", completed)
+	for _, g := range groups {
+		b.WriteString("\n  " + st.bold.Render(g.name) + "\n")
+		for _, i := range g.rows {
+			b.WriteString(row(i))
+		}
+	}
 
 	// Bottom: what the hub is for, the new-session prompt, then the footer
 	// or the shortcut sheet.
 	var bottom strings.Builder
 	about := "A different way to work with OnlyBash: hand off a bigger task than you would chat through, " +
 		"and OnlyBash organizes it in the sections above so you know when it needs you."
-	for _, l := range strings.Split(wrap(about, width-4), "\n") {
-		bottom.WriteString("  " + st.dim.Render(l) + "\n")
+	if len(flat) == 0 && !o.searching && o.input == "" {
+		for _, l := range strings.Split(wrap(about, width-4), "\n") {
+			bottom.WriteString("  " + st.dim.Render(l) + "\n")
+		}
+		bottom.WriteString("\n")
 	}
-	bottom.WriteString("\n")
 	if o.replying && selIdx >= 0 {
 		bottom.WriteString(m.renderHubReply(o.sessions[selIdx], width, now))
 	}
 	rule := st.dim.Render(strings.Repeat("─", width))
 	bottom.WriteString(rule + "\n")
-	if o.input == "" {
+	if o.searching {
+		bottom.WriteString("⌕ n:" + o.query + "\n")
+	} else if o.input == "" {
 		placeholder := "describe a task for a new session"
 		cursor := lipgloss.NewStyle().Reverse(true).Render(placeholder[:1])
 		if st.plain {
@@ -471,11 +649,19 @@ func (m model) renderAgentHub(width, height int) string {
 		bottom.WriteString(selStyle.Render("❯ ") + o.input + lipgloss.NewStyle().Reverse(!st.plain).Render(" ") + "\n")
 	}
 	bottom.WriteString(rule + "\n")
-	if o.shortcuts {
+	if !m.exitArmed.IsZero() {
+		bottom.WriteString("  " + st.yellow.Render("Press Ctrl-C again to exit") + "\n")
+	} else if !o.clearArmed.IsZero() && time.Since(o.clearArmed) < exitWindow {
+		bottom.WriteString("  esc again to clear\n")
+	} else if o.removeID != "" {
+		bottom.WriteString("  ctrl+x again to remove\n")
+	} else if o.searching {
+		bottom.WriteString("  enter to open · esc to clear\n")
+	} else if o.shortcuts {
 		cols := [][3]string{
-			{"↑/↓ to select", "enter to open", "ctrl+x to stop"},
-			{"type to describe a task", "enter to start it", "esc to return"},
-			{"→ to return", "? to close", ""},
+			{"ctrl+r to rename", "ctrl+s to switch views", "ctrl+t to pin to top"},
+			{"ctrl+f to find", "ctrl+j to add a line", "alt+1…9 to open"},
+			{"alt+↑/↓ to jump groups", "ctrl+x to stop/remove", "? to close"},
 		}
 		for _, c := range cols {
 			line := fmt.Sprintf("  %-26s%-26s%s", c[0], c[1], c[2])
@@ -489,12 +675,30 @@ func (m model) renderAgentHub(width, height int) string {
 		} else {
 			bottom.WriteString("  " + st.dim.Render("enter to open · space to close · ctrl+x to stop") + "\n")
 		}
+	} else if o.input != "" {
+		bottom.WriteString("  enter to create · esc twice to clear · ctrl+f to find\n")
+	} else if o.cleared != "" {
+		bottom.WriteString("  Cleared · ctrl+y to restore\n")
 	} else {
-		label, _ := permLabel(m.opts.Permission)
-		bottom.WriteString("  " + permStyle(m.opts.Permission).Render(label) +
-			st.dim.Render(" · enter to open · space to reply · ctrl+r to rename · ctrl+x to stop · ? for shortcuts") + "\n")
+		hint := " · ? for shortcuts"
+		if selIdx >= 0 {
+			hint = " · enter to open · space to reply · ctrl+x to stop/remove · ? for shortcuts"
+		}
+		bottom.WriteString("  " + st.dim.Render(m.opts.Model+hint) + "\n")
 	}
 	top := b.String()
+	available := max(1, height-strings.Count(bottom.String(), "\n"))
+	lines := strings.Split(strings.TrimSuffix(top, "\n"), "\n")
+	if len(lines) > available && height > 0 {
+		end := available
+		for i, line := range lines {
+			if strings.HasPrefix(stripANSI(line), "❯ ") {
+				end = max(end, i+1)
+				break
+			}
+		}
+		top = strings.Join(lines[end-available:end], "\n") + "\n"
+	}
 	pad := height - strings.Count(top, "\n") - strings.Count(bottom.String(), "\n")
 	if pad < 0 {
 		pad = 0
@@ -620,6 +824,7 @@ func (m *model) handleHubReply(msg tea.KeyMsg, flat []int) (tea.Cmd, bool) {
 func (m *model) replyToSession(h hubSession, text string) tea.Cmd {
 	if h.Current {
 		// The operator's own session: the reply is the next turn here.
+		m.hubPreferences = m.overlay.hubPreferences
 		m.overlay = nil
 		m.viewMain()
 		if m.running {

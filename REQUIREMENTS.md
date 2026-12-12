@@ -103,3 +103,5 @@ Newest additions are at the end of each section.
 | P31 | Use the authenticated OnlyBash TUI in tmux in /root/python_projects/agt to delegate a repository study and produce a report. | ✅ (subagents inspected; quota interrupted model synthesis; Codex finished report) |
 | P32 | Keep the OnlyBash input cursor steady. | ✅ |
 | P33 | Open the selected agents hub session with either Enter or Right. | ✅ |
+| P34 | Study Claude Code agents hub interaction in tmux and match its keyboard behavior, including double Ctrl+C. | ✅ |
+| P35 | Match the goal-set UI and show the correct goal state after model failures. | ✅ |
