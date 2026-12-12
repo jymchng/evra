@@ -15,6 +15,9 @@ Use `/model` to change the current agent and remember that provider and model fo
 
 With `-p`, the prompt argument comes first and piped text follows on a new line. The final assistant text goes to stdout. A failed turn returns a nonzero exit status. Use `--max-budget-usd` with a positive amount to cap the cost of a print-mode task.
 
+`onlybash --disable-slash-commands` turns the command menu, slash commands
+and skills off: text starting with `/` is sent to the model as typed.
+
 ## Working with a goal
 
 Enter a condition you can verify. The confirmation appears immediately below the command.

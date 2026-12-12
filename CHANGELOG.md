@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--disable-slash-commands` turns off the command menu, slash commands and skills.
+
 - `--effort low|medium|high|xhigh|max` sets the reasoning effort sent to the provider.
 
 - `--fork-session` and `--no-session-persistence` work as in Claude Code.
