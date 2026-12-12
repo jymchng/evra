@@ -52,8 +52,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var toolsFlag optionalString
 	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP bool
 	var mcpConfigs stringList
-	var worktree worktreeFlag
-	var settingsArg string
+	var worktree optionalValue
+	var settingsArg, debugFile string
+	var debugFlag optionalValue
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -75,6 +76,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&replayUser, "replay-user-messages", false, "with stream-json input and output: echo each user message back")
 		fs.BoolVar(&noPersistence, "no-session-persistence", false, "with --print: keep nothing to resume")
 		fs.BoolVar(&forkSession, "fork-session", false, "with --resume or --continue: continue in a new session, leaving the original as it was")
+		fs.Var(&debugFlag, "debug", "write API calls and events to ~/.onlybash/debug/; --debug=api,events or --debug='!events' filters")
+		fs.Var(&debugFlag, "d", "short for --debug")
+		fs.StringVar(&debugFile, "debug-file", "", "write the debug log to this file (turns --debug on)")
 		fs.StringVar(&settingsArg, "settings", "", "a settings file or JSON string for this conversation: model, provider and permissions (allow, deny, defaultMode, additionalDirectories)")
 		fs.Var(&worktree, "worktree", "work in a new git worktree (.onlybash/worktrees/NAME, branch worktree-NAME); NAME is optional")
 		fs.Var(&worktree, "w", "short for --worktree")
@@ -231,6 +235,15 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		if printResult && strings.TrimSpace(prompt) == "" {
 			return fail(stderr, fmt.Errorf("input must be provided either through stdin or as a prompt argument when using --print"))
 		}
+	}
+	if debugFlag.set || debugFile != "" {
+		debugSpec = debugFlag.name
+		path, closeLog, err := openDebugLog(debugFile)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		defer closeLog()
+		fmt.Fprintf(stderr, "Debug log: %s\n", path)
 	}
 	if settingsArg != "" {
 		extra, err := config.ParseSettingsArg(settingsArg)

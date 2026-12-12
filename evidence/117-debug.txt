@@ -1,0 +1,21 @@
+# --debug / --debug-file (P36), stub provider, 2026-12-12
+$ onlybash -p --debug "say hi"
+Done.
+→ exit 0
+Debug log: <tmp>/home/.onlybash/debug/20261212-105749.log
+$ head -8 <debug log>  (12 lines)
+10:57:49.689 [api] GET /v1/runtime/info → 200 in 3 ms
+10:57:49.691 [api] POST /v1/agents → 201 in 1 ms
+10:57:49.692 [api] GET /v1/agents/agt_mxk8rh8b103bc999f1650fdf → 200 in 0 ms
+10:57:49.694 [api] POST /v1/agents/agt_mxk8rh8b103bc999f1650fdf/tasks → 202 in 1 ms
+10:57:49.993 [events] {"event_id":"evt_mxk8rh8rf8eb029d8804aaa0","task_id":"tsk_mxk8rh8d2edc035d7d6924f3","session_id":"ses_mxk8rh8d247ee38f50f23b49","seq":1,"t
+10:57:49.993 [events] {"event_id":"evt_mxk8rh8tc45240a896dcbed8","task_id":"tsk_mxk8rh8d2edc035d7d6924f3","session_id":"ses_mxk8rh8d247ee38f50f23b49","seq":2,"t
+10:57:49.993 [events] {"event_id":"evt_mxk8rh8xb7b078e87372e28b","task_id":"tsk_mxk8rh8d2edc035d7d6924f3","session_id":"ses_mxk8rh8d247ee38f50f23b49","seq":3,"t
+10:57:49.993 [events] {"event_id":"evt_mxk8rh8x03147250dc6bcd04","task_id":"tsk_mxk8rh8d2edc035d7d6924f3","session_id":"ses_mxk8rh8d247ee38f50f23b49","seq":4,"t
+$ onlybash -p --debug-file <tmp>/only-api.log --debug=api "say hi"
+Debug log: <tmp>/only-api.log
+Done.
+→ exit 0
+$ grep -c '\[events\]' only-api.log; grep -c '\[api\]' only-api.log
+0
+5

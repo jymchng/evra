@@ -11,16 +11,17 @@ import (
 	"strings"
 )
 
-// worktreeFlag is -w/--worktree [name]: a bare flag picks a name.
-type worktreeFlag struct {
+// optionalValue is a flag whose value may be left out (-w/--worktree
+// [name], --debug [filter]): set is true either way.
+type optionalValue struct {
 	set  bool
 	name string
 }
 
-func (w *worktreeFlag) String() string   { return w.name }
-func (w *worktreeFlag) IsBoolFlag() bool { return true }
+func (w *optionalValue) String() string   { return w.name }
+func (w *optionalValue) IsBoolFlag() bool { return true }
 
-func (w *worktreeFlag) Set(v string) error {
+func (w *optionalValue) Set(v string) error {
 	w.set = true
 	if v != "true" {
 		w.name = v

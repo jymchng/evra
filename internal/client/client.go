@@ -97,11 +97,14 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
+	start := time.Now()
 	resp, err := c.http.Do(req)
 	if err != nil {
+		debugf("api", "%s %s: %v", method, path, err)
 		return err
 	}
 	defer resp.Body.Close()
+	debugf("api", "%s %s → %d in %d ms", method, path, resp.StatusCode, time.Since(start).Milliseconds())
 
 	if resp.StatusCode >= 400 {
 		return decodeError(resp)
