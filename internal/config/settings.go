@@ -725,3 +725,77 @@ func ParseSettingsArg(arg string) (*Settings, error) {
 	}
 	return &s, nil
 }
+
+// Setting sources, as Claude Code's --setting-sources names them.
+const (
+	SourceUser    = "user"
+	SourceProject = "project"
+	SourceLocal   = "local"
+)
+
+// TaskPermissions merges the permission settings that apply to a task in
+// projectDir, from the given sources (all when empty): the user's settings,
+// the project's committed .onlybash/settings.json and its uncommitted
+// settings.local.json, then managed settings, which always apply.
+//
+// A committed project file can come from anyone who can push to the
+// repository, and OnlyBash has no folder-trust prompt, so it only narrows:
+// its deny and ask rules apply, its allow rules, defaultMode and
+// additionalDirectories do not. settings.local.json is the user's own and
+// applies in full.
+func TaskPermissions(projectDir string, sources []string) *PermissionSettings {
+	use := func(s string) bool {
+		if len(sources) == 0 {
+			return true
+		}
+		for _, x := range sources {
+			if x == s {
+				return true
+			}
+		}
+		return false
+	}
+	out := &PermissionSettings{}
+	full := func(p *PermissionSettings) {
+		if p == nil {
+			return
+		}
+		out.Allow = appendNew(out.Allow, p.Allow...)
+		out.Ask = appendNew(out.Ask, p.Ask...)
+		out.Deny = appendNew(out.Deny, p.Deny...)
+		out.AdditionalDirectories = appendNew(out.AdditionalDirectories, p.AdditionalDirectories...)
+		if p.DefaultMode != "" {
+			out.DefaultMode = p.DefaultMode
+		}
+		if p.DisableBypassPermissionsMode != "" {
+			out.DisableBypassPermissionsMode = p.DisableBypassPermissionsMode
+		}
+		if p.DisableAutoMode != "" {
+			out.DisableAutoMode = p.DisableAutoMode
+		}
+	}
+	read := func(path string) *PermissionSettings {
+		s, err := readSettings(path)
+		if err != nil || s == nil {
+			return nil
+		}
+		return s.Permissions
+	}
+	if use(SourceUser) {
+		full(read(SettingsPath()))
+	}
+	if projectDir != "" {
+		dir := filepath.Join(projectDir, ProjectDir)
+		if use(SourceProject) && !samePath(filepath.Join(dir, SettingsFile), SettingsPath()) {
+			if p := read(filepath.Join(dir, SettingsFile)); p != nil {
+				out.Ask = appendNew(out.Ask, p.Ask...)
+				out.Deny = appendNew(out.Deny, p.Deny...)
+			}
+		}
+		if use(SourceLocal) {
+			full(read(filepath.Join(dir, LocalSettingsFile)))
+		}
+	}
+	full(read(ManagedSettingsPath()))
+	return out
+}

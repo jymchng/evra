@@ -46,6 +46,11 @@ Settings are layered like Claude Code's. From **highest** precedence to lowest:
    `ONLYBASH_MANAGED_SETTINGS` overrides the path.
 3. `./.onlybash/settings.local.json`: personal project settings (do not commit).
 4. `./.onlybash/settings.json`: shared project settings (commit it).
+   OnlyBash does not ask whether you trust a folder, so for permissions a
+   committed project file only narrows: its `deny` and `ask` rules apply;
+   its `allow` rules, `defaultMode` and `additionalDirectories` are ignored.
+   Put those in `settings.local.json` or your user settings.
+   `--setting-sources user,project,local` picks which files apply.
 5. `~/.onlybash/settings.json`: user settings.
 6. **Built-in provider definitions**:
    [`internal/config/defaults/providers.json`](../internal/config/defaults/providers.json),

@@ -253,3 +253,10 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 
 - main `b8cdb8d` → CI cut **v0.8.56**: `/effort`, `/add-dir`, `/copy`, `/context`, `/permissions`. Installed locally (daemon not running); `onlybash doctor` → no issues.
 - P36 remaining (all recorded above): `--setting-sources` and the project-settings fix (need the owner's trust decision); `/context` per-category split; editable `/permissions` sheet; `/rewind`, `/resume` picker inside the TUI, `/branch`/`/fork`, `/btw`, `/recap`, `/theme`, `/statusline`, `/keybindings`, `/init`, `/diff`; animation timing beyond `evidence/89-working-animation.txt`.
+
+### 2026-12-12 — project settings per task, `--setting-sources`
+
+- Trust decision taken (owner did not answer; the safe option, reversible): committed `.onlybash/settings.json` contributes only deny/ask rules; `settings.local.json` and user settings apply in full; managed settings always apply. `config.TaskPermissions`, `TestTaskPermissionsTrustAndSources`.
+- The daemon now reads permission settings from the task's `project_dir` (was: the daemon's working directory).
+- `--setting-sources user,project,local` (metadata `setting_sources`), error text as Claude Code's. Live via gpt-6-luna: `evidence/120-setting-sources.txt` — a project denying Bash blocks bash (its `allow Bash(*)` and `defaultMode: bypassPermissions` ignored); `--setting-sources user` drops the deny and bash runs.
+

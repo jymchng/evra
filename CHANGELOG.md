@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--setting-sources` limits which settings files supply permissions.
+- Fixed: the daemon read project permission settings from its own working
+  directory; it now reads the task's project. A committed project
+  `settings.json` only narrows permissions (deny and ask rules); allow
+  rules, `defaultMode` and `additionalDirectories` come from
+  `settings.local.json` or user settings.
+
 - `/permissions` lists the permission rules in effect.
 
 - `/context` shows a grid of the context in use, as in Claude Code.

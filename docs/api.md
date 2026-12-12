@@ -350,6 +350,11 @@ Task metadata `mcp_config` (a JSON object of name → server config) adds MCP
 servers for the task, scope `dynamic`, replacing same-named ones;
 `strict_mcp_config: "true"` drops every configured server first.
 
+Task metadata `setting_sources` (comma-separated `user`, `project`,
+`local`) limits which settings files supply the task's permission settings.
+The daemon reads project settings from the task's `project_dir`, not from
+its own working directory.
+
 Task metadata `permission_prompt_tool` names an MCP tool that decides
 permission prompts for the task (Claude Code's contract: input
 `{"tool_name", "input"}`, answer `{"behavior": "allow"|"deny", "message"}`).
