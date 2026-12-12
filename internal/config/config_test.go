@@ -283,3 +283,17 @@ func TestBuiltinProvidersParse(t *testing.T) {
 		t.Fatal("alias claude does not resolve")
 	}
 }
+
+func TestRememberModelSelection(t *testing.T) {
+	t.Setenv("ONLYBASH_HOME", t.TempDir())
+	if err := SetSetting("env.PROJECT_NAME", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetModelSelection("test-provider", "123"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readSettings(SettingsPath())
+	if err != nil || got.Provider != "test-provider" || got.Model != "123" || got.Env["PROJECT_NAME"] != "test" {
+		t.Fatalf("unexpected saved selection: %+v, %v", got, err)
+	}
+}

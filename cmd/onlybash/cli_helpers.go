@@ -223,7 +223,7 @@ func ensureAgent(ctx context.Context, c *client.Client, agentRef, model, provide
 	if agentRef != "" {
 		return resolveAgent(ctx, c, agentRef)
 	}
-	if model == "" {
+	if model == "" && (provider == "" || strings.EqualFold(provider, defaultProvider())) {
 		model = defaultModel()
 	}
 	if provider == "" {

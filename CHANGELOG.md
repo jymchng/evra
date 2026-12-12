@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Choosing a model with `/model` saves the provider and model for future conversations.
+
 - `onlybash stop <session_id>` and `onlybash kill <session_id>` stop work in that session and retain its transcript for resume.
 - The ChatGPT model picker follows Codex account visibility and priority when listing models and choosing an automatic default.
 

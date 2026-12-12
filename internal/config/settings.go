@@ -560,14 +560,6 @@ func SetSetting(key, value string) error { return setSettingAt(SettingsPath(), k
 
 // setSettingAt is SetSetting for any settings file.
 func setSettingAt(path, key, value string) error {
-	raw := map[string]any{}
-	if data, err := os.ReadFile(path); err == nil {
-		if err := json.Unmarshal(data, &raw); err != nil {
-			return fmt.Errorf("settings %s: %w", path, err)
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
 	parts := splitKey(key)
 	if len(parts) == 0 || parts[0] == "" {
 		return errors.New("empty key")
@@ -580,7 +572,31 @@ func setSettingAt(path, key, value string) error {
 			val = parsed
 		}
 	}
-	setPath(raw, parts, val, value == "")
+	return editSettingsAt(path, key, func(raw map[string]any) {
+		setPath(raw, parts, val, value == "")
+	})
+}
+
+// SetModelSelection saves both identifiers together, including numeric-looking model names.
+func SetModelSelection(provider, model string) error {
+	return editSettingsAt(SettingsPath(), "model selection", func(raw map[string]any) {
+		raw["provider"], raw["model"] = provider, model
+	})
+}
+
+func editSettingsAt(path, key string, edit func(map[string]any)) error {
+	raw := map[string]any{}
+	if data, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(data, &raw); err != nil {
+			return fmt.Errorf("settings %s: %w", path, err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if raw == nil {
+		raw = make(map[string]any)
+	}
+	edit(raw)
 
 	data, err := json.MarshalIndent(raw, "", "  ")
 	if err != nil {
@@ -593,11 +609,20 @@ func setSettingAt(path, key, value string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".settings-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	defer os.Remove(tmp.Name())
+	_, writeErr := tmp.Write(append(data, '\n'))
+	closeErr := tmp.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // splitKey splits on dots, keeping the name after env. or headers. whole
