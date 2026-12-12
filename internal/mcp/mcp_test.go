@@ -230,3 +230,22 @@ func TestConfigHelpers(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestParseConfigArg(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "m.json"), []byte(`{"mcpServers":{"a":{"command":"x"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := ParseConfigArg("m.json", dir); err != nil || s["a"].Command != "x" {
+		t.Fatalf("file: %v %v", s, err)
+	}
+	if s, err := ParseConfigArg(`{"mcpServers":{"b":{"type":"http","url":"http://h"}}}`, dir); err != nil || s["b"].URL != "http://h" {
+		t.Fatalf("json: %v %v", s, err)
+	}
+	if _, err := ParseConfigArg("/no/such.json", dir); err == nil || !strings.Contains(err.Error(), "MCP config file not found: /no/such.json") {
+		t.Fatalf("missing: %v", err)
+	}
+	if _, err := ParseConfigArg(`{"bad":1}`, dir); err == nil || !strings.Contains(err.Error(), "mcpServers") {
+		t.Fatalf("bad: %v", err)
+	}
+}

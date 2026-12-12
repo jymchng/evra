@@ -213,3 +213,18 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - `--session-id` followed: same messages for an invalid or used id; the UUID becomes the session id (`evidence/107-session-id.txt`, `TestTaskNewSessionID`).
 - `--add-dir` followed: the read is refused without it and works with it; the system prompt names the extra folders (`evidence/106-add-dir.txt`).
 
+
+### 2026-12-12 — v0.8.53 released and installed
+
+- main `1812174` → CI cut **v0.8.53** (output/input stream-json, `--json-schema`, `--system-prompt`/`--append-system-prompt`, `--max-turns`, `--allowed-tools`/`--disallowed-tools`, `--fallback-model`, `--add-dir`, `--session-id`). Every dev merge was green in CI.
+- Installed locally: `onlybash update` → `onlybash 0.8.53 (commit 1812174…)`; the user's daemon was not running, so nothing was interrupted.
+- P36 gap audit (`claude --help` 2.1.346 vs `onlybash chat -h`), flags still missing:
+  - done since: `--tools`, `--include-partial-messages`, `--replay-user-messages` (`evidence/108-partial-replay-tools.txt`, `TestToolsMetadataLimitsBuiltins`, `TestPrintJSONPartialAndReplay`).
+  - done since: `--fork-session`, `--no-session-persistence` (`evidence/109-fork-no-persistence.txt`, `TestExecutorNoSessionPersistence`).
+  - done since: `-w`/`--worktree` (`evidence/115-worktree.txt`, `TestCreateWorktree`).
+  - done since: commands `doctor` and `rm` (`evidence/113-doctor.txt`, `evidence/114-rm.txt`, `TestDoctorReportsBrokenSettings`, `TestRmRefusesWorkingAndRemovesFinished`).
+  - done since: `--mcp-config`/`--strict-mcp-config` (`evidence/112-mcp-config.txt`, `TestRunEntriesMCPConfig`, `TestParseConfigArg`).
+  - done since: `--disable-slash-commands` (`evidence/111-disable-slash-commands.txt`, `TestDisableSlashCommands`, `TestDisableSkillsRemovesSkillTool`).
+  - done since: `--effort` (`evidence/110-effort.txt`, `TestEffortInRequests`).
+  - local and portable, to do: `--settings`, `--setting-sources`, `--debug`, `--bare`, `--permission-prompt-tool`.
+  - tied to Anthropic's account, cloud or apps, no OnlyBash counterpart: `--chrome`, `--cloud`, `--desktop`, `--teleport`, `--remote-control*`, `--ide`, `--betas`, `--allow-account-switch`, `--from-pr`, `--plugin-url`, `gateway`, `setup-token`, `ultrareview`, `accept-program`.

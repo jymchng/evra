@@ -326,6 +326,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 			MaxTokens:   outputCap(&cfg, e.maxTokensPerTurn),
 			Temperature: e.temperature,
 			Cache:       promptCache(&cfg),
+			Effort:      taskEffort(&cfg),
 		}
 		resp, err := completeCapped(runCtx, cfg.Provider, &req)
 		if err != nil && isContextOverflow(err) && runCtx.Err() == nil {
@@ -1320,4 +1321,16 @@ func (e *EngineImpl) startParallel(ctx context.Context, cfg *Config, st *runStat
 		}(c)
 	}
 	return out
+}
+
+// taskEffort is the task's reasoning effort (metadata effort, --effort).
+func taskEffort(cfg *Config) string {
+	if cfg.Task == nil {
+		return ""
+	}
+	switch e := cfg.Task.Metadata["effort"]; e {
+	case "low", "medium", "high", "xhigh", "max":
+		return e
+	}
+	return ""
 }

@@ -29,6 +29,8 @@ can call. Each row links to the guide that explains it. `onlybash <command>
 | `onlybash status` / `restart` | The per-user daemon: state, or restart with a new binary or settings | [OPERATIONS.md](OPERATIONS.md) |
 | `onlybash stop [ID]` | Stop a session's work, or the daemon with no id | [OPERATIONS.md](OPERATIONS.md) |
 | `onlybash kill ID` | Stop a session and keep its conversation | [OPERATIONS.md](OPERATIONS.md) |
+| `onlybash doctor` | Check the installation: version, settings files (each parsed), daemon, default provider's credentials and API reachability; exits 1 when it finds issues | — |
+| `onlybash rm ID\|NAME` | Take a finished background session off the `agents` list; the conversation is kept for `--resume`. A session still working is refused | — |
 | `onlybash logs [ID\|NAME]` | A session's recent conversation (by id or part of its name), or the daemon log with no session | [OPERATIONS.md](OPERATIONS.md) |
 | `onlybash update [--check]` | Install the latest release | [README](../README.md) |
 | `onlybash version`, `help` | Build information, usage | |
@@ -56,6 +58,16 @@ Accepted by `onlybash` and `onlybash chat`:
 | `--system-prompt TEXT` | Replace OnlyBash's system prompt for this conversation (project instructions and notes still follow) |
 | `--append-system-prompt TEXT` | Add text to the end of the system prompt |
 | `--json-schema SCHEMA` | With `-p`: the result must match this JSON Schema object; the agent delivers it through a `structured_output` tool, JSON output adds `structured_output` |
+| `-w`, `--worktree [NAME]` | Work in a git worktree at `.onlybash/worktrees/NAME` on branch `worktree-NAME` (created from HEAD, or reused); NAME is generated when left out |
+| `--mcp-config JSON\|FILE` | MCP servers for this conversation, `{"mcpServers": {…}}` as a JSON string or file (repeatable); they win over same-named configured servers |
+| `--strict-mcp-config` | Use only the `--mcp-config` servers |
+| `--disable-slash-commands` | No command menu or slash commands (text starting with `/` goes to the model) and no skills |
+| `--effort LEVEL` | Reasoning effort for each turn: `low`, `medium`, `high`, `xhigh`, `max`. Anthropic gets `output_config.effort`; OpenAI-compatible `reasoning_effort` and ChatGPT `reasoning.effort` get low/medium/high (xhigh and max send high) |
+| `--tools LIST` | Built-in tools to offer: `""` for none, `default` for all, or names (`Bash,Edit,Read`); MCP tools stay |
+| `--include-partial-messages` | With `-p --output-format stream-json`: also print text as `stream_event` objects (`message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_stop`) |
+| `--replay-user-messages` | With stream-json input and output: echo each user line back with `isReplay: true` |
+| `--fork-session` | With `--resume`/`--continue`: continue in a new session with a copy of the conversation; the original is left as it was |
+| `--no-session-persistence` | With `-p`: the daemon deletes the session and its folder after the run, so it can't be resumed |
 | `--session-id UUID` | Start the conversation under this session id (a UUID not in use) |
 | `--add-dir DIR` | Another folder the file tools may use (repeatable), as `permissions.additionalDirectories` |
 | `--fallback-model MODELS` | Models to try in order (comma separated) when a turn's model is rate limited or failing |

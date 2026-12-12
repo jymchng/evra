@@ -37,6 +37,8 @@ type openAIRequest struct {
 	MaxTokens   int             `json:"max_completion_tokens,omitempty"`
 	Temperature float64         `json:"temperature,omitempty"`
 	Stop        []string        `json:"stop,omitempty"`
+	// ReasoningEffort is low, medium or high (reasoning models).
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 	// PromptCacheKey routes requests of one conversation to the same cache
 	// (OpenAI, Azure).
 	PromptCacheKey string `json:"prompt_cache_key,omitempty"`
@@ -191,9 +193,10 @@ func (o *OpenAI) buildRequest(req Request) openAIRequest {
 		modelName = o.cfg.Model
 	}
 	out := openAIRequest{
-		Model:       modelName,
-		Temperature: req.Temperature,
-		Stop:        req.Stop,
+		Model:           modelName,
+		Temperature:     req.Temperature,
+		Stop:            req.Stop,
+		ReasoningEffort: OpenAIEffort(req.Effort),
 	}
 	if req.MaxTokens > 0 {
 		out.MaxTokens = req.MaxTokens

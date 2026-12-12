@@ -1,0 +1,24 @@
+# --fork-session and --no-session-persistence (P36), stub provider, 2026-12-12
+# Claude Code 2.1.346 ignores --fork-session without --resume/--continue, and --no-session-persistence outside --print; OnlyBash does the same.
+$ onlybash -p --output-format json "first message"   → session ses_mxk7ok00d697a15b70380894
+$ onlybash -p -r ses_mxk7ok00d697a15b70380894 --fork-session --output-format json "second message"   → session ses_mxk7okec7f2cc602879858ea
+$ onlybash logs ses_mxk7ok00d697a15b70380894   (the original is unchanged)
+❯ first message
+
+● Done.
+
+$ onlybash logs ses_mxk7okec7f2cc602879858ea   (the fork has both)
+❯ first message
+
+● Done.
+
+❯ second message
+
+● Done.
+
+$ onlybash -p --no-session-persistence --output-format json throwaway   → session ses_mxk7okx64508c40da49474cf
+$ onlybash logs ses_mxk7okx64508c40da49474cf
+onlybash: no session matching "ses_mxk7okx64508c40da49474cf". Run 'onlybash agents' to list sessions
+→ exit 1
+$ ls sessions/ses_mxk7okx64508c40da49474cf
+ls: cannot access '<tmp>/home/.onlybash/sessions/ses_mxk7okx64508c40da49474cf': No such file or directory

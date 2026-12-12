@@ -343,6 +343,23 @@ Task metadata `new_session_id: "true"` with a `session_id` that is a UUID
 not in use creates the session under that id (`onlybash --session-id`); a
 non-UUID is refused with 422 and an id in use with 409.
 
+Task metadata `no_session_persistence: "true"` on a top-level task makes the
+daemon delete the session record and its folder when the run ends.
+
+Task metadata `mcp_config` (a JSON object of name → server config) adds MCP
+servers for the task, scope `dynamic`, replacing same-named ones;
+`strict_mcp_config: "true"` drops every configured server first.
+
+Task metadata `disable_skills: "true"` removes the `skill` tool
+(`--disable-slash-commands`).
+
+Task metadata `effort` (`low`…`max`) sets the reasoning effort of every
+model call in the task.
+
+Task metadata `tools` limits the built-in tools offered: `none`, or tool
+names (Claude Code or OnlyBash names, comma or space separated). MCP tools,
+`finish` and `structured_output` always stay.
+
 Task metadata `add_dirs` (absolute folders, one per line) adds folders the
 file tools may use for that task, like `permissions.additionalDirectories`;
 the system prompt names them.

@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `-w`/`--worktree [NAME]` starts the conversation in its own git worktree, as in Claude Code.
+
+- `onlybash doctor` checks the installation, and `onlybash rm` takes a finished background session off the list, as in Claude Code.
+- Global flags after a session id (`onlybash logs ID --server URL`) are read correctly for `rm` and `logs`.
+
+- `--mcp-config` and `--strict-mcp-config` give a conversation its own MCP servers.
+
+- `--disable-slash-commands` turns off the command menu, slash commands and skills.
+
+- `--effort low|medium|high|xhigh|max` sets the reasoning effort sent to the provider.
+
+- `--fork-session` and `--no-session-persistence` work as in Claude Code.
+
+- `--tools`, `--include-partial-messages` and `--replay-user-messages` work as in Claude Code.
+
 - `--session-id UUID` starts a conversation under that id, refusing an invalid or used one as Claude Code does.
 
 - `--add-dir DIR` lets the file tools use another folder for the conversation, and the system prompt names the folders.

@@ -118,3 +118,31 @@ func TestUserMessageText(t *testing.T) {
 		t.Error("bad line accepted")
 	}
 }
+
+func TestPrintJSONPartialAndReplay(t *testing.T) {
+	var buf bytes.Buffer
+	opts := Options{Out: &buf, OutputFormat: "stream-json", Model: "m", PartialMessages: true,
+		replay: map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "hi"}}}
+	if err := printJSON(context.Background(), opts, "tsk_1", fakeStream(
+		&core.Event{Type: "model.delta", SessionID: "ses_1", Data: map[string]any{"text": "one", "turn": 1.0}},
+		&core.Event{Type: "model.delta", Data: map[string]any{"text": " two", "turn": 1.0}},
+		&core.Event{Type: "task.completed", Data: map[string]any{"output": "one two", "turn": 1.0}},
+	)); err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, o := range jsonLines(t, buf.String()) {
+		k := o["type"].(string)
+		if ev, ok := o["event"].(map[string]any); ok {
+			k = ev["type"].(string)
+		}
+		if o["isReplay"] == true {
+			k += "(replay)"
+		}
+		kinds = append(kinds, k)
+	}
+	want := "system,user(replay),message_start,content_block_start,content_block_delta,content_block_delta,assistant,content_block_stop,message_stop,result"
+	if got := strings.Join(kinds, ","); got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}

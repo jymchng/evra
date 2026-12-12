@@ -1291,3 +1291,38 @@ func TestRunStructuredOutput(t *testing.T) {
 		t.Fatalf("structured_output %v", done.Data)
 	}
 }
+
+func TestToolsMetadataLimitsBuiltins(t *testing.T) {
+	t.Parallel()
+	for spec, want := range map[string][]string{"Bash,Read": {"bash", "read"}, "none": {}} {
+		run := newTestRun(t, textTurn("ok", model.Usage{InputTokens: 1, OutputTokens: 1}))
+		run.cfg.Task.Metadata = map[string]string{"tools": spec}
+		if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, s := range run.script.requests[0].Tools {
+			if s.Name != "finish" {
+				got = append(got, s.Name)
+			}
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("--tools %q offered %v, want %v", spec, got, want)
+		}
+	}
+}
+
+func TestDisableSkillsRemovesSkillTool(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("ok", model.Usage{InputTokens: 1, OutputTokens: 1}))
+	run.cfg.Skills = testSkills(t)
+	run.cfg.Task.Metadata = map[string]string{"disable_skills": "true"}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range run.script.requests[0].Tools {
+		if s.Name == "skill" {
+			t.Fatal("skill tool offered")
+		}
+	}
+}

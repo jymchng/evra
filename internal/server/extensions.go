@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 
 	"github.com/jymchng/onlybash/internal/api"
 	"github.com/jymchng/onlybash/internal/config"
@@ -65,11 +66,11 @@ func serverDir(projectDir string) string {
 
 // forRun returns the skills and MCP tools for a run. Failures never stop
 // the run: a broken skill or server is simply absent (GET /v1/mcp says why).
-func (x *extensions) forRun(ctx context.Context, rawDir string) ([]skills.Skill, []runtime.ExternalTool) {
+func (x *extensions) forRun(ctx context.Context, rawDir string, md map[string]string) ([]skills.Skill, []runtime.ExternalTool) {
 	dir := x.projectDir(rawDir)
 	found, _ := x.skills(dir)
-	entries, err := config.MCPEntries(dir)
-	if err != nil || len(entries) == 0 {
+	entries := runEntries(dir, md)
+	if len(entries) == 0 {
 		return found, nil
 	}
 	bound, _ := x.mcp.Tools(ctx, entries, serverDir(dir))
@@ -134,6 +135,43 @@ func (x *extensions) close() error { return x.mcp.Close() }
 // the MCP servers it started.
 func LocalExtensions(ctx context.Context, version, projectDir string) ([]skills.Skill, []runtime.ExternalTool, func() error) {
 	x := newExtensions(version, true)
-	found, tools := x.forRun(ctx, projectDir)
+	found, tools := x.forRun(ctx, projectDir, nil)
 	return found, tools, x.close
+}
+
+func sortedKeys(m map[string]mcp.ServerConfig) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// runEntries is the MCP servers for a run: the configured ones (none under
+// strict_mcp_config) and the task's mcp_config servers (--mcp-config),
+// which win over same-named ones.
+func runEntries(dir string, md map[string]string) []mcp.Entry {
+	var entries []mcp.Entry
+	if md["strict_mcp_config"] != "true" {
+		entries, _ = config.MCPEntries(dir)
+	}
+	raw := md["mcp_config"]
+	if raw == "" {
+		return entries
+	}
+	var extra map[string]mcp.ServerConfig
+	if json.Unmarshal([]byte(raw), &extra) != nil {
+		return entries
+	}
+	kept := entries[:0]
+	for _, e := range entries {
+		if _, dup := extra[e.Name]; !dup {
+			kept = append(kept, e)
+		}
+	}
+	for _, name := range sortedKeys(extra) {
+		kept = append(kept, mcp.Entry{Name: name, Scope: mcp.ScopeDynamic, Config: extra[name]})
+	}
+	return kept
 }

@@ -591,7 +591,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			// A command typed with arguments ("/compact focus on X") closes
 			// the menu, so it is recognised here.
-			if name, args, ok := parseSlashLine(text, m.skillCmds...); ok && args != "" {
+			if name, args, ok := m.slashLine(text); ok && args != "" {
 				m.input.Reset()
 				m.pasteHead = nil
 				return m, m.execCommandArgs(name, args)
@@ -881,7 +881,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// The command menu tracks any input that starts with "/", so it also opens
 	// when the field was not already empty.
-	if v := strings.TrimSpace(m.input.Value()); strings.HasPrefix(v, "/") && !strings.Contains(v, " ") {
+	if v := strings.TrimSpace(m.input.Value()); !m.opts.DisableSlashCommands && strings.HasPrefix(v, "/") && !strings.Contains(v, " ") {
 		if !m.menuOpen {
 			m.menuSel = 0
 		}

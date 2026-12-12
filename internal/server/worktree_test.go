@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/mcp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -149,5 +150,30 @@ func TestTaskPermissionRulesMergeMetadata(t *testing.T) {
 	}
 	if got := taskPermissionRules(&core.Task{}); got != nil && (len(got.Allow)+len(got.Deny)) > 0 {
 		t.Fatalf("no metadata, rules %+v", got)
+	}
+}
+
+func TestRunEntriesMCPConfig(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ONLYBASH_HOME", filepath.Join(home, ".onlybash"))
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".mcp.json"), []byte(`{"mcpServers":{"proj":{"command":"p"},"dup":{"command":"old"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	extra := `{"dup":{"command":"new"},"mine":{"command":"m"}}`
+	names := func(es []mcp.Entry) string {
+		var out []string
+		for _, e := range es {
+			out = append(out, e.Name+":"+string(e.Scope)+":"+e.Config.Command)
+		}
+		return strings.Join(out, ",")
+	}
+	got := names(runEntries(dir, map[string]string{"mcp_config": extra}))
+	if !strings.Contains(got, "dup:dynamic:new") || !strings.Contains(got, "mine:dynamic:m") || strings.Contains(got, "old") {
+		t.Fatalf("merged: %s", got)
+	}
+	if got := names(runEntries(dir, map[string]string{"mcp_config": extra, "strict_mcp_config": "true"})); got != "dup:dynamic:new,mine:dynamic:m" {
+		t.Fatalf("strict: %s", got)
 	}
 }

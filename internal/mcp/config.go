@@ -51,7 +51,36 @@ const (
 	ScopeLocal   Scope = "local"
 	ScopeProject Scope = "project"
 	ScopeUser    Scope = "user"
+	// ScopeDynamic is a server given for one conversation (--mcp-config).
+	ScopeDynamic Scope = "dynamic"
 )
+
+// ParseConfigArg reads one --mcp-config value: a JSON string, or the path
+// of a file holding {"mcpServers": {...}}. Relative paths resolve from dir.
+func ParseConfigArg(arg, dir string) (map[string]ServerConfig, error) {
+	data := []byte(strings.TrimSpace(arg))
+	if len(data) == 0 || data[0] != '{' {
+		path := arg
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dir, path)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("MCP config file not found: %s", path)
+		}
+		data = b
+	}
+	var f struct {
+		MCPServers *map[string]ServerConfig `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, fmt.Errorf("mcpServers: %v", err)
+	}
+	if f.MCPServers == nil {
+		return nil, fmt.Errorf("mcpServers: expected an object of servers")
+	}
+	return *f.MCPServers, nil
+}
 
 // ServerConfig is one server entry.
 type ServerConfig struct {

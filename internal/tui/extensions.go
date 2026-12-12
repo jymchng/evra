@@ -58,6 +58,24 @@ func taskMetadata(o Options) map[string]string {
 	if o.JSONSchema != "" {
 		md["json_schema"] = o.JSONSchema
 	}
+	if o.MCPConfig != "" {
+		md["mcp_config"] = o.MCPConfig
+	}
+	if o.StrictMCPConfig {
+		md["strict_mcp_config"] = "true"
+	}
+	if o.DisableSlashCommands {
+		md["disable_skills"] = "true"
+	}
+	if o.Effort != "" {
+		md["effort"] = o.Effort
+	}
+	if o.NoPersistence {
+		md["no_session_persistence"] = "true"
+	}
+	if o.Tools != "" {
+		md["tools"] = o.Tools
+	}
 	if o.NewSession {
 		md["new_session_id"] = "true"
 	}

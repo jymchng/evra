@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/jymchng/onlybash/internal/mcp"
 	"io"
 	"math"
 	"os"
@@ -44,10 +45,14 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var name string
 	var printResult, allowBypass, verbose bool
 	outputFormat, inputFormat := "text", "text"
-	var systemPrompt, appendSystemPrompt, fallbackModel, jsonSchema, newSessionID string
+	var systemPrompt, appendSystemPrompt, fallbackModel, jsonSchema, newSessionID, effort string
 	var maxTurns int
 	var allowedTools, disallowedTools toolRuleList
 	var addDirs dirList
+	var toolsFlag optionalString
+	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP bool
+	var mcpConfigs stringList
+	var worktree worktreeFlag
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -65,6 +70,17 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&jsonSchema, "json-schema", "", "with --print: a JSON Schema (an object) the result must match")
 		fs.StringVar(&fallbackModel, "fallback-model", "", "models to try, in order, when the model is rate limited or failing (comma separated)")
 		fs.StringVar(&newSessionID, "session-id", "", "use this UUID as the new conversation's session id")
+		fs.BoolVar(&partialMessages, "include-partial-messages", false, "with --print --output-format=stream-json: also print text as it arrives")
+		fs.BoolVar(&replayUser, "replay-user-messages", false, "with stream-json input and output: echo each user message back")
+		fs.BoolVar(&noPersistence, "no-session-persistence", false, "with --print: keep nothing to resume")
+		fs.BoolVar(&forkSession, "fork-session", false, "with --resume or --continue: continue in a new session, leaving the original as it was")
+		fs.Var(&worktree, "worktree", "work in a new git worktree (.onlybash/worktrees/NAME, branch worktree-NAME); NAME is optional")
+		fs.Var(&worktree, "w", "short for --worktree")
+		fs.Var(&mcpConfigs, "mcp-config", "MCP servers for this conversation: a JSON string or file with {\"mcpServers\": …} (repeatable)")
+		fs.BoolVar(&strictMCP, "strict-mcp-config", false, "use only the --mcp-config servers, ignoring every other MCP configuration")
+		fs.BoolVar(&noSlash, "disable-slash-commands", false, "turn off slash commands and skills: text starting with / goes to the model")
+		fs.StringVar(&effort, "effort", "", "reasoning effort for the conversation: low, medium, high, xhigh or max")
+		fs.Var(&toolsFlag, "tools", `built-in tools to offer: "" for none, "default" for all, or names (e.g. "Bash,Edit,Read")`)
 		fs.Var(&addDirs, "add-dir", "another folder the file tools may use (repeatable)")
 		for _, n := range []string{"allowed-tools", "allowedTools"} {
 			fs.Var(&allowedTools, n, "permission rules allowed without asking, e.g. \"Bash(git *) Edit\"")
@@ -103,7 +119,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 
 	var prompt, resumeID string
 	if command != "agents" && command != "attach" {
-		args, prompt, resumeID = conversationArgs(fs, args)
+		args, prompt, resumeID = conversationArgs(fs, joinWorktreeValue(args))
 	}
 	code, ok, rest := parseFlags(fs, args, stderr)
 	if !ok {
@@ -150,6 +166,38 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "--input-format must be text or stream-json")
 	case inputFormat == "stream-json" && outputFormat != "stream-json":
 		return fail(stderr, fmt.Errorf("--input-format=stream-json requires output-format=stream-json"))
+	}
+	var mcpConfig string
+	if len(mcpConfigs) > 0 {
+		cwd, _ := os.Getwd()
+		merged := map[string]mcp.ServerConfig{}
+		var problems []string
+		for _, arg := range mcpConfigs {
+			servers, err := mcp.ParseConfigArg(arg, cwd)
+			if err != nil {
+				problems = append(problems, err.Error())
+				continue
+			}
+			for k, v := range servers {
+				merged[k] = v
+			}
+		}
+		if len(problems) > 0 {
+			return fail(stderr, fmt.Errorf("invalid MCP configuration:\n%s", strings.Join(problems, "\n")))
+		}
+		b, _ := json.Marshal(merged)
+		mcpConfig = string(b)
+	}
+	switch effort {
+	case "", "low", "medium", "high", "xhigh", "max":
+	default:
+		return usageError(stderr, "--effort must be low, medium, high, xhigh or max")
+	}
+	if partialMessages && (!printResult || outputFormat != "stream-json") {
+		return fail(stderr, fmt.Errorf("--include-partial-messages requires --print and --output-format=stream-json"))
+	}
+	if replayUser && (inputFormat != "stream-json" || outputFormat != "stream-json") {
+		return fail(stderr, fmt.Errorf("--replay-user-messages requires both --input-format=stream-json and --output-format=stream-json"))
 	}
 	if outputFormat == "stream-json" && !verbose {
 		return fail(stderr, fmt.Errorf("when using --print, --output-format=stream-json requires --verbose"))
@@ -218,6 +266,16 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	ws := *workspace
 	if ws == "" {
 		ws, _ = os.Getwd()
+	}
+	if worktree.set {
+		path, err := createWorktree(ctx, ws, worktree.name)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if err := os.Chdir(path); err != nil {
+			return fail(stderr, err)
+		}
+		ws = path
 	}
 
 	if cwd != "" {
@@ -359,6 +417,18 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		}
 		sessionID = newSessionID
 	}
+	if forkSession && sessionID != "" && command != "attach" {
+		created, err := c.CreateProjectSession(ctx, agentID, ws)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if len(entries) > 0 {
+			if err := c.PutTranscript(ctx, created.ID, map[string]any{"entries": entries}); err != nil {
+				return fail(stderr, fmt.Errorf("fork %s: %w", sessionID, err))
+			}
+		}
+		sessionID, activeTask = created.ID, ""
+	}
 	if name != "" || background {
 		originalID := sessionID
 		copyActive := background && activeTask != ""
@@ -426,35 +496,43 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	}
 
 	opts := tui.Options{
-		ResumeTask:         activeTask,
-		Attached:           command == "attach",
-		SessionTitle:       attachedName,
-		InitialPrompt:      prompt,
-		PrintResult:        printResult,
-		OutputFormat:       outputFormat,
-		InputFormat:        inputFormat,
-		SystemPrompt:       systemPrompt,
-		AppendSystemPrompt: appendSystemPrompt,
-		MaxTurns:           maxTurns,
-		AllowedTools:       allowedTools,
-		FallbackModel:      fallbackModel,
-		AddDirs:            addDirs,
-		NewSession:         newSessionID != "",
-		JSONSchema:         jsonSchema,
-		DisallowedTools:    disallowedTools,
-		MaxCost:            maxCost,
-		Execution:          execution,
-		Client:             c,
-		AgentHub:           command == "agents",
-		HubDirectory:       cwd,
-		AgentID:            agentID,
-		SessionID:          sessionID,
-		History:            entries,
-		Model:              effectiveModel,
-		Provider:           effectiveProvider,
-		Mode:               autonomy,
-		Workspace:          ws,
-		RemoteServer:       cf.server != "",
+		ResumeTask:           activeTask,
+		Attached:             command == "attach",
+		SessionTitle:         attachedName,
+		InitialPrompt:        prompt,
+		PrintResult:          printResult,
+		OutputFormat:         outputFormat,
+		InputFormat:          inputFormat,
+		SystemPrompt:         systemPrompt,
+		AppendSystemPrompt:   appendSystemPrompt,
+		MaxTurns:             maxTurns,
+		AllowedTools:         allowedTools,
+		FallbackModel:        fallbackModel,
+		AddDirs:              addDirs,
+		Tools:                toolsFlag.metadata(),
+		Effort:               effort,
+		DisableSlashCommands: noSlash,
+		MCPConfig:            mcpConfig,
+		StrictMCPConfig:      strictMCP,
+		NoPersistence:        noPersistence && printResult,
+		PartialMessages:      partialMessages,
+		ReplayUserMessages:   replayUser,
+		NewSession:           newSessionID != "",
+		JSONSchema:           jsonSchema,
+		DisallowedTools:      disallowedTools,
+		MaxCost:              maxCost,
+		Execution:            execution,
+		Client:               c,
+		AgentHub:             command == "agents",
+		HubDirectory:         cwd,
+		AgentID:              agentID,
+		SessionID:            sessionID,
+		History:              entries,
+		Model:                effectiveModel,
+		Provider:             effectiveProvider,
+		Mode:                 autonomy,
+		Workspace:            ws,
+		RemoteServer:         cf.server != "",
 		// Bypass is offered only when asked for at launch, as Claude Code.
 		Permission:  perm,
 		AllowBypass: !noBypass && (allowBypass || *skipPerms || perm == core.PermBypass),
@@ -595,3 +673,38 @@ func (l *dirList) Set(v string) error {
 
 // uuidPattern is a UUID in its canonical text form (--session-id).
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// optionalString is a flag whose empty value differs from leaving it out.
+type optionalString struct {
+	set   bool
+	value string
+}
+
+func (o *optionalString) String() string { return o.value }
+
+func (o *optionalString) Set(v string) error {
+	o.set, o.value = true, strings.TrimSpace(v)
+	return nil
+}
+
+// metadata is the --tools value for the task: "" when not limiting
+// (absent or "default"), "none" for no built-in tool, else the names.
+func (o optionalString) metadata() string {
+	switch {
+	case !o.set || o.value == "default":
+		return ""
+	case o.value == "":
+		return "none"
+	}
+	return o.value
+}
+
+// stringList is a repeatable string flag.
+type stringList []string
+
+func (l *stringList) String() string { return strings.Join(*l, " ") }
+
+func (l *stringList) Set(v string) error {
+	*l = append(*l, v)
+	return nil
+}

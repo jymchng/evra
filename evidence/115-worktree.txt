@@ -1,0 +1,14 @@
+# -w/--worktree (P36), gpt-6-luna via localhost:4000, 2026-12-12
+# Claude Code 2.1.346 on the same prompt: <repo>/.claude/worktrees/mywt · worktree-mywt; outside git: 'Can only use --worktree in a git repository, but /tmp is not a git repository.'
+$ onlybash -p -w mywt "Run pwd and git branch --show-current with bash and print both, nothing else."
+<tmp>/wtrepo2/.onlybash/worktrees/mywt
+worktree-mywt
+→ exit 0
+$ git worktree list; git branch
+<tmp>/wtrepo2                          8a8c212 [master]
+<tmp>/wtrepo2/.onlybash/worktrees/mywt 8a8c212 [worktree-mywt]
+* master
++ worktree-mywt
+$ cd /tmp && onlybash -p -w x hi
+onlybash: can only use --worktree in a git repository, but /tmp is not a git repository
+→ exit 1

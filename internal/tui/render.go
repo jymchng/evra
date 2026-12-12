@@ -38,7 +38,16 @@ type Options struct {
 	FallbackModel                 string   // comma-separated models for a failing turn
 	AddDirs                       []string // more folders for the file tools (--add-dir)
 	NewSession                    bool     // SessionID names a session to create (--session-id)
-	JSONSchema                    string   // with PrintResult: the result's JSON Schema (--json-schema)
+	Tools                         string   // --tools: "" all, "none", or the built-in tools to offer
+	PartialMessages               bool     // stream-json: also print text deltas (--include-partial-messages)
+	NoPersistence                 bool     // --no-session-persistence: the daemon deletes the session after the run
+	Effort                        string   // --effort: reasoning effort for each turn
+	DisableSlashCommands          bool     // --disable-slash-commands: no commands or skills
+	MCPConfig                     string   // --mcp-config: JSON object of extra MCP servers
+	StrictMCPConfig               bool     // --strict-mcp-config: only the MCPConfig servers
+	ReplayUserMessages            bool     // stream-json input: echo each user line (--replay-user-messages)
+	replay                        map[string]any
+	JSONSchema                    string // with PrintResult: the result's JSON Schema (--json-schema)
 	MaxCost                       float64
 	Attached                      bool // opened with onlybash attach; Ctrl+Z detaches the client
 	SessionTitle                  string

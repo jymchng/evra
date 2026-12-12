@@ -266,7 +266,42 @@ func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *too
 			}
 		}
 	}
+	// --disable-slash-commands also turns skills off.
+	if cfg.Task != nil && cfg.Task.Metadata["disable_skills"] == "true" {
+		r.remove("skill")
+	}
+	// Claude Code's --tools: only the named built-in tools are offered.
+	if cfg.Task != nil {
+		if spec, ok := cfg.Task.Metadata["tools"]; ok {
+			keepTools(r, spec)
+		}
+	}
 	return r
+}
+
+// keepTools applies a --tools list: "none" offers no built-in tool,
+// otherwise only tools named (Claude Code or OnlyBash names, comma or space
+// separated) stay. MCP tools and the tools that end a run always stay.
+func keepTools(r *toolRegistry, spec string) {
+	var names []string
+	if spec != "none" {
+		names = strings.FieldsFunc(spec, func(c rune) bool { return c == ',' || c == ' ' || c == '\n' })
+	}
+	for _, tool := range append([]string(nil), r.order...) {
+		if tool == "finish" || tool == structuredToolName || strings.HasPrefix(tool, "mcp__") {
+			continue
+		}
+		kept := false
+		for _, n := range names {
+			if ruleCovers(n, tool) || n == tool {
+				kept = true
+				break
+			}
+		}
+		if !kept {
+			r.remove(tool)
+		}
+	}
 }
 
 func modeOf(cfg *Config) core.AutonomyMode {

@@ -45,6 +45,14 @@ func printJSONEvents(ctx context.Context, opts Options, taskID string, stream *c
 	sessionID := opts.SessionID
 	turns := 0
 	var text strings.Builder // the current assistant turn's text
+	// --include-partial-messages: each turn's text also streams as
+	// Anthropic-style stream_event objects.
+	partialOpen := false
+	streamEvent := func(event map[string]any) {
+		if opts.PartialMessages {
+			emit(map[string]any{"type": "stream_event", "event": event, "session_id": sessionID, "parent_tool_use_id": nil})
+		}
+	}
 	flush := func() {
 		if text.Len() == 0 {
 			return
@@ -53,6 +61,11 @@ func printJSONEvents(ctx context.Context, opts Options, taskID string, stream *c
 			"message": map[string]any{"role": "assistant", "type": "message", "model": opts.Model,
 				"content": []any{map[string]any{"type": "text", "text": text.String()}}}})
 		text.Reset()
+		if partialOpen {
+			partialOpen = false
+			streamEvent(map[string]any{"type": "content_block_stop", "index": 0})
+			streamEvent(map[string]any{"type": "message_stop"})
+		}
 	}
 	initSent := !withInit
 	defer func() { sessionOut = sessionID }()
@@ -63,6 +76,18 @@ func printJSONEvents(ctx context.Context, opts Options, taskID string, stream *c
 		initSent = true
 		emit(map[string]any{"type": "system", "subtype": "init", "session_id": sessionID,
 			"cwd": opts.Workspace, "model": opts.Model, "permissionMode": string(opts.Permission)})
+	}
+	replayed := false
+	sendReplay := func() {
+		if replayed || opts.replay == nil {
+			return
+		}
+		replayed = true
+		line := map[string]any{"session_id": sessionID, "parent_tool_use_id": nil, "isReplay": true}
+		for k, v := range opts.replay {
+			line[k] = v
+		}
+		emit(line)
 	}
 	result := func(isError bool, subtype, res string, data map[string]any) error {
 		flush()
@@ -112,6 +137,7 @@ func printJSONEvents(ctx context.Context, opts Options, taskID string, stream *c
 			sessionID = ev.SessionID
 		}
 		sendInit()
+		sendReplay()
 		switch ev.Type {
 		case "model.delta":
 			if t, ok := ev.Data["turn"].(float64); ok && int(t) > turns {
@@ -119,6 +145,17 @@ func printJSONEvents(ctx context.Context, opts Options, taskID string, stream *c
 				turns = int(t)
 			}
 			s, _ := ev.Data["text"].(string)
+			if s != "" && !partialOpen && opts.PartialMessages {
+				partialOpen = true
+				streamEvent(map[string]any{"type": "message_start", "message": map[string]any{
+					"type": "message", "role": "assistant", "model": opts.Model, "content": []any{}}})
+				streamEvent(map[string]any{"type": "content_block_start", "index": 0,
+					"content_block": map[string]any{"type": "text", "text": ""}})
+			}
+			if s != "" {
+				streamEvent(map[string]any{"type": "content_block_delta", "index": 0,
+					"delta": map[string]any{"type": "text_delta", "text": s}})
+			}
 			text.WriteString(s)
 		case "tool.start":
 			flush()
