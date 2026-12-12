@@ -707,3 +707,21 @@ func CheckSettings(data []byte) error {
 	var s Settings
 	return decodeSettings(data, &s)
 }
+
+// ParseSettingsArg reads Claude Code's --settings value: a JSON string or
+// the path of a settings file.
+func ParseSettingsArg(arg string) (*Settings, error) {
+	data := []byte(strings.TrimSpace(arg))
+	if len(data) == 0 || data[0] != '{' {
+		b, err := os.ReadFile(arg)
+		if err != nil {
+			return nil, fmt.Errorf("settings file not found: %s", arg)
+		}
+		data = b
+	}
+	var s Settings
+	if err := decodeSettings(data, &s); err != nil {
+		return nil, fmt.Errorf("invalid --settings: %w", err)
+	}
+	return &s, nil
+}
