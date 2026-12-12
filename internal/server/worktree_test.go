@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"github.com/jymchng/onlybash/internal/core"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,5 +136,18 @@ func TestWorktreeFailureLeavesNoBranch(t *testing.T) {
 	}
 	if out, _ := git(ctx, repo, "branch", "--list", "onlybash/agent-blocked"); out != "" {
 		t.Fatalf("failed add left branch %q", out)
+	}
+}
+
+func TestTaskPermissionRulesMergeMetadata(t *testing.T) {
+	t.Setenv("ONLYBASH_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	task := &core.Task{Metadata: map[string]string{"allowed_tools": "Bash(git *)\nEdit", "disallowed_tools": "WebSearch"}}
+	r := taskPermissionRules(task)
+	if r == nil || strings.Join(r.Allow, "|") != "Bash(git *)|Edit" || strings.Join(r.Deny, "|") != "WebSearch" {
+		t.Fatalf("rules %+v", r)
+	}
+	if got := taskPermissionRules(&core.Task{}); got != nil && (len(got.Allow)+len(got.Deny)) > 0 {
+		t.Fatalf("no metadata, rules %+v", got)
 	}
 }

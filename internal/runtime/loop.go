@@ -149,6 +149,10 @@ func (e *EngineImpl) waitIfPaused(ctx context.Context) error {
 
 // runState holds per-run collaborators so the engine itself stays stateless.
 type runState struct {
+	// structured is the structured_output result (--json-schema), and
+	// nudges how often a text answer was sent back for it.
+	structured   string
+	nudges       int
 	cfg          *Config
 	exec         core.ExecutionConfig
 	ws           *Workspace
@@ -332,6 +336,20 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 				resp, err = completeCapped(runCtx, cfg.Provider, &req)
 			}
 		}
+		if err != nil && runCtx.Err() == nil && !errors.Is(err, model.ErrInvalidRequest) && !errors.Is(err, model.ErrContextOverflow) {
+			// Claude Code's --fallback-model: when the model is rate limited
+			// or failing, try the next one for this turn.
+			for _, fb := range fallbackModels(&cfg) {
+				if fb == req.Model {
+					continue
+				}
+				e.emit(&cfg, "model.fallback", map[string]any{"from": req.Model, "to": fb, "error": err.Error(), "turn": st.turn})
+				req.Model = fb
+				if resp, err = completeCapped(runCtx, cfg.Provider, &req); err == nil || runCtx.Err() != nil {
+					break
+				}
+			}
+		}
 		if err != nil {
 			if berr := e.interruption(runCtx, st); berr != nil {
 				return finalize(berr)
@@ -383,6 +401,13 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 				continue
 			}
 		}
+		if len(resp.Message.ToolCalls) == 0 && taskSchema(&cfg) != nil && st.nudges < structuredNudges {
+			// --json-schema: only structured_output delivers the result.
+			st.nudges++
+			tr.Append(TranscriptEntry{Role: model.RoleUser, Timestamp: now(),
+				Content: "Deliver the result by calling the " + structuredToolName + " tool with it as the parameters; a plain-text answer is not accepted."})
+			continue
+		}
 		if len(resp.Message.ToolCalls) == 0 {
 			result.Output = text
 			_ = tr.Save()
@@ -429,6 +454,12 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 				Name:       call.Name,
 				Timestamp:  now(),
 			})
+			if call.Name == structuredToolName && !out.IsError {
+				finished = true
+				st.structured, _ = out.Data["structured"].(string)
+				result.Output = st.structured
+				break
+			}
 			if call.Name == "finish" && !out.IsError {
 				finished = true
 				if answer, ok := out.Data["answer"].(string); ok {
@@ -546,11 +577,40 @@ func (e *EngineImpl) baseSystemPrompt(cfg *Config, st *runState, now time.Time) 
 		Model:          agentModel(cfg),
 		GitRepo:        inGitRepo(st.ws.Workspace),
 		Now:            now,
+		ExtraDirs:      cfg.ExtraDirs,
 	})
+	if cfg.Task != nil {
+		// Claude Code's --system-prompt replaces the built prompt and
+		// --append-system-prompt adds to it (task metadata, set by the CLI).
+		if sp := strings.TrimSpace(cfg.Task.Metadata["system_prompt"]); sp != "" {
+			prompt = sp + "\n"
+		}
+		if taskSchema(cfg) != nil {
+			prompt += "\nThe user wants the result in a set format: when the task is done, call " + structuredToolName + " with the result as its parameters. That call ends the run.\n"
+		}
+		if ap := strings.TrimSpace(cfg.Task.Metadata["append_system_prompt"]); ap != "" {
+			prompt += "\n" + ap + "\n"
+		}
+	}
 	if cfg.Agent != nil && cfg.Agent.SystemPrompt != "" {
 		prompt = cfg.Agent.SystemPrompt + "\n\n" + prompt
 	}
 	return prompt
+}
+
+// fallbackModels are the task's fallback models (metadata fallback_model,
+// comma separated: Claude Code's --fallback-model).
+func fallbackModels(cfg *Config) []string {
+	if cfg.Task == nil {
+		return nil
+	}
+	var out []string
+	for _, m := range strings.Split(cfg.Task.Metadata["fallback_model"], ",") {
+		if m = strings.TrimSpace(m); m != "" {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // inGitRepo reports whether dir is inside a git work tree.
@@ -947,13 +1007,22 @@ func firstLine(s string, limit int) string {
 // completionPayload is the terminal event data. It carries the output and a
 // resource snapshot so a client can render the result from the stream alone.
 func completionPayload(st *runState, output string) map[string]any {
-	return map[string]any{
-		"turn":         st.turn,
-		"output":       output,
-		"output_bytes": len(output),
-		"tokens":       st.meter.Usage().Total(),
-		"cost_usd":     st.meter.Cost(),
+	data := map[string]any{
+		"turn":          st.turn,
+		"output":        output,
+		"output_bytes":  len(output),
+		"tokens":        st.meter.Usage().Total(),
+		"input_tokens":  st.meter.Usage().InputTokens,
+		"output_tokens": st.meter.Usage().OutputTokens,
+		"cost_usd":      st.meter.Cost(),
 	}
+	if st.structured != "" {
+		var v any
+		if json.Unmarshal([]byte(st.structured), &v) == nil {
+			data["structured_output"] = v
+		}
+	}
+	return data
 }
 
 // commandPreview extracts a short, human-readable preview of a tool call so

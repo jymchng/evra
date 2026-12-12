@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--session-id UUID` starts a conversation under that id, refusing an invalid or used one as Claude Code does.
+
+- `--add-dir DIR` lets the file tools use another folder for the conversation, and the system prompt names the folders.
+
+- `onlybash -p --input-format stream-json --output-format stream-json --verbose` reads user messages from stdin, one per line, and runs each as a turn of the same session.
+
+- `onlybash -p --json-schema SCHEMA` returns a result matching the schema, delivered through a `structured_output` tool; JSON output carries `structured_output`, as in Claude Code.
+
+- `--fallback-model` names models to try when a turn's model is rate limited or failing; each switch emits a `model.fallback` event.
+
+- `--allowedTools` / `--disallowedTools` (also `--allowed-tools` / `--disallowed-tools`) add permission rules for a conversation. A deny rule naming a whole tool, from the flag or from settings, removes that tool from the model's list.
+
+- `--system-prompt`, `--append-system-prompt` and `--max-turns` work as Claude Code's; a run that hits the turn limit reports `error_max_turns` in JSON output.
+
+- `onlybash -p --output-format json|stream-json` (with `--verbose` for `stream-json`) prints Claude Code's result object or its event stream; a failed task prints an `is_error` result and exits 1. `task.completed` events now carry `input_tokens` and `output_tokens`.
+
 - A subagent worktree that cannot be created no longer leaves a stray branch behind or reports "branch already exists" instead of the real error.
 
 - `onlybash logs <id|name>` prints that session's recent conversation as plain text, as `claude logs` does; with no session it still prints the daemon log.

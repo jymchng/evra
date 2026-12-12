@@ -317,6 +317,7 @@ on every `/v1` route. Clients find it through `~/.onlybash/daemon.lock`.
 `task.accepted`, `task.started`, `turn.start`, `model.delta`, `tool.start`,
 `tool.end`, `memory.updated`, `artifact.created`, `approval.required`,
 `task.checkpoint`, `task.completed`, `task.failed`, `task.cancelled`,
+`model.fallback`,
 `subagent.started`, `subagent.progress`, `subagent.finished`.
 
 `tool.start` carries `tool_call_id`, `tool`, `arguments` and `command` (the
@@ -325,6 +326,40 @@ to their width). For shell tools `tool.end` carries `summary` (the first
 stdout line, `(No output)`, or `Error: Exit code N`), `output` (up to 12
 further stdout lines), `stderr` (stderr lines, at least the first two) and
 `more` (lines left out).
+
+Task metadata `allowed_tools` and `disallowed_tools` (one permission rule
+per line) are added to the settings' allow and deny rules for that task. A
+deny rule that names a whole tool (`WebSearch`, `Write`) removes the tool from
+the run's tool list instead of refusing each call.
+
+Task metadata `json_schema` (a JSON Schema object) gives the run a
+`structured_output` tool with that schema as its parameters. A call that
+passes a basic check (type, required, properties, items, enum) ends the run:
+the output is the compact JSON and `task.completed` carries
+`structured_output`. A text-only answer is sent back with a reminder, at most
+twice.
+
+Task metadata `new_session_id: "true"` with a `session_id` that is a UUID
+not in use creates the session under that id (`onlybash --session-id`); a
+non-UUID is refused with 422 and an id in use with 409.
+
+Task metadata `add_dirs` (absolute folders, one per line) adds folders the
+file tools may use for that task, like `permissions.additionalDirectories`;
+the system prompt names them.
+
+Task metadata `fallback_model` (comma separated) lists models the runtime
+tries, in order, when a turn's model call is rate limited or fails with a
+server error; each switch emits `model.fallback` (`from`, `to`, `error`,
+`turn`). Invalid requests and context overflows do not fall back.
+
+Task metadata `system_prompt` replaces the run's built system prompt and
+`append_system_prompt` is added to its end (`onlybash --system-prompt`,
+`--append-system-prompt`).
+
+`task.completed` carries `output`, `tokens` and their split `input_tokens` /
+`output_tokens`, `cost_usd`, and the turn count (`turn` from the runtime,
+`turns` and `elapsed_ms` from the executor). `onlybash -p --output-format
+json|stream-json` builds Claude Code's result object from it.
 
 ### Subagent lifecycle events
 

@@ -199,3 +199,17 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - v0.8.52: the subagent worktree retry fix, promoted after dev CI passed.
 - Still open: P36 (full Claude Code parity: headless output formats, the rest of the slash-command surface, animation timing); /export's clipboard option and a model-generated /rename name.
 
+## Headless output formats (P36)
+
+- Studied `claude -p --output-format json` and `stream-json --verbose` through the gateway (`research/claude-code-cli/2.1.346-print-output-formats.txt`): one result object (`type: result`, `subtype`, `is_error`, `result`, `session_id`, `num_turns`, `duration_ms`, `total_cost_usd`, `usage`, …), or a line per event (`system`/`init`, `assistant` messages with text or `tool_use`, `user` `tool_result`, the result); `stream-json` without `--verbose` is refused.
+- OnlyBash (`internal/tui/print_json.go`): `--output-format text|json|stream-json` and `--verbose` with the same shapes and the same refusal; a failed task prints `is_error: true` and exits 1. Fields OnlyBash has no data for (cache usage, rate-limit events, Claude Code's subagent statistics) are left out.
+- Evidence: `evidence/101-print-output-formats.txt` (stub provider: each format and the refusal; gpt-6-luna through localhost:4000: a stream with a bash tool call). Unit tests for the event order, the result object and failure; CLI flag tests.
+- `--system-prompt`, `--append-system-prompt` and `--max-turns` followed: verified on gpt-6-luna (French answer, pirate reply, `error_max_turns` with exit 1; `evidence/102-system-prompt-flags.txt`) and in `TestRunSystemPromptFlags`.
+- `--allowedTools` / `--disallowedTools` followed: rules join the settings' rules for the task; a bare denied tool is removed from the model's list (`evidence/103-allowed-disallowed-tools.txt`: web tools absent from the provider request). Tests: rule splitting, tool removal, rule merge.
+- `--fallback-model` followed: on a rate limit or server error the turn retries on each listed model and emits `model.fallback` (`TestRunFallbackModel`; not shown live: the gateway cannot be made to rate-limit on demand).
+- `--json-schema` followed: a `structured_output` tool with the schema as parameters, a basic schema check, up to two reminders after a text answer; JSON output carries `structured_output` like the reference (`evidence/104-json-schema.txt`, `TestRunStructuredOutput`).
+- `--input-format stream-json` followed: one turn per stdin line in one session, `system`/`init` once, a `result` per turn; requires `--output-format stream-json` like the reference (`evidence/105-input-stream-json.txt`; the reference merged two queued lines into one result, OnlyBash answers each).
+- The headless flags in the handover are done. P36 stays open for the rest of the Claude Code surface: its ~80 slash commands (many are plugins, account or cloud features with no OnlyBash counterpart), animation timing.
+- `--session-id` followed: same messages for an invalid or used id; the UUID becomes the session id (`evidence/107-session-id.txt`, `TestTaskNewSessionID`).
+- `--add-dir` followed: the read is refused without it and works with it; the system prompt names the extra folders (`evidence/106-add-dir.txt`).
+

@@ -1,0 +1,9 @@
+# --allowedTools / --disallowedTools (P36), stub provider recording requests, 2026-12-12
+$ onlybash -p --disallowedTools "WebSearch,WebFetch" --allowedTools "Bash(git *)" "say hi"
+Done.
+→ exit 0
+tools sent to the provider: bash read write edit transcript auto_memory task send_message shell_output kill_shell
+$ onlybash -p "say hi"   (no flags)
+Done.
+→ exit 0
+tools sent to the provider: bash read write edit transcript auto_memory task send_message web_fetch web_search shell_output kill_shell

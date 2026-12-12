@@ -138,6 +138,17 @@ func (r *toolRegistry) pin(name string) {
 }
 
 // has reports whether name is registered.
+// remove drops a tool, so the model never sees it.
+func (r *toolRegistry) remove(name string) {
+	delete(r.tools, name)
+	for i, n := range r.order {
+		if n == name {
+			r.order = append(r.order[:i], r.order[i+1:]...)
+			break
+		}
+	}
+}
+
 func (r *toolRegistry) has(name string) bool {
 	_, ok := r.tools[name]
 	return ok
@@ -232,9 +243,28 @@ func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *too
 			r.register(e.externalTool(cfg, x))
 		}
 	}
+	if schema := taskSchema(cfg); schema != nil {
+		r.register(structuredOutputTool(schema))
+		r.pin(structuredToolName)
+	}
 	if modeOf(cfg) == core.ModeGuided {
 		r.register(e.finishTool())
 		r.pin("finish")
+	}
+	// A deny rule naming a whole tool (Claude Code's --disallowedTools
+	// WebSearch, or permissions.deny ["WebSearch"]) takes the tool away
+	// instead of refusing every call to it.
+	if cfg.Rules != nil {
+		for _, rule := range cfg.Rules.Deny {
+			if strings.ContainsAny(rule, "(*") {
+				continue
+			}
+			for _, name := range append([]string(nil), r.order...) {
+				if name != "finish" && (ruleCovers(rule, name) || rule == name) {
+					r.remove(name)
+				}
+			}
+		}
 	}
 	return r
 }

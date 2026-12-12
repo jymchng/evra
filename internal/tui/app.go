@@ -1547,6 +1547,13 @@ func Run(ctx context.Context, opts Options) error {
 // runPlain prints the header and, when input is piped, submits a single task
 // and streams its result as plain text.
 func runPlain(ctx context.Context, opts Options) error {
+	if opts.PrintResult && opts.InputFormat == "stream-json" {
+		in := stdinReader
+		if in == nil {
+			in = defaultStdin
+		}
+		return runStreamInput(ctx, opts, in)
+	}
 	out := opts.Out
 	text := opts.InitialPrompt
 	if !opts.PrintResult {
@@ -1584,6 +1591,9 @@ func runPlain(ctx context.Context, opts Options) error {
 		return err
 	}
 	defer stream.Close()
+	if opts.PrintResult && (opts.OutputFormat == "json" || opts.OutputFormat == "stream-json") {
+		return printJSON(ctx, opts, ref.TaskID, stream)
+	}
 
 	start := time.Now()
 	var tools int
@@ -1752,6 +1762,9 @@ func (o Options) turnExecution() core.ExecutionConfig {
 	e.PermissionMode = o.Permission
 	if o.MaxCost > 0 && (e.MaxBudgetUSD == 0 || o.MaxCost < e.MaxBudgetUSD) {
 		e.MaxBudgetUSD = o.MaxCost
+	}
+	if o.MaxTurns > 0 && (e.MaxTurns == 0 || o.MaxTurns < e.MaxTurns) {
+		e.MaxTurns = o.MaxTurns
 	}
 	return e
 }

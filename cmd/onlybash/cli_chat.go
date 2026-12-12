@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/x/term"
@@ -41,7 +42,12 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	}
 	var latest, resume, background bool
 	var name string
-	var printResult, allowBypass bool
+	var printResult, allowBypass, verbose bool
+	outputFormat, inputFormat := "text", "text"
+	var systemPrompt, appendSystemPrompt, fallbackModel, jsonSchema, newSessionID string
+	var maxTurns int
+	var allowedTools, disallowedTools toolRuleList
+	var addDirs dirList
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -50,6 +56,22 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&name, "name", "", "session display name")
 		fs.BoolVar(&printResult, "p", false, "print the response and exit")
 		fs.BoolVar(&printResult, "print", false, "print the response and exit")
+		fs.StringVar(&outputFormat, "output-format", "text", "with --print: text, json (one result object) or stream-json (one JSON event per line; needs --verbose)")
+		fs.StringVar(&inputFormat, "input-format", "text", "with --print: text, or stream-json (one user message per stdin line; needs --output-format=stream-json)")
+		fs.BoolVar(&verbose, "verbose", false, "with --print --output-format=stream-json: emit every event")
+		fs.StringVar(&systemPrompt, "system-prompt", "", "replace OnlyBash's system prompt for this conversation")
+		fs.StringVar(&appendSystemPrompt, "append-system-prompt", "", "add text to the end of the system prompt")
+		fs.IntVar(&maxTurns, "max-turns", 0, "with --print: the most model turns")
+		fs.StringVar(&jsonSchema, "json-schema", "", "with --print: a JSON Schema (an object) the result must match")
+		fs.StringVar(&fallbackModel, "fallback-model", "", "models to try, in order, when the model is rate limited or failing (comma separated)")
+		fs.StringVar(&newSessionID, "session-id", "", "use this UUID as the new conversation's session id")
+		fs.Var(&addDirs, "add-dir", "another folder the file tools may use (repeatable)")
+		for _, n := range []string{"allowed-tools", "allowedTools"} {
+			fs.Var(&allowedTools, n, "permission rules allowed without asking, e.g. \"Bash(git *) Edit\"")
+		}
+		for _, n := range []string{"disallowed-tools", "disallowedTools"} {
+			fs.Var(&disallowedTools, n, "permission rules refused; a bare tool name removes the tool, e.g. \"WebSearch\"")
+		}
 		fs.BoolVar(&allowBypass, "allow-dangerously-skip-permissions", false, "offer bypass mode without selecting it")
 		fs.Float64Var(&maxCost, "max-budget-usd", 0, "maximum cost of a print-mode task")
 		fs.BoolVar(&latest, "continue", false, "continue the most recent conversation")
@@ -103,6 +125,35 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		out, ok := stdout.(*os.File)
 		printResult = printResult || !ok || !terminalFile(out)
 	}
+	switch outputFormat {
+	case "text", "json", "stream-json":
+	default:
+		return usageError(stderr, "--output-format must be text, json or stream-json")
+	}
+	if outputFormat != "text" && !printResult {
+		return usageError(stderr, "--output-format only works with --print")
+	}
+	if maxTurns < 0 || (maxTurns > 0 && !printResult) {
+		return usageError(stderr, "--max-turns requires --print and a positive number")
+	}
+	if jsonSchema != "" {
+		var schema map[string]any
+		if !printResult {
+			return usageError(stderr, "--json-schema requires --print")
+		}
+		if err := json.Unmarshal([]byte(jsonSchema), &schema); err != nil || schema["type"] != "object" {
+			return usageError(stderr, "--json-schema must be a JSON Schema object with \"type\": \"object\"")
+		}
+	}
+	switch {
+	case inputFormat != "text" && inputFormat != "stream-json":
+		return usageError(stderr, "--input-format must be text or stream-json")
+	case inputFormat == "stream-json" && outputFormat != "stream-json":
+		return fail(stderr, fmt.Errorf("--input-format=stream-json requires output-format=stream-json"))
+	}
+	if outputFormat == "stream-json" && !verbose {
+		return fail(stderr, fmt.Errorf("when using --print, --output-format=stream-json requires --verbose"))
+	}
 	if fs.Lookup("max-budget-usd") != nil {
 		provided := false
 		fs.Visit(func(f *flag.Flag) {
@@ -114,7 +165,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 			return usageError(stderr, "--max-budget-usd requires print mode and a positive finite amount")
 		}
 	}
-	if printResult || background {
+	if (printResult || background) && inputFormat != "stream-json" {
 		if !terminalFile(os.Stdin) {
 			data, err := io.ReadAll(os.Stdin)
 			if err != nil {
@@ -296,6 +347,18 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, err)
 	}
 
+	if newSessionID != "" {
+		if !uuidPattern.MatchString(newSessionID) {
+			return fail(stderr, fmt.Errorf("invalid session ID. Must be a valid UUID"))
+		}
+		if latest || resume || command == "attach" || name != "" || background {
+			return usageError(stderr, "--session-id starts a new conversation: it cannot be used with --continue, --resume, attach, --name or --bg")
+		}
+		if _, err := c.GetSession(ctx, newSessionID); err == nil {
+			return fail(stderr, fmt.Errorf("session ID %s is already in use", newSessionID))
+		}
+		sessionID = newSessionID
+	}
 	if name != "" || background {
 		originalID := sessionID
 		copyActive := background && activeTask != ""
@@ -363,24 +426,35 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	}
 
 	opts := tui.Options{
-		ResumeTask:    activeTask,
-		Attached:      command == "attach",
-		SessionTitle:  attachedName,
-		InitialPrompt: prompt,
-		PrintResult:   printResult,
-		MaxCost:       maxCost,
-		Execution:     execution,
-		Client:        c,
-		AgentHub:      command == "agents",
-		HubDirectory:  cwd,
-		AgentID:       agentID,
-		SessionID:     sessionID,
-		History:       entries,
-		Model:         effectiveModel,
-		Provider:      effectiveProvider,
-		Mode:          autonomy,
-		Workspace:     ws,
-		RemoteServer:  cf.server != "",
+		ResumeTask:         activeTask,
+		Attached:           command == "attach",
+		SessionTitle:       attachedName,
+		InitialPrompt:      prompt,
+		PrintResult:        printResult,
+		OutputFormat:       outputFormat,
+		InputFormat:        inputFormat,
+		SystemPrompt:       systemPrompt,
+		AppendSystemPrompt: appendSystemPrompt,
+		MaxTurns:           maxTurns,
+		AllowedTools:       allowedTools,
+		FallbackModel:      fallbackModel,
+		AddDirs:            addDirs,
+		NewSession:         newSessionID != "",
+		JSONSchema:         jsonSchema,
+		DisallowedTools:    disallowedTools,
+		MaxCost:            maxCost,
+		Execution:          execution,
+		Client:             c,
+		AgentHub:           command == "agents",
+		HubDirectory:       cwd,
+		AgentID:            agentID,
+		SessionID:          sessionID,
+		History:            entries,
+		Model:              effectiveModel,
+		Provider:           effectiveProvider,
+		Mode:               autonomy,
+		Workspace:          ws,
+		RemoteServer:       cf.server != "",
 		// Bypass is offered only when asked for at launch, as Claude Code.
 		Permission:  perm,
 		AllowBypass: !noBypass && (allowBypass || *skipPerms || perm == core.PermBypass),
@@ -398,6 +472,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		if errors.As(err, &bg) {
 			fmt.Fprintln(stdout, bg.Notice())
 			return exitOK
+		}
+		if errors.Is(err, tui.ErrPrintFailed) {
+			return exitError // the JSON result already says why
 		}
 		return fail(stderr, err)
 	}
@@ -460,3 +537,61 @@ func conversationArgs(fs *flag.FlagSet, args []string) (opts []string, prompt, s
 func terminalFile(file *os.File) bool {
 	return term.IsTerminal(file.Fd())
 }
+
+// toolRuleList collects --allowedTools / --disallowedTools values. As in
+// Claude Code, one value may hold several rules separated by commas or
+// spaces; spaces inside a rule's parentheses belong to the rule.
+type toolRuleList []string
+
+func (l *toolRuleList) String() string { return strings.Join(*l, " ") }
+
+func (l *toolRuleList) Set(v string) error {
+	*l = append(*l, splitToolRules(v)...)
+	return nil
+}
+
+func splitToolRules(v string) []string {
+	var out []string
+	var cur strings.Builder
+	depth := 0
+	flush := func() {
+		if s := strings.TrimSpace(cur.String()); s != "" {
+			out = append(out, s)
+		}
+		cur.Reset()
+	}
+	for _, r := range v {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')' && depth > 0:
+			depth--
+		case (r == ',' || r == ' ' || r == '\t' || r == '\n') && depth == 0:
+			flush()
+			continue
+		}
+		cur.WriteRune(r)
+	}
+	flush()
+	return out
+}
+
+// dirList collects --add-dir values as absolute, existing folders.
+type dirList []string
+
+func (l *dirList) String() string { return strings.Join(*l, " ") }
+
+func (l *dirList) Set(v string) error {
+	abs, err := filepath.Abs(v)
+	if err != nil {
+		return err
+	}
+	if fi, err := os.Stat(abs); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%s is not a folder", v)
+	}
+	*l = append(*l, abs)
+	return nil
+}
+
+// uuidPattern is a UUID in its canonical text form (--session-id).
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

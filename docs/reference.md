@@ -42,6 +42,8 @@ Accepted by `onlybash` and `onlybash chat`:
 | Flag | Meaning |
 |---|---|
 | `-p`, `--print` | Print the response and exit |
+| `--input-format text\|stream-json` | With `-p`: `stream-json` reads one user message per stdin line (`{"type":"user","message":{"role":"user","content":…}}`), each a turn of the same session; needs `--output-format stream-json` |
+| `--output-format text\|json\|stream-json` | With `-p`: plain text, one Claude Code-style result object, or one JSON event per line (`system`/`init`, `assistant` text and `tool_use`, `user` `tool_result`, `result`); `stream-json` needs `--verbose` |
 | `-c`, `--continue` / `-r`, `--resume` | Continue or resume a conversation |
 | `--bg`, `--background`; `-n`, `--name` | Start in the background; name the session |
 | `--provider`, `--model` | Choose the provider and model for this conversation |
@@ -50,6 +52,15 @@ Accepted by `onlybash` and `onlybash chat`:
 | `--allow-dangerously-skip-permissions` | Offer bypass mode in the cycle without selecting it |
 | `--mode` | Autonomy mode: `guided`, `adaptive`, `autonomous` (default) |
 | `--max-budget-usd` | Cost limit of a print-mode task |
+| `--max-turns N` | With `-p`: the most model turns; a run that hits it ends with `error_max_turns` |
+| `--system-prompt TEXT` | Replace OnlyBash's system prompt for this conversation (project instructions and notes still follow) |
+| `--append-system-prompt TEXT` | Add text to the end of the system prompt |
+| `--json-schema SCHEMA` | With `-p`: the result must match this JSON Schema object; the agent delivers it through a `structured_output` tool, JSON output adds `structured_output` |
+| `--session-id UUID` | Start the conversation under this session id (a UUID not in use) |
+| `--add-dir DIR` | Another folder the file tools may use (repeatable), as `permissions.additionalDirectories` |
+| `--fallback-model MODELS` | Models to try in order (comma separated) when a turn's model is rate limited or failing |
+| `--allowed-tools` / `--allowedTools RULES` | Permission rules allowed without asking for this conversation, e.g. `"Bash(git *) Edit"` (comma or space separated, repeatable) |
+| `--disallowed-tools` / `--disallowedTools RULES` | Rules refused; a bare tool name (`WebSearch`) removes the tool from the model's list |
 | `--agent` | Use an existing agent instead of an ephemeral one |
 | `--json` | Machine-readable output |
 
@@ -104,6 +115,7 @@ and listed in [prompts.md](prompts.md); `*` marks a required parameter.
 | `web_search` | `query*`, `allowed_domains`, `blocked_domains` | Search the web ([web-tools.md](web-tools.md)) |
 | `web_fetch` | `url*`, `prompt*` | Fetch a page and answer a question about it |
 | `finish` | `answer*` | End the run with an answer (guided mode) |
+| `structured_output` | the task's JSON Schema | Deliver the result in the required format and end the run (`--json-schema` only) |
 | `mcp__<server>__<tool>` | as the server declares | Tools of connected MCP servers ([skills-and-mcp.md](skills-and-mcp.md)) |
 
 Which tools a run gets depends on the session: `ask_user_question` and

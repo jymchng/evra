@@ -1181,3 +1181,113 @@ func TestParallelSubagents(t *testing.T) {
 		t.Fatalf("results (in call order): %v", res)
 	}
 }
+
+func TestRunSystemPromptFlags(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("ok", model.Usage{InputTokens: 1, OutputTokens: 1}))
+	run.cfg.Task.Metadata = map[string]string{"append_system_prompt": "Answer in French."}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatal(err)
+	}
+	sys := run.script.requests[0].System
+	if !strings.Contains(sys, "## Doing tasks") || !strings.HasSuffix(strings.TrimSpace(strings.Split(sys, "## Learned")[0]), "Answer in French.") {
+		t.Fatalf("appended prompt missing or misplaced:\n%s", sys)
+	}
+
+	run = newTestRun(t, textTurn("ok", model.Usage{InputTokens: 1, OutputTokens: 1}))
+	run.cfg.Task.Metadata = map[string]string{"system_prompt": "You are a pirate."}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatal(err)
+	}
+	sys = run.script.requests[0].System
+	if !strings.HasPrefix(sys, "You are a pirate.") || strings.Contains(sys, "## Doing tasks") {
+		t.Fatalf("system prompt not replaced:\n%s", sys)
+	}
+}
+
+func TestDenyRuleNamingToolRemovesIt(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("ok", model.Usage{InputTokens: 1, OutputTokens: 1}))
+	run.cfg.Rules = &runtime.PermissionRules{Deny: []string{"Write", "Bash(rm *)"}}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, s := range run.script.requests[0].Tools {
+		names[s.Name] = true
+	}
+	if names["write"] || !names["bash"] || !names["edit"] {
+		t.Fatalf("tools offered: %v", names)
+	}
+}
+
+// modelGate rate-limits every model but one.
+type modelGate struct {
+	mu   sync.Mutex
+	ok   string
+	seen []string
+}
+
+func (g *modelGate) Name() string { return "gate" }
+
+func (g *modelGate) Complete(ctx context.Context, req model.Request) (*model.Response, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.seen = append(g.seen, req.Model)
+	if req.Model != g.ok {
+		return nil, fmt.Errorf("status 429: %w", model.ErrRateLimited)
+	}
+	return textTurn("from "+req.Model, model.Usage{InputTokens: 1, OutputTokens: 1}), nil
+}
+
+func TestRunFallbackModel(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t)
+	gate := &modelGate{ok: "small"}
+	run.cfg.Provider = gate
+	if run.cfg.Agent == nil {
+		run.cfg.Agent = &core.Agent{}
+	}
+	run.cfg.Agent.Model = "big"
+	run.cfg.Task.Metadata = map[string]string{"fallback_model": "big, medium,small"}
+	res, err := run.engine.Run(context.Background(), run.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Output != "from small" || strings.Join(gate.seen, ",") != "big,medium,small" {
+		t.Fatalf("output %q, models tried %v", res.Output, gate.seen)
+	}
+	if !run.hasEvent("model.fallback") {
+		t.Fatalf("no model.fallback event: %v", run.eventTypes())
+	}
+}
+
+func TestRunStructuredOutput(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		textTurn("three colours", model.Usage{InputTokens: 1, OutputTokens: 1}),
+		toolTurn(model.ToolCall{ID: "c1", Name: "structured_output", Arguments: `{"count":"3"}`}),
+		toolTurn(model.ToolCall{ID: "c2", Name: "structured_output", Arguments: `{"count":3,"names":["red","yellow","blue"]}`}),
+	)
+	run.cfg.Task.Metadata = map[string]string{"json_schema": `{"type":"object","properties":{"count":{"type":"integer"},"names":{"type":"array","items":{"type":"string"}}},"required":["count","names"]}`}
+	res, err := run.engine.Run(context.Background(), run.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Output != `{"count":3,"names":["red","yellow","blue"]}` {
+		t.Fatalf("output %q", res.Output)
+	}
+	first := run.script.requests[0]
+	if first.Tools[0].Name != "structured_output" || !strings.Contains(first.System, "call structured_output") {
+		t.Fatalf("tool not offered first or prompt silent: %v", first.Tools[0].Name)
+	}
+	// The text answer was sent back; the wrong type was refused.
+	if len(run.script.requests) != 3 || !strings.Contains(fmt.Sprint(run.script.requests[2].Messages), "$.names is required") {
+		t.Fatalf("requests %d; third: %v", len(run.script.requests), run.script.requests[len(run.script.requests)-1].Messages)
+	}
+	done := run.eventOfType("task.completed")
+	so, _ := done.Data["structured_output"].(map[string]any)
+	if so["count"] != 3.0 {
+		t.Fatalf("structured_output %v", done.Data)
+	}
+}

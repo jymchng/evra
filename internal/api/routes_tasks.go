@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -100,7 +101,18 @@ func (s *Server) submitTask(w http.ResponseWriter, r *http.Request) {
 	}
 	// Continuing a session preserves the conversation transcript; validate it
 	// exists and belongs to this agent so a bad id fails fast.
-	if in.SessionID != "" {
+	if in.SessionID != "" && in.Metadata["new_session_id"] == "true" {
+		// Claude Code's --session-id: the caller names a new session.
+		if !newSessionIDPattern.MatchString(in.SessionID) {
+			respondError(w, r, errUnprocessable("session_id must be a UUID for a new session"))
+			return
+		}
+		if _, err := s.deps.Store.GetSession(r.Context(), in.SessionID); err == nil {
+			respondError(w, r, errConflict("session ID "+in.SessionID+" is already in use"))
+			return
+		}
+		task.SessionID = in.SessionID
+	} else if in.SessionID != "" {
 		sess, serr := s.deps.Store.GetSession(r.Context(), in.SessionID)
 		if serr != nil {
 			respondError(w, r, serr)
@@ -338,3 +350,6 @@ func (s *Server) listTaskArtifacts(w http.ResponseWriter, r *http.Request) {
 	}
 	list(w, "artifacts", arts)
 }
+
+// newSessionIDPattern is the form a caller-chosen session id must take.
+var newSessionIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

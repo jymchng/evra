@@ -1,0 +1,12 @@
+# --input-format stream-json (P36), gpt-6-luna via localhost:4000, 2026-12-12
+# Reference: research/claude-code-cli/2.1.346-input-stream-json.txt
+$ printf "<two user lines>" | onlybash -p --input-format stream-json --output-format stream-json --verbose
+{"cwd":"/root/golang_projects/onlybash","model":"gpt-6-luna","permissionMode":"auto","session_id":"ses_mxk6v4p5b34de10587f3c7e7","subtype":"init","type":"system"}
+{"message":{"content":[{"text":"OK","type":"text"}],"model":"gpt-6-luna","role":"assistant","type":"message"},"parent_tool_use_id":null,"session_id":"ses_mxk6v4p5b34de10587f3c7e7","type":"assistant"}
+{"duration_ms":2751,"is_error":false,"num_turns":1,"result":"OK","session_id":"ses_mxk6v4p5b34de10587f3c7e7","stop_reason":"end_turn","subtype":"success","terminal_reason":"completed","total_cost_usd":0,"type":"result","usage":{"input_tokens":5898,"output_tokens":5}}
+{"message":{"content":[{"text":"apple","type":"text"}],"model":"gpt-6-luna","role":"assistant","type":"message"},"parent_tool_use_id":null,"session_id":"ses_mxk6v4p5b34de10587f3c7e7","type":"assistant"}
+{"duration_ms":3250,"is_error":false,"num_turns":1,"result":"apple","session_id":"ses_mxk6v4p5b34de10587f3c7e7","stop_reason":"end_turn","subtype":"success","terminal_reason":"completed","total_cost_usd":0,"type":"result","usage":{"input_tokens":5921,"output_tokens":5}}
+→ exit 0
+$ echo "<user line>" | onlybash -p --input-format stream-json
+onlybash: --input-format=stream-json requires output-format=stream-json
+→ exit 1

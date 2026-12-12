@@ -29,7 +29,10 @@ Its fixed sections are in `internal/runtime/prompt_text.go`.
 
 After it come the user and project instructions (`ONLYBASH.md`, `CLAUDE.md`,
 `AGENTS.md`) and the learned project notes (see [memory](configuration.md)).
-An agent's own `system_prompt` is put before the whole prompt.
+An agent's own `system_prompt` is put before the whole prompt. On the
+command line, `--system-prompt` replaces the built prompt and
+`--append-system-prompt` adds to its end (Claude Code's flags; they reach the
+runtime as the task metadata `system_prompt` and `append_system_prompt`).
 
 The permission mode line tells the model what the mode allows (for example
 "plan. Read-only … present it with exit_plan_mode"), so it works within the
@@ -51,6 +54,7 @@ sentence that stands alone, because the prompt lists it.
 | `task` | new or existing agents, self-contained input, parallel calls, wait by default and when to background, relay the answer, worktrees |
 | `ask_user_question` | when to ask and when not to, no "Other" option, "(Recommended)" first |
 | `skill` | load a matching skill, `/name` means that skill, `file` for reference files |
+| `structured_output` | only with `--json-schema`: deliver the result in the required format; the system prompt says so too |
 | `exit_plan_mode`, `send_message`, `web_fetch`, `web_search`, `shell_output`, `kill_shell`, `auto_memory`, `finish` | in their own files under `internal/runtime/` |
 
 Every parameter has a description that says what it is, its default and its

@@ -1,0 +1,11 @@
+# --json-schema (P36), gpt-6-luna via localhost:4000, 2026-12-12
+# Claude Code 2.1.346 on the same prompts: {'result': '{"count":3,"names":["red","yellow","blue"]}', 'structured_output': {...}} and {"n":1} (the model's answer, in both tools)
+$ onlybash -p --output-format json --json-schema '{"type":"object","properties":{"count":{"type":"integer"},"names":{"type":"array","items":{"type":"string"}}},"required":["count","names"]}' "List the three primary colours."
+{"duration_ms":3287,"is_error":false,"num_turns":1,"result":"{\"count\":3,\"names\":[\"red\",\"yellow\",\"blue\"]}","session_id":"ses_mxk6qvi4b16c449deed9d83f","stop_reason":"end_turn","structured_output":{"count":3,"names":["red","yellow","blue"]},"subtype":"success","terminal_reason":"completed","total_cost_usd":0,"type":"result","usage":{"input_tokens":6024,"output_tokens":28}}
+→ exit 0
+$ onlybash -p --json-schema '{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}' "How many legs does a spider have?"
+{"n":1}
+→ exit 0
+$ onlybash -p --json-schema '[1]' x
+onlybash: --json-schema must be a JSON Schema object with "type": "object"
+→ exit 2

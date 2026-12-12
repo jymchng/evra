@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -217,7 +218,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Ask:               e.askUser(task, session, depth),
 		Messenger:         &messenger{exec: e, task: task, session: session},
 		Modes:             s.modes,
-		Rules:             permissionRules(),
+		Rules:             taskPermissionRules(task),
 		ExternalTools:     runTools,
 		Checkpoints:       &checkpointAdapter{st: s.Store},
 		Approvals:         e.approvalGate(task),
@@ -231,6 +232,13 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		}
 	}
 	applyPermissionSettings(&cfg)
+	// Claude Code's --add-dir: more folders for this task (absolute paths,
+	// one per line in the metadata add_dirs).
+	for _, d := range strings.Split(task.Metadata["add_dirs"], "\n") {
+		if d = strings.TrimSpace(d); filepath.IsAbs(d) {
+			cfg.ExtraDirs = append(cfg.ExtraDirs, filepath.Clean(d))
+		}
+	}
 
 	// Each run gets its own engine so a delegated child can execute while the
 	// parent is still inside engine.Run: a single shared engine would deadlock
@@ -293,11 +301,13 @@ func (e *Executor) finish(ctx context.Context, task *core.Task, session *core.Se
 	e.recordEvent(ctx, task, session, core.Event{
 		Type: "task.completed",
 		Data: map[string]any{
-			"turns":      res.Turns,
-			"output":     res.Output,
-			"tokens":     res.Usage.Total(),
-			"cost_usd":   res.Cost,
-			"elapsed_ms": res.Elapsed.Milliseconds(),
+			"turns":         res.Turns,
+			"output":        res.Output,
+			"tokens":        res.Usage.Total(),
+			"input_tokens":  res.Usage.InputTokens,
+			"output_tokens": res.Usage.OutputTokens,
+			"cost_usd":      res.Cost,
+			"elapsed_ms":    res.Elapsed.Milliseconds(),
 		},
 	})
 	e.releaseSession(ctx, session)
@@ -423,8 +433,12 @@ func (e *Executor) ensureSession(ctx context.Context, task *core.Task, agent *co
 		}
 	}
 	now := core.Now()
+	id := core.NewID(core.PrefixSession)
+	if task.SessionID != "" && task.Metadata["new_session_id"] == "true" && validSessionID(task.SessionID) {
+		id = task.SessionID // Claude Code's --session-id: the caller's UUID
+	}
 	sess := &core.Session{
-		ID:        core.NewID(core.PrefixSession),
+		ID:        id,
 		AgentID:   agent.ID,
 		MachineID: e.srv.Config.MachineID,
 		Runtime:   core.RuntimeFreehand,
@@ -717,6 +731,35 @@ func permissionRules() *runtime.PermissionRules {
 	return &runtime.PermissionRules{Allow: p.Allow, Ask: p.Ask, Deny: p.Deny}
 }
 
+// taskPermissionRules adds a task's own rules (Claude Code's --allowedTools
+// and --disallowedTools, sent as the metadata allowed_tools and
+// disallowed_tools, one rule per line) to the settings' rules.
+func taskPermissionRules(task *core.Task) *runtime.PermissionRules {
+	rules := permissionRules()
+	lines := func(key string) []string {
+		var out []string
+		for _, l := range strings.Split(task.Metadata[key], "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	allow, deny := lines("allowed_tools"), lines("disallowed_tools")
+	if len(allow) == 0 && len(deny) == 0 {
+		return rules
+	}
+	merged := &runtime.PermissionRules{}
+	if rules != nil {
+		merged.Allow = append(merged.Allow, rules.Allow...)
+		merged.Ask = append(merged.Ask, rules.Ask...)
+		merged.Deny = append(merged.Deny, rules.Deny...)
+	}
+	merged.Allow = append(merged.Allow, allow...)
+	merged.Deny = append(merged.Deny, deny...)
+	return merged
+}
+
 // applyPermissionSettings sets a run's default permission mode and the
 // modes settings forbid (permissions.defaultMode, disableBypassPermissionsMode,
 // disableAutoMode).
@@ -741,3 +784,11 @@ func applyPermissionSettings(cfg *runtime.Config) {
 	}
 	cfg.NoAuto = p.DisableAutoMode == "disable"
 }
+
+// validSessionID accepts a caller-chosen session id: a canonical UUID, so it
+// is safe as a folder name and cannot pose as another kind of id.
+func validSessionID(id string) bool {
+	return uuidRE.MatchString(id)
+}
+
+var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

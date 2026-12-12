@@ -25,17 +25,31 @@ type Options struct {
 	Execution     core.ExecutionConfig
 	InitialPrompt string
 	PrintResult   bool
-	MaxCost       float64
-	Attached      bool // opened with onlybash attach; Ctrl+Z detaches the client
-	SessionTitle  string
-	ResumeTask    string
-	Client        *client.Client
-	AgentID       string
-	AgentHub      bool
-	HubDirectory  string
-	SessionID     string
-	History       []map[string]any
-	Model         string
+	OutputFormat  string // with PrintResult: "text" (default), "json" or "stream-json"
+	InputFormat   string // with PrintResult: "stream-json" reads user messages from stdin
+	// SystemPrompt replaces OnlyBash's system prompt for this conversation;
+	// AppendSystemPrompt is added after it (Claude Code's flags).
+	SystemPrompt       string
+	AppendSystemPrompt string
+	MaxTurns           int // with PrintResult: the most model turns (0: the agent's limit)
+	// AllowedTools and DisallowedTools are permission rules for this
+	// conversation (Claude Code's --allowedTools / --disallowedTools).
+	AllowedTools, DisallowedTools []string
+	FallbackModel                 string   // comma-separated models for a failing turn
+	AddDirs                       []string // more folders for the file tools (--add-dir)
+	NewSession                    bool     // SessionID names a session to create (--session-id)
+	JSONSchema                    string   // with PrintResult: the result's JSON Schema (--json-schema)
+	MaxCost                       float64
+	Attached                      bool // opened with onlybash attach; Ctrl+Z detaches the client
+	SessionTitle                  string
+	ResumeTask                    string
+	Client                        *client.Client
+	AgentID                       string
+	AgentHub                      bool
+	HubDirectory                  string
+	SessionID                     string
+	History                       []map[string]any
+	Model                         string
 	// Provider is the agent's provider (a settings provider name).
 	Provider string
 	Mode     core.AutonomyMode
