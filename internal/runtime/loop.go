@@ -547,6 +547,16 @@ func (e *EngineImpl) baseSystemPrompt(cfg *Config, st *runState, now time.Time) 
 		GitRepo:        inGitRepo(st.ws.Workspace),
 		Now:            now,
 	})
+	if cfg.Task != nil {
+		// Claude Code's --system-prompt replaces the built prompt and
+		// --append-system-prompt adds to it (task metadata, set by the CLI).
+		if sp := strings.TrimSpace(cfg.Task.Metadata["system_prompt"]); sp != "" {
+			prompt = sp + "\n"
+		}
+		if ap := strings.TrimSpace(cfg.Task.Metadata["append_system_prompt"]); ap != "" {
+			prompt += "\n" + ap + "\n"
+		}
+	}
 	if cfg.Agent != nil && cfg.Agent.SystemPrompt != "" {
 		prompt = cfg.Agent.SystemPrompt + "\n\n" + prompt
 	}

@@ -51,6 +51,9 @@ Accepted by `onlybash` and `onlybash chat`:
 | `--allow-dangerously-skip-permissions` | Offer bypass mode in the cycle without selecting it |
 | `--mode` | Autonomy mode: `guided`, `adaptive`, `autonomous` (default) |
 | `--max-budget-usd` | Cost limit of a print-mode task |
+| `--max-turns N` | With `-p`: the most model turns; a run that hits it ends with `error_max_turns` |
+| `--system-prompt TEXT` | Replace OnlyBash's system prompt for this conversation (project instructions and notes still follow) |
+| `--append-system-prompt TEXT` | Add text to the end of the system prompt |
 | `--agent` | Use an existing agent instead of an ephemeral one |
 | `--json` | Machine-readable output |
 

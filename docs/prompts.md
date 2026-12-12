@@ -29,7 +29,10 @@ Its fixed sections are in `internal/runtime/prompt_text.go`.
 
 After it come the user and project instructions (`ONLYBASH.md`, `CLAUDE.md`,
 `AGENTS.md`) and the learned project notes (see [memory](configuration.md)).
-An agent's own `system_prompt` is put before the whole prompt.
+An agent's own `system_prompt` is put before the whole prompt. On the
+command line, `--system-prompt` replaces the built prompt and
+`--append-system-prompt` adds to its end (Claude Code's flags; they reach the
+runtime as the task metadata `system_prompt` and `append_system_prompt`).
 
 The permission mode line tells the model what the mode allows (for example
 "plan. Read-only … present it with exit_plan_mode"), so it works within the

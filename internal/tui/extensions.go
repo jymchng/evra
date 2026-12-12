@@ -44,10 +44,21 @@ func projectDir(o Options) string {
 
 // taskMetadata is the metadata every submitted task carries.
 func taskMetadata(o Options) map[string]string {
+	md := map[string]string{}
 	if dir := projectDir(o); dir != "" {
-		return map[string]string{projectDirKey: dir}
+		md[projectDirKey] = dir
 	}
-	return nil
+	// Claude Code's --system-prompt and --append-system-prompt.
+	if o.SystemPrompt != "" {
+		md["system_prompt"] = o.SystemPrompt
+	}
+	if o.AppendSystemPrompt != "" {
+		md["append_system_prompt"] = o.AppendSystemPrompt
+	}
+	if len(md) == 0 {
+		return nil
+	}
+	return md
 }
 
 // skillsLoadedMsg carries GET /v1/skills.

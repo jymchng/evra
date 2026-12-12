@@ -138,7 +138,11 @@ func printJSON(ctx context.Context, opts Options, taskID string, stream *client.
 			return result(false, "success", res, ev.Data)
 		case "task.failed":
 			msg, _ := ev.Data["error"].(string)
-			return result(true, "error_during_execution", msg, ev.Data)
+			subtype := "error_during_execution"
+			if strings.Contains(msg, "max turns reached") {
+				subtype = "error_max_turns" // Claude Code's subtype for --max-turns
+			}
+			return result(true, subtype, msg, ev.Data)
 		case "task.cancelled":
 			return result(true, "error_during_execution", "task cancelled", ev.Data)
 		}
