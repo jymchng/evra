@@ -55,6 +55,9 @@ func taskMetadata(o Options) map[string]string {
 	if o.AppendSystemPrompt != "" {
 		md["append_system_prompt"] = o.AppendSystemPrompt
 	}
+	if o.FallbackModel != "" {
+		md["fallback_model"] = o.FallbackModel
+	}
 	if len(o.AllowedTools) > 0 {
 		md["allowed_tools"] = strings.Join(o.AllowedTools, "\n")
 	}

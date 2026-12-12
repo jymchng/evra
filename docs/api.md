@@ -317,6 +317,7 @@ on every `/v1` route. Clients find it through `~/.onlybash/daemon.lock`.
 `task.accepted`, `task.started`, `turn.start`, `model.delta`, `tool.start`,
 `tool.end`, `memory.updated`, `artifact.created`, `approval.required`,
 `task.checkpoint`, `task.completed`, `task.failed`, `task.cancelled`,
+`model.fallback`,
 `subagent.started`, `subagent.progress`, `subagent.finished`.
 
 `tool.start` carries `tool_call_id`, `tool`, `arguments` and `command` (the
@@ -330,6 +331,11 @@ Task metadata `allowed_tools` and `disallowed_tools` (one permission rule
 per line) are added to the settings' allow and deny rules for that task. A
 deny rule that names a whole tool (`WebSearch`, `Write`) removes the tool from
 the run's tool list instead of refusing each call.
+
+Task metadata `fallback_model` (comma separated) lists models the runtime
+tries, in order, when a turn's model call is rate limited or fails with a
+server error; each switch emits `model.fallback` (`from`, `to`, `error`,
+`turn`). Invalid requests and context overflows do not fall back.
 
 Task metadata `system_prompt` replaces the run's built system prompt and
 `append_system_prompt` is added to its end (`onlybash --system-prompt`,

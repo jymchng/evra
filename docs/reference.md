@@ -54,6 +54,7 @@ Accepted by `onlybash` and `onlybash chat`:
 | `--max-turns N` | With `-p`: the most model turns; a run that hits it ends with `error_max_turns` |
 | `--system-prompt TEXT` | Replace OnlyBash's system prompt for this conversation (project instructions and notes still follow) |
 | `--append-system-prompt TEXT` | Add text to the end of the system prompt |
+| `--fallback-model MODELS` | Models to try in order (comma separated) when a turn's model is rate limited or failing |
 | `--allowed-tools` / `--allowedTools RULES` | Permission rules allowed without asking for this conversation, e.g. `"Bash(git *) Edit"` (comma or space separated, repeatable) |
 | `--disallowed-tools` / `--disallowedTools RULES` | Rules refused; a bare tool name (`WebSearch`) removes the tool from the model's list |
 | `--agent` | Use an existing agent instead of an ephemeral one |
