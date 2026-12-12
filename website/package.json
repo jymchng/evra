@@ -3,13 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/sync-providers.mjs",
     "dev": "next dev",
     "dev:lan": "next dev --hostname 0.0.0.0",
+    "prebuild": "node scripts/sync-providers.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "shots": "node scripts/shots.mjs",
-    "typecheck": "tsc --noEmit"
+    "pretypecheck": "node scripts/sync-providers.mjs",
+    "typecheck": "tsc --noEmit",
+    "sync-providers": "node scripts/sync-providers.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.7",
