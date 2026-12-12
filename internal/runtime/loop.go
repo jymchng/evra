@@ -542,11 +542,30 @@ func (e *EngineImpl) baseSystemPrompt(cfg *Config, st *runState, now time.Time) 
 		MaxToolOutput:  e.toolOutputBudget(cfg),
 		ApprovalPolicy: e.approvalPolicy(cfg),
 		Budget:         st.meter.Snapshot(now),
+		PermissionMode: effectiveMode(cfg),
+		Model:          agentModel(cfg),
+		GitRepo:        inGitRepo(st.ws.Workspace),
+		Now:            now,
 	})
 	if cfg.Agent != nil && cfg.Agent.SystemPrompt != "" {
 		prompt = cfg.Agent.SystemPrompt + "\n\n" + prompt
 	}
 	return prompt
+}
+
+// inGitRepo reports whether dir is inside a git work tree.
+func inGitRepo(dir string) bool {
+	for dir != "" {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+	return false
 }
 
 func memoryPromptLimit(exec core.ExecutionConfig, prompt string) int {

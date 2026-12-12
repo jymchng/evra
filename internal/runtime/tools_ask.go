@@ -53,14 +53,12 @@ func (e *EngineImpl) askTool(cfg *Config) tool {
 	}
 	return tool{
 		schema: model.ToolSchema{
-			Name: "ask_user_question",
-			Description: "Ask the user 1-4 multiple-choice questions and wait for their answers: preferences, " +
-				"requirements, ambiguous instructions or a decision between approaches. The user can always type an " +
-				"answer of their own instead of an option. Put a recommended option first with \"(Recommended)\" after its label.",
+			Name:        "ask_user_question",
+			Description: askDescription,
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"questions": map[string]any{"type": "array", "minItems": 1, "maxItems": maxQuestions, "items": question},
+					"questions": map[string]any{"type": "array", "minItems": 1, "maxItems": maxQuestions, "items": question, "description": "The questions, shown together: 1-4."},
 				},
 				"required": []string{"questions"},
 			},

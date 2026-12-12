@@ -27,16 +27,16 @@ func (e *EngineImpl) bashTool(cfg *Config, ws *Workspace) tool {
 	return tool{
 		schema: model.ToolSchema{
 			Name:        "bash",
-			Description: "Run a shell command in the session workspace and return its exit code, stdout, stderr and duration.",
+			Description: bashDescription,
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"command": stringSchema("Shell command line, executed with /bin/sh -c."),
+					"command": stringSchema("The command to run, executed with /bin/sh -c in the workspace root."),
 					"timeout_seconds": map[string]any{
 						"type":        "integer",
-						"description": fmt.Sprintf("Optional wall-clock limit for this command. Defaults to %s.", formatSeconds(def)),
+						"description": fmt.Sprintf("Optional limit in seconds; the command is stopped when it passes. Defaults to %s.", formatSeconds(def)),
 					},
-					"description": stringSchema("Clear, concise description of what this command does in 5-10 words, in active voice."),
+					"description": stringSchema("What the command does, in 5-10 words and active voice, shown to the user while it runs (e.g. \"List files in the current folder\")."),
 					"run_in_background": map[string]any{
 						"type":        "boolean",
 						"description": backgroundHelp(cfg),
@@ -267,10 +267,10 @@ func killShellTool(cfg *Config) tool {
 	return tool{
 		schema: model.ToolSchema{
 			Name:        "kill_shell",
-			Description: "Stop a running background shell.",
+			Description: "Stop a running background shell by its id. Use it for servers or watchers you no longer need; a shell that already ended is left as it is.",
 			Parameters: map[string]any{
 				"type":       "object",
-				"properties": map[string]any{"shell_id": stringSchema("The shell to stop.")},
+				"properties": map[string]any{"shell_id": stringSchema("The id run_in_background returned.")},
 				"required":   []string{"shell_id"},
 			},
 		},
