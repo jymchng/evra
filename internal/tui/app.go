@@ -293,6 +293,10 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyMsg:
 		key := msg.String()
+		if key == "ctrl+z" && m.opts.Attached {
+			m.closeStream()
+			return m, tea.Quit
+		}
 		if m.showHelp && key != "?" && key != "esc" {
 			m.showHelp = false
 		}
@@ -1378,7 +1382,7 @@ func (m model) layout() (string, []footerSpan) {
 		if !m.exitArmed.IsZero() {
 			fs.Hint = m.styles.yellow.Render("Press Ctrl-C again to exit")
 		}
-		title := ""
+		title := m.opts.AttachedTitle
 		if viewed != nil {
 			title = viewed.Brief
 		}

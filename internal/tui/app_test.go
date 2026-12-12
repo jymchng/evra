@@ -337,3 +337,19 @@ func TestHelpSheetNavigation(t *testing.T) {
 		t.Fatal(m.View())
 	}
 }
+
+func TestAttachedCtrlZDetachesFromRunningTask(t *testing.T) {
+	opts := plainOpts()
+	opts.Attached, opts.ResumeTask, opts.SessionID = true, "tsk_running", "ses_running"
+	m := newModel(opts)
+	closed := false
+	m.cancel = func() { closed = true }
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlZ})
+	m = next.(model)
+	if cmd == nil || !closed || !m.running || m.cancelRequested || m.interrupts != 0 {
+		t.Fatal("detach should close only the client stream")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatal("detach should return to the shell")
+	}
+}
