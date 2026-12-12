@@ -1,12 +1,16 @@
 package tui
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/config"
 )
 
 func pickerModel(t *testing.T) model {
@@ -78,5 +82,25 @@ func TestModelPickerUnconfiguredExplains(t *testing.T) {
 	m = update(t, m, tea.KeyMsg{Type: tea.KeyEsc}) // closes
 	if m.picker != nil {
 		t.Fatal("esc did not close the picker")
+	}
+}
+
+func TestRejectedModelSelectionPreservesDefault(t *testing.T) {
+	t.Setenv("ONLYBASH_HOME", t.TempDir())
+	if err := config.SetModelSelection("previous", "saved"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(config.SettingsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "unavailable", http.StatusBadRequest) }))
+	defer srv.Close()
+	m := pickerModel(t)
+	m.opts.Client = client.New(srv.URL)
+	result := m.setModel("different", "rejected")().(modelSetMsg)
+	after, err := os.ReadFile(config.SettingsPath())
+	if err != nil || result.err == nil || string(after) != string(before) {
+		t.Fatalf("rejected selection changed settings: %v, %v", result.err, err)
 	}
 }

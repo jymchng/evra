@@ -723,6 +723,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.opts.Model, m.provider = msg.model, msg.provider
 		m.history = append(m.history, m.styles.dim.Render(
 			fmt.Sprintf("  ⎿  Set model to %s (%s)", msg.model, msg.provider))+"\n\n")
+		if msg.saveErr != nil {
+			m.history = append(m.history, m.errorLine("Could not save the default for new conversations: "+msg.saveErr.Error()))
+		}
 		return m, nil
 
 	case agentHubLoadedMsg:

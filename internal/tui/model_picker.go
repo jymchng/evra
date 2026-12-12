@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/config"
 )
 
 // modelPicker is the /model sheet.
@@ -40,6 +41,7 @@ type modelCatalogMsg struct {
 
 type modelSetMsg struct {
 	provider, model string
+	saveErr         error
 	err             error
 }
 
@@ -188,7 +190,11 @@ func (m *model) setModel(provider, modelID string) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		_, err := c.UpdateAgent(ctx, agentID, client.AgentUpdate{Model: &modelID, Provider: &provider})
-		return modelSetMsg{provider: provider, model: modelID, err: err}
+		result := modelSetMsg{provider: provider, model: modelID, err: err}
+		if err == nil {
+			result.saveErr = config.SetModelSelection(provider, modelID)
+		}
+		return result
 	}
 }
 

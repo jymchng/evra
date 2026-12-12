@@ -108,3 +108,4 @@ Newest additions are at the end of each section.
 | P36 | Complete parity with Claude Code TUI animations, behavior, CLI commands and arguments. | 🚧 |
 | P37 | Enhance the README and documentation for everyday CLI and terminal use. | ✅ |
 | P38 | Update Codex model selection in OnlyBash. | ✅ |
+| P39 | Remember the last /model selection for new conversations. | ✅ |

@@ -11,6 +11,8 @@ onlybash --resume
 git diff --cached | onlybash -p "Write a one-line summary"
 ```
 
+Use `/model` to change the current agent and remember that provider and model for new conversations. Resuming a conversation reuses its existing agent.
+
 With `-p`, the prompt argument comes first and piped text follows on a new line. The final assistant text goes to stdout. A failed turn returns a nonzero exit status. Use `--max-budget-usd` with a positive amount to cap the cost of a print-mode task.
 
 ## Working with a goal
