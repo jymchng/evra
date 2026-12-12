@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -298,5 +299,37 @@ func TestRootPrintUsesPositionalPrompt(t *testing.T) {
 		if code != 0 || out != "the answer\n" {
 			t.Fatalf("args %v: exit %d, stdout %q, stderr %q", args, code, out, errOut)
 		}
+	}
+}
+
+func TestStopSessionTargetsOnlyItsActiveTask(t *testing.T) {
+	var cancelled, paused int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/sessions":
+			_, _ = io.WriteString(w, `{"sessions":[{"session_id":"ses_target"}]}`)
+		case "GET /v1/tasks":
+			if r.URL.Query().Get("session_id") != "ses_target" {
+				t.Error("missing session filter")
+			}
+			_, _ = io.WriteString(w, `{"tasks":[{"session_id":"ses_target","task_id":"tsk_done","state":"COMPLETED"},{"session_id":"ses_other","task_id":"tsk_other","state":"RUNNING"},{"session_id":"ses_target","task_id":"tsk_active","state":"RUNNING"}]}`)
+		case "POST /v1/tasks/tsk_active/cancel":
+			cancelled++
+		case "POST /v1/sessions/ses_target/pause":
+			paused++
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	if code, _, errOut := run("--server", srv.URL, "stop", "ses_target"); code != 0 || cancelled != 1 || paused != 1 {
+		t.Fatalf("exit %d, cancellations %d, pauses %d: %s", code, cancelled, paused, errOut)
+	}
+	if code, _, errOut := run("kill", "missing", "--server", srv.URL); code != exitError || !strings.Contains(errOut, "no session matching") || cancelled != 1 || paused != 1 {
+		t.Fatalf("missing session: %d %s", code, errOut)
+	}
+	if code, _, _ := run("kill"); code != exitUsage {
+		t.Fatalf("kill without ID: %d", code)
 	}
 }
