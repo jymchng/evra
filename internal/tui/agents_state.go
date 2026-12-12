@@ -21,7 +21,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -69,12 +68,6 @@ type subagentEntry struct {
 	ToolUses int
 	lastSeq  int64
 	seqTask  string
-	// The call in flight (tool.start without its tool.end), drawn in the
-	// agent view as the main conversation draws its open call.
-	openCall string
-	openName string
-	openData map[string]any
-	openFg   bool // the open call is a foreground bash: ctrl+b can background it
 
 	// Resumed is the task id of a follow-up the operator sent from the agent
 	// view; while set, the row is live again.
@@ -178,7 +171,6 @@ func entryFromTask(t *core.Task, depth int) subagentEntry {
 func (e *subagentEntry) carry(p subagentEntry) {
 	e.Activity, e.Tokens, e.ToolUses = p.Activity, p.Tokens, p.ToolUses
 	e.lastSeq, e.seqTask = p.lastSeq, p.seqTask
-	e.openCall, e.openName, e.openData, e.openFg = p.openCall, p.openName, p.openData, p.openFg
 	e.Resumed, e.ResumedAt, e.Dismissed = p.Resumed, p.ResumedAt, p.Dismissed
 	if e.Name == "" {
 		e.Name = p.Name
@@ -206,17 +198,6 @@ func (e *subagentEntry) absorbEvents(task string, evs []*core.Event) {
 				act += "(" + p + ")"
 			}
 			e.Activity = act
-			e.openCall, _ = ev.Data["tool_call_id"].(string)
-			e.openName, e.openData = name, ev.Data
-			bg, _ := decodeArgsMap(ev.Data["arguments"])["run_in_background"].(bool)
-			e.openFg = name == "bash" && e.openCall != "" && !bg
-			if t := strings.ToLower(name); t == "task" || t == "delegate" || name == "ask_user_question" || name == "exit_plan_mode" {
-				e.openCall = "" // no tool row for these in the main view either
-			}
-		case "tool.end":
-			if id, _ := ev.Data["tool_call_id"].(string); id == e.openCall {
-				e.openCall, e.openName, e.openData, e.openFg = "", "", nil, false
-			}
 		case "model.delta":
 			// Keep the last activity; streaming text is not an activity.
 		}
@@ -391,7 +372,6 @@ func (m *model) mergeSubagents(fresh []subagentEntry) {
 			old := m.subagents[i]
 			if old.seqTask == e.seqTask && old.lastSeq > e.lastSeq {
 				e.Activity, e.Tokens, e.ToolUses = old.Activity, old.Tokens, old.ToolUses
-				e.openCall, e.openName, e.openData, e.openFg = old.openCall, old.openName, old.openData, old.openFg
 				e.lastSeq = old.lastSeq
 			}
 			// A follow-up sent after this snapshot was requested stays live.
@@ -528,5 +508,5 @@ func (m *model) wakeForAgents() tea.Cmd {
 	m.agentWake = false
 	m.startTurn()
 	m.autoTurn = true
-	return m.submit("(A background agent finished; see the task notification above.)")
+	return m.submit(wakeAgentInput)
 }

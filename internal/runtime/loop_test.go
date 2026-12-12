@@ -278,7 +278,9 @@ func TestRunHappyPath(t *testing.T) {
 	if completed == nil {
 		t.Fatal("no task.completed event")
 	}
-	for _, key := range []string{"output", "tokens", "cost_usd"} {
+	// elapsed_ms: clients time the turn from it (the TUI's agent view
+	// replays recorded events long after they happened).
+	for _, key := range []string{"output", "tokens", "cost_usd", "elapsed_ms"} {
 		if _, ok := completed.Data[key]; !ok {
 			t.Errorf("task.completed missing %q: %v", key, completed.Data)
 		}

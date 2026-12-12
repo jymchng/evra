@@ -24,21 +24,9 @@ type agentView struct {
 	entries []map[string]any
 	err     error
 	loading bool
-	// turns are the session's tasks in order, each with its completion
-	// figures once it has ended, for the "Thought for …" and "✻ … for …"
-	// lines the main conversation draws around a finished turn.
-	turns []viewTurn
-}
-
-// viewTurn is one task (turn) of the viewed session.
-type viewTurn struct {
-	TaskID  string
-	Input   string
-	State   core.TaskState
-	Done    bool // completed, with the figures below
-	Elapsed time.Duration
-	Tokens  int64
-	Cost    float64
+	// replay draws the session with the main conversation's renderer
+	// (agents_replay.go); entries are the fallback when it has no tasks.
+	replay *agentReplay
 }
 
 // agentViewMsg carries a fetched transcript.
@@ -51,7 +39,10 @@ type agentViewMsg struct {
 	// was read; done carries its final state.
 	resumed string
 	done    *core.Task
-	turns   []viewTurn
+	// tasks are the session's tasks with their new events, for the replay;
+	// width is the replay width they were loaded for.
+	tasks []replayTask
+	width int
 }
 
 // loadView fetches the viewed agent's session transcript.
@@ -66,19 +57,18 @@ func (m model) loadView() tea.Cmd {
 	if m.findEntry(m.viewKey) < 0 {
 		resumed = e.Resumed
 	}
-	known := map[string]viewTurn{}
-	if m.view != nil {
-		for _, t := range m.view.turns {
-			if t.Done {
-				known[t.TaskID] = t
-			}
-		}
+	var cur replayCursor
+	if m.view != nil && m.view.replay != nil && m.view.replay.width == m.width {
+		cur = m.view.replay.cursor()
+	} else {
+		cur = (*agentReplay)(nil).cursor()
 	}
+	width := m.width
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		// Read the follow-up's state before the transcript, so a transcript
-		// read after it ended holds the whole reply.
+		// Read the follow-up's state first, so what is read next holds the
+		// whole reply once it has ended.
 		var done *core.Task
 		if resumed != "" {
 			if t, err := c.GetTask(ctx, resumed); err == nil && t.State.Terminal() {
@@ -93,6 +83,12 @@ func (m model) loadView() tea.Cmd {
 		if sessionID == "" {
 			return agentViewMsg{key: key} // not started yet
 		}
+		// The session's recorded events, replayed through the main
+		// conversation's renderer.
+		if tasks, err := loadReplayTasks(ctx, c, sessionID, cur); err == nil && len(tasks) > 0 {
+			return agentViewMsg{key: key, resumed: resumed, done: done, tasks: tasks, width: width}
+		}
+		// No tasks (a session made another way): its transcript.
 		tr, err := c.Transcript(ctx, sessionID)
 		if taskID == "" && client.IsNotFound(err) {
 			return agentViewMsg{key: key}
@@ -107,107 +103,8 @@ func (m model) loadView() tea.Cmd {
 				entries = append(entries, mm)
 			}
 		}
-		return agentViewMsg{key: key, entries: entries, resumed: resumed, done: done, turns: loadViewTurns(ctx, c, sessionID, known)}
+		return agentViewMsg{key: key, entries: entries, resumed: resumed, done: done}
 	}
-}
-
-// agentLiveStatus is the viewed agent's spinner and tip, drawn above the
-// composer exactly where the main conversation draws its own ("" when the
-// agent is not working).
-func (m model) agentLiveStatus() string {
-	e := m.viewedEntry()
-	if e == nil || !e.live() {
-		return ""
-	}
-	st := m.styles
-	meta := shortDuration(e.elapsed(time.Now()))
-	if e.Tokens > 0 {
-		meta += " · ↓ " + humanTokens(e.Tokens) + " tokens"
-	}
-	verb := m.verb
-	if verb == "" {
-		verb = "Working"
-	}
-	glyph := m.spinnerGlyph()
-	if m.plain {
-		return "\n" + glyph + " " + verb + "… (" + meta + ")\n" + "  ⎿  " + m.tip + "\n"
-	}
-	return "\n" + st.accent.Render(glyph) + st.dim.Render(" "+verb+"… ("+meta+")") + "\n" + st.dim.Render("  ⎿  "+m.tip) + "\n"
-}
-
-// backgroundAgentShell moves the viewed agent's foreground shell to the
-// background (ctrl+b), as the key does for the main conversation's.
-func (m *model) backgroundAgentShell(e subagentEntry) tea.Cmd {
-	if i := m.findEntry(e.TaskID); i >= 0 {
-		m.subagents[i].openFg = false
-	}
-	m.toast, m.toastUntil = "command moved to the background", time.Now().Add(3*time.Second)
-	c, task := m.opts.Client, e.activeTask()
-	if c == nil || task == "" {
-		return nil
-	}
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_, _ = c.BackgroundTask(ctx, task)
-		return nil
-	}
-}
-
-// stale reports that the view was read while one of its turns still ran,
-// so one more read picks up how it ended.
-func (v *agentView) stale() bool {
-	if v == nil {
-		return false
-	}
-	for _, t := range v.turns {
-		if !t.State.Terminal() {
-			return true
-		}
-	}
-	return false
-}
-
-// loadViewTurns lists the session's tasks in order and reads each completed
-// one's task.completed figures (once: known carries those already read).
-func loadViewTurns(ctx context.Context, c *client.Client, sessionID string, known map[string]viewTurn) []viewTurn {
-	tasks, err := c.ListTasks(ctx, map[string]string{"session_id": sessionID})
-	if err != nil {
-		return nil
-	}
-	sort.SliceStable(tasks, func(i, j int) bool { return tasks[i].CreatedAt.Before(tasks[j].CreatedAt) })
-	out := make([]viewTurn, 0, len(tasks))
-	for _, t := range tasks {
-		if k, ok := known[t.ID]; ok {
-			out = append(out, k)
-			continue
-		}
-		vt := viewTurn{TaskID: t.ID, Input: t.Input, State: t.State}
-		if t.State == core.TaskCompleted {
-			vt.Done = true
-			if t.StartedAt != nil && t.FinishedAt != nil {
-				vt.Elapsed = t.FinishedAt.Sub(*t.StartedAt)
-			}
-			if evs, err := c.Events(ctx, t.ID, 0); err == nil {
-				for _, ev := range evs {
-					if ev.Type != "task.completed" {
-						continue
-					}
-					if ms, ok := ev.Data["elapsed_ms"].(float64); ok && ms > 0 {
-						vt.Elapsed = time.Duration(ms) * time.Millisecond
-					}
-					if n, ok := ev.Data["tokens"].(float64); ok {
-						vt.Tokens = int64(n)
-					}
-					if c, ok := ev.Data["cost_usd"].(float64); ok {
-						vt.Cost = c
-					}
-				}
-			}
-		}
-		out = append(out, vt)
-	}
-	return out
 }
 
 // agentViewBody renders the viewed agent's conversation for the body area.
@@ -224,6 +121,11 @@ func (m model) agentViewBody(width int) string {
 	}
 	b.WriteString(st.dim.Render(origin) + "\n")
 	v := m.view
+	if v != nil && v.replay != nil && len(v.replay.order) > 0 {
+		// The main conversation's own renderer, fed the agent's events.
+		b.WriteString(v.replay.view(m).conversationBody())
+		return b.String()
+	}
 	switch {
 	case v == nil || (v.loading && len(v.entries) == 0 && v.err == nil):
 		b.WriteString(st.dim.Render("  Loading transcript…") + "\n")
@@ -231,20 +133,18 @@ func (m model) agentViewBody(width int) string {
 		b.WriteString(st.red.Render("✗ "+v.err.Error()) + "\n")
 	}
 	if v != nil {
-		b.WriteString(renderTranscriptTurns(m.opts, st, v.entries, width, v.turns))
+		b.WriteString(renderTranscriptEntries(m.opts, st, v.entries, width))
 	}
 	if e.live() {
-		// As the main conversation draws a running turn: the call in
-		// flight (not in the transcript until it returns), then the
-		// spinner with its verb and the rotating tip.
-		if e.openCall != "" && (v == nil || !transcriptHasCall(v.entries, e.openCall)) {
-			avail := width - len(toolDisplayName(e.openName)) - 5
-			b.WriteString(RenderTool(m.opts, e.openName, toolPreviewN(e.openName, e.openData, max(10, avail))))
-			if e.openFg {
-				b.WriteString("     " + st.dim.Render(ctrlBHint()) + "\n")
-			}
+		glyph := m.spinnerGlyph()
+		meta := shortDuration(e.elapsed(time.Now()))
+		if e.Tokens > 0 {
+			meta += " · ↓ " + humanTokens(e.Tokens) + " tokens"
 		}
-		// The spinner sits above the composer (agentLiveStatus).
+		b.WriteString("\n" + st.accent.Render(glyph) + st.dim.Render(" Working… ("+meta+")") + "\n")
+		if e.Activity != "" {
+			b.WriteString(st.dim.Render("  ⎿  "+e.Activity) + "\n")
+		}
 	} else if e.State == core.TaskFailed {
 		reason := previewOneLine(e.Error)
 		if reason == "" {
@@ -261,91 +161,6 @@ func (m model) agentViewBody(width int) string {
 // main conversation draws them live: ❯ prompt, ● Tool(args) for each call
 // with its ⎿ result block beneath, ● answer text.
 func renderTranscriptEntries(o Options, st styles, entries []map[string]any, width int) string {
-	return renderTranscriptTurns(o, st, entries, width, nil)
-}
-
-// transcriptHasCall reports whether the transcript holds tool call id.
-func transcriptHasCall(entries []map[string]any, id string) bool {
-	for _, en := range entries {
-		calls, _ := en["tool_calls"].([]any)
-		for _, c := range calls {
-			if call, _ := c.(map[string]any); call != nil && call["id"] == id {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// renderTranscriptTurns is renderTranscriptEntries that also draws, for each
-// finished turn in turns, the lines the main conversation draws when a turn
-// ends: "Thought for 6s, ran 2 shell commands" above the answer and
-// "✻ Brewed for 6s · 15.0k tokens" under it.
-func renderTranscriptTurns(o Options, st styles, entries []map[string]any, width int, turns []viewTurn) string {
-	// Split the entries into turns: a user entry whose text is the next
-	// task's input starts that task's turn.
-	turnOf := make([]int, len(entries))
-	cur, next := -1, 0
-	for i, en := range entries {
-		if role, _ := en["role"].(string); role == "user" && next < len(turns) {
-			content, _ := en["content"].(string)
-			for k := next; k < len(turns); k++ {
-				if strings.TrimSpace(turns[k].Input) == strings.TrimSpace(content) {
-					cur, next = k, k+1
-					break
-				}
-			}
-		}
-		turnOf[i] = cur
-	}
-	// The answer of a finished turn is its last assistant text; the tool
-	// calls before it make the summary.
-	answerAt := map[int]int{} // turn → entry index
-	acts := map[int][]toolAct{}
-	lastOf := map[int]int{}
-	failedCall := map[string]bool{}
-	for _, en := range entries {
-		if role, _ := en["role"].(string); role == "tool" {
-			id, _ := en["tool_call_id"].(string)
-			name, _ := en["name"].(string)
-			content, _ := en["content"].(string)
-			if _, _, _, _, failed := transcriptToolResult(name, content); failed {
-				failedCall[id] = true
-			}
-		}
-	}
-	for i, en := range entries {
-		t := turnOf[i]
-		if t < 0 || !turns[t].Done {
-			continue
-		}
-		lastOf[t] = i
-		role, _ := en["role"].(string)
-		if role != "assistant" {
-			continue
-		}
-		if content, _ := en["content"].(string); strings.TrimSpace(content) != "" {
-			answerAt[t] = i
-		}
-		calls, _ := en["tool_calls"].([]any)
-		for _, c := range calls {
-			call, _ := c.(map[string]any)
-			name, _ := call["name"].(string)
-			if name == "ask_user_question" || name == "exit_plan_mode" {
-				continue
-			}
-			id, _ := call["id"].(string)
-			raw, _ := call["arguments"].(string)
-			command, _ := argsPreviewData(name, raw)["command"].(string)
-			acts[t] = append(acts[t], toolAct{Name: name, Command: command, Failed: failedCall[id]})
-		}
-	}
-	thought := func(t int) string {
-		return RenderStatusSummary(o, "Thought", turns[t].Elapsed, TurnSummary(acts[t]))
-	}
-	cost := func(t int) string {
-		return RenderCost(o, CostVerb(t), turns[t].Elapsed, turns[t].Tokens, turns[t].Cost)
-	}
 	var b strings.Builder
 	names := map[string]string{} // tool call id → tool name
 	results := map[string]map[string]any{}
@@ -364,7 +179,7 @@ func renderTranscriptTurns(o Options, st styles, entries []map[string]any, width
 			b.WriteString(RenderToolBlock(o, fitWidth(summary, width-6), fitLines(detail, width-6), fitLines(errs, width-6), more, failed))
 		}
 	}
-	for idx, en := range entries {
+	for _, en := range entries {
 		role, _ := en["role"].(string)
 		content, _ := en["content"].(string)
 		switch role {
@@ -385,15 +200,7 @@ func renderTranscriptTurns(o Options, st styles, entries []map[string]any, width
 			}
 			writeResult(en, name)
 		default:
-			closing := -1 // the finished turn this entry answers
-			if t := turnOf[idx]; t >= 0 && turns[t].Done {
-				if at, ok := answerAt[t]; ok && at == idx {
-					closing = t
-				}
-			}
-			if closing >= 0 {
-				b.WriteString(thought(closing) + RenderAssistant(o, content, width))
-			} else if strings.TrimSpace(content) != "" {
+			if strings.TrimSpace(content) != "" {
 				b.WriteString(RenderAssistant(o, content, width) + "\n")
 			}
 			calls, _ := en["tool_calls"].([]any)
@@ -410,9 +217,6 @@ func renderTranscriptTurns(o Options, st styles, entries []map[string]any, width
 					writeResult(r, name)
 					done[id] = true
 				}
-			}
-			if closing >= 0 {
-				b.WriteString(cost(closing))
 			}
 		}
 	}

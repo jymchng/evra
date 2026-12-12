@@ -140,7 +140,7 @@ func (m *model) applyShells(msg shellsMsg) tea.Cmd {
 		// Claude Code does. The server adds the notice to the prompt.
 		m.startTurn()
 		m.autoTurn = true
-		cmds = append(cmds, m.submit("(A background command ended; see the task notification above.)"))
+		cmds = append(cmds, m.submit(wakeShellInput))
 	}
 	if len(m.backgroundShells()) > 0 || m.bg != nil {
 		cmds = append(cmds, m.scheduleShellPoll())

@@ -1,0 +1,316 @@
+# P46: agent view replays the agent's events through main's renderer; gpt-6-luna via localhost:4000, 2026-12-12 (tmux 120x60)
+
+## main
+❯ Run these three bash commands, one tool call each: 'ls', then 'wc -l main.go', then 'sleep 30'. Then reply with the
+  single word DONE.
+
+● Bash(ls)
+  ⎿  main.go
+
+● Bash(wc -l main.go)
+  ⎿  2 main.go
+
+● Bash(sleep 30)
+  ⎿  (No output)
+Thought for 36s, listed 1 directory, ran 2 shell commands
+
+● DONE
+
+✻ Brewed for 36s · 14.6k tokens
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
+## running
+› From main
+
+❯ Run these three bash commands, one tool call each: 'ls', then 'wc -l main.go', then 'sleep 30'. Then reply with the
+  single word DONE.
+
+● Bash(ls)
+  ⎿  main.go
+
+● Bash(wc -l main.go)
+  ⎿  2 main.go
+
+● Bash(sleep 30)
+     (ctrl+b twice to run in background)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✽ Spelunking… (17s)
+  ⎿  Tip: Say "fan out subagents" to run work in parallel
+────────────────────────────────────────────────────────────────────────────────────────── Run requested bash commands ─
+❯ Message @command-sequence…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to stop · ← for agents · ↓ to manage
+  ◯ main
+  ● command-sequence  Bash(sleep 30)                                                                                17s
+
+## finished
+› From main
+
+❯ Run these three bash commands, one tool call each: 'ls', then 'wc -l main.go', then 'sleep 30'. Then reply with the
+  single word DONE.
+
+● Bash(ls)
+  ⎿  main.go
+
+● Bash(wc -l main.go)
+  ⎿  2 main.go
+
+● Bash(sleep 30)
+  ⎿  (No output)
+Thought for 38s, listed 1 directory, ran 2 shell commands
+
+● DONE
+
+✻ Brewed for 38s · 18.4k tokens
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────── Run requested bash commands ─
+❯ Message @command-sequence…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents · ↓ to manage
+  ◯ main
+  ● command-sequence  Run requested bash commands                                                                   38s
+
+## ctrlb-before
+› From main
+
+❯ Run the bash command 'sleep 60' in the foreground (not in the background), then reply with the single word SLEPT.
+
+● Bash(sleep 60)
+     (ctrl+b twice to run in background)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+· Simmering… (18s)
+  ⎿  Tip: Ask for a plan first in guided mode to steer smaller models
+─────────────────────────────────────────────────────────────────────────────────────────────── Run sixty-second sleep ─
+❯ Message @foreground-sleep…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to stop · ← for agents · ↓ to manage
+  ◯ main
+  ● foreground-sleep  Bash(sleep 60)                                                                                18s
+
+## ctrlb-after
+› From main
+
+❯ Run the bash command 'sleep 60' in the foreground (not in the background), then reply with the single word SLEPT.
+
+● Bash(sleep 60)
+  ⎿  Running in the background (↓ to manage)
+Thought for 20s, ran 1 shell command
+
+● I couldn’t run it in the foreground; the runtime moved it to the background.
+
+✻ Brewed for 20s · 6.7k tokens
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────── Run sixty-second sleep ─
+❯ Message @foreground-sleep…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents · ↓ to manage
+  ◯ main
+  ● foreground-sleep  Run sixty-second sleep                                                                        20s
+
+## hub session follow-up
+===== follow-up in hub session
+› From main
+❯ Use bash to print the current date, then reply with the single word PELICAN.
+● Bash(date)
+  ⎿  Sat Dec 12 17:20:53 CET 2026
+Thought for 2s, ran 1 shell command
+● PELICAN
+✻ Brewed for 2s · 4.2k tokens
+❯ Now reply with the single word HERON.
+Thought for 1s
+● HERON
+✻ Pondered for 1s · 2.1k tokens
+────────────────────────────────────────────────────────────── Use bash to print the current date, then reply with the single w… ─
+❯ Message @onlybash-cli…
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents · ↓ to manage
+  ◯ main
+  ● onlybash-cli  Use bash to print the current date, then reply with the single word PELICAN.                                 1s
+
+## Byte comparison (cat -A): finished main vs subagent IDENTICAL; running identical except rotating glyph/verb/tip and filler rows above the spinner.

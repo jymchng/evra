@@ -294,7 +294,7 @@ func (m *model) runSkill(name, args string) tea.Cmd {
 		return nil
 	}
 	text := strings.TrimSpace(name + " " + args)
-	m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth())))
+	m.addPrompt(text)
 	m.startTurn()
 	return m.submit(text)
 }

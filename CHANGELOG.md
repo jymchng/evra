@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- The agent (subagent) view no longer has its own renderer: it replays the agent's recorded task events through the main conversation's event handling and drawing code, so it always looks exactly like main, including after future changes to main (`TestAgentViewMatchesMain` holds them byte-equal).
+- `task.completed` from the runtime now carries `elapsed_ms`, so turns are timed by the run, not by when a client saw the event.
 - The agent (subagent) view now draws the transcript exactly as the main conversation does: the `Thought for …` and `✻ … for … · tokens` lines around each finished turn, the call in flight with its ctrl+b hint (ctrl+b backgrounds the agent's shell), and the spinner and tip above the composer.
 - Fixed: `onlybash -p` hung forever when stdin was a pipe nobody wrote to (a harness, `sleep | onlybash -p …`). As in Claude Code, it now waits 3 s for the first byte, then warns and runs the prompt without stdin.
 - Fixed: a follow-up typed into a session opened from the agents hub ran, but the view never showed the prompt or the reply; it now refreshes until the follow-up ends, and the follow-up uses the conversation's execution settings.

@@ -392,8 +392,10 @@ Task metadata `system_prompt` replaces the run's built system prompt and
 `--append-system-prompt`).
 
 `task.completed` carries `output`, `tokens` and their split `input_tokens` /
-`output_tokens`, `cost_usd`, and the turn count (`turn` from the runtime,
-`turns` and `elapsed_ms` from the executor). `onlybash -p --output-format
+`output_tokens`, `cost_usd`, `elapsed_ms` (the run's duration), and the turn
+count (`turn` from the runtime, `turns` from the executor). A task records
+two `task.completed` events, the runtime's and then the executor's; clients
+act on the first and stop reading, as the TUI does. `onlybash -p --output-format
 json|stream-json` builds Claude Code's result object from it.
 
 ### Subagent lifecycle events
