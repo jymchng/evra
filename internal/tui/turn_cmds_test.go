@@ -264,3 +264,17 @@ func TestStatusLineSetting(t *testing.T) {
 		t.Fatal("not removed")
 	}
 }
+
+func TestWorkingStatus(t *testing.T) {
+	m := newModel(plainOpts())
+	if got := m.workingStatus(3 * time.Second); got != "" {
+		t.Fatalf("early: %q", got)
+	}
+	if got := m.workingStatus(12 * time.Second); got != " (12s)" {
+		t.Fatalf("quiet: %q", got)
+	}
+	m.outChars = 516
+	if got := m.workingStatus(7 * time.Second); got != " (7s · ↓ 129 tokens)" {
+		t.Fatalf("tokens: %q", got)
+	}
+}
