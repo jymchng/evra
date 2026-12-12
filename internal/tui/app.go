@@ -58,6 +58,9 @@ type model struct {
 	input   textinput.Model
 	history []string // committed transcript blocks
 	scroll  int      // lines scrolled up from the bottom
+	// metrics remembers the last drawn transcript height, so scrolling
+	// stops at the top (View has a value receiver, hence the pointer).
+	metrics *viewMetrics
 
 	running    bool
 	taskID     string
@@ -184,6 +187,7 @@ func newModel(o Options) model {
 
 	plain := o.Plain || plainForced(o.Out)
 	m := model{
+		metrics:   &viewMetrics{},
 		launched:  time.Now(),
 		opts:      o,
 		sessionID: o.SessionID,
@@ -280,8 +284,23 @@ func (m model) refreshAgents() tea.Cmd {
 
 // Update implements tea.Model.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// Scrolled up, the lines on screen stay put while output arrives
+	// below them (the offset counts from the bottom).
+	before := -1
+	_, isKey := msg.(tea.KeyMsg)
+	_, isMouse := msg.(tea.MouseMsg)
+	if m.scroll > 0 && !isKey && !isMouse {
+		before = m.bodyLines()
+	}
 	next, cmd := m.update(msg)
 	updated := next.(model)
+	if before >= 0 && updated.scroll > 0 && updated.viewKey == m.viewKey {
+		// The transcript also shrinks (an agent's tool lines fold into
+		// "Done"), so follow it both ways.
+		if grew := updated.bodyLines() - before; grew != 0 {
+			updated.scroll = max(1, min(updated.scroll+grew, updated.maxScroll()))
+		}
+	}
 	if updated.canDrainQueue() {
 		queuedCmd := updated.dispatchQueued()
 		cmd = tea.Batch(cmd, queuedCmd)
@@ -524,7 +543,13 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				return m, nil
 			}
-			m.scroll++
+			m.scrollBy(1)
+		case "pgup":
+			m.scrollBy(m.page())
+			return m, nil
+		case "pgdown":
+			m.scrollBy(-m.page())
+			return m, nil
 		case "down":
 			// ↓ on an empty prompt focuses the background count first, as
 			// Claude Code's "↓ to manage".
@@ -555,9 +580,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				return m, nil
 			}
-			if m.scroll > 0 {
-				m.scroll--
-			}
+			m.scrollBy(-1)
 		case "enter":
 			if m.mentionOpen {
 				if token, ok := m.selectedMention(); ok {
@@ -1620,6 +1643,9 @@ func (m *model) addPrompt(text string) {
 func (m model) layoutBottom(bottomText string, spans []footerSpan) (string, []footerSpan) {
 	bottomLines := strings.Count(bottomText, "\n")
 	avail := m.height - bottomLines - 1
+	if m.metrics != nil {
+		m.metrics.avail = avail
+	}
 	body := m.bodyView(avail, "")
 	// Spans are relative to the bottom block; make them absolute.
 	bodyLines := strings.Count(body, "\n") + 1
@@ -1640,10 +1666,11 @@ func (m model) bodyView(avail int, _ string) string {
 	if avail < 1 {
 		avail = 1
 	}
-	// Scroll 0 pins to the bottom.
+	// Scroll 0 pins to the bottom; scrolled up, the top line stops at the
+	// top of the screen.
 	end := len(lines) - m.scroll
-	if end < 1 {
-		end = 1
+	if end < min(avail, len(lines)) {
+		end = min(avail, len(lines))
 	}
 	if end > len(lines) {
 		end = len(lines)
@@ -1958,3 +1985,44 @@ func (m model) workingStatus(elapsed time.Duration) string {
 // tokens (7–10s in evidence/121); OnlyBash receives output per model call,
 // so the timer also appears after this long.
 const workingQuiet = 10 * time.Second
+
+type viewMetrics struct{ avail int }
+
+// scrollLines is how far one mouse-wheel notch scrolls.
+const scrollLines = 3
+
+// scrollBy scrolls the transcript n lines up (n < 0: down), between the
+// bottom (0) and the top of the conversation.
+func (m *model) scrollBy(n int) {
+	m.scroll = max(0, min(m.scroll+n, m.maxScroll()))
+}
+
+// bodyLines counts the transcript's lines as drawn.
+func (m model) bodyLines() int {
+	var body string
+	if m.viewKey != "" {
+		body = spaceBlocks(m.agentViewBody(m.contentWidth()))
+	} else {
+		body = m.conversationBody()
+	}
+	return strings.Count(strings.TrimRight(body, "\n"), "\n") + 1
+}
+
+// maxScroll is the offset that shows the transcript's first line at the top.
+func (m model) maxScroll() int {
+	total := m.bodyLines()
+	avail := m.height - 8
+	if m.metrics != nil && m.metrics.avail > 0 {
+		avail = m.metrics.avail
+	}
+	return max(0, total-max(1, avail))
+}
+
+// page is a PgUp/PgDn step: the visible height less two lines of overlap.
+func (m model) page() int {
+	avail := m.height - 8
+	if m.metrics != nil && m.metrics.avail > 0 {
+		avail = m.metrics.avail
+	}
+	return max(1, avail-2)
+}

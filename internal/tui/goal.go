@@ -98,6 +98,12 @@ func (m *model) afterTurnGoal(err error) tea.Cmd {
 		g.paused = true
 		return nil
 	}
+	if m.backgroundAgentsWorking() {
+		// Subagents still work on it: judging now would only make the
+		// model start more of them. When one finishes the main agent is
+		// woken, and that turn's end brings the check back here.
+		return nil
+	}
 	c, sid := m.opts.Client, m.sessionID
 	if c == nil || sid == "" {
 		m.pauseGoal()
@@ -201,4 +207,15 @@ func (m *model) pauseGoalAfterFailure(message string) {
 		m.goal.rateLimited = true
 		m.history = append(m.history, m.styles.dim.Render("∷ "+wrapPrompt("Goal paused · the request was rate limited · send a message to retry", m.contentWidth()))+"\n\n")
 	}
+}
+
+// backgroundAgentsWorking reports whether one of this conversation's
+// background agents is still running.
+func (m model) backgroundAgentsWorking() bool {
+	for _, e := range m.subagents {
+		if e.Background && e.TaskID != "" && e.live() {
+			return true
+		}
+	}
+	return false
 }

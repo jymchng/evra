@@ -1,0 +1,109 @@
+# Agents always backgrounded; scrolling (dev build, gpt-6-luna via localhost:4000)
+
+## -p with a subagent (before the await fix it printed "I have asked a subagent..." and exited)
+$ onlybash -p "Use a subagent to count the lines of main.go, then tell me the number it found."
+`main.go` has 2 lines.
+
+## TUI: /goal study this repository with 2 subagents, then 'hi' (70x30)
+
+● Agent(Study repository architecture)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent(Study repository behavior)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+Thought for 18s, listed 1 directory, ran 4 agents
+
+● I’ve restarted both repository-study subagents without Git
+  worktrees because this folder isn’t a Git repository. I’ll stop
+  once they report their findings.
+
+✻ Brewed for 18s · 29.6k tokens
+
+◎ Goal not met yet: Both subagents were restarted without worktrees, b
+
+● Read(config/config.go)
+  ⎿  Read 257 lines from config/config.go
+
+✢ Herding…
+  ⎿  Tip: Press shift+tab to cycle autonomy modes
+                                                 ◎ /goal active (25s)
+──────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · esc to interrupt · ← for agents · ↓ to manage
+  ● main
+  ◯ repository-architecture  Bash(pwd && ls -la && find . -maxd…  13s
+  ◯ repository-quality  Bash(find . -type f | sort; find . -max…  10s
+
+-----
+● Read(config/config.go)
+  ⎿  Read 257 lines from config/config.go
+
+● SendMessage(repository-architecture)
+  ⎿  Message sent to Study repository architecture (it reads it before
+
+● SendMessage(repository-quality)
+  ⎿  Message sent to Study repository behavior (it reads it before its
+Thought for 17s, read 1 file, used 2 tools
+
+● I’ve asked both subagents to report their findings as soon as
+  they’re ready. I also began reviewing `config/config.go`, which
+  shows configuration loading, precedence, validation, and secret
+  redaction, but I’ll stop once both subagents report.
+
+✻ Pondered for 17s · 32.8k tokens
+
+❯ hi
+
+✻ Cogitating…
+  ⎿  Tip: Ask for a plan first in guided mode to steer smaller models
+                                                 ◎ /goal active (41s)
+──────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · esc to interrupt · ← for agents · ↓ to manage
+  ● main
+  ◯ repository-architecture  Bash(find . -maxdepth 4 -type f -p…  29s
+  ◯ repository-quality  Read(config/check.go)                     26s
+
+
+## PgUp during the run, then 20 s of output: first 16 lines identical
+     ./config/defaults/settings-init.json
+     ./config/defaults/providers.json
+     ./config/settings.go
+     ./config/skills_test.go
+     ./config/main_test.go
+     ./config/claudecode_test.go
+     ./config/init.go
+     ./config/skills.go
+     … +9 lines
+
+● Agent(Study config implementation)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+● Agent(Study tests and defaults)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to view)
+
+-----  PgDn back to the bottom:
+
+◎ Goal not met yet: Two subagents were launched, but neither returned
+
+● SendMessage
+  ⎿  2 recipients
+
+● Read(config/settings.go)
+  ⎿  Read 881 lines from config/settings.go
+
+● Read(config/config_test.go)
+  ⎿  Read 379 lines from config/config_test.go
+
+● Agent "Study config implementation" finished · 36s
+
+● Read(config/defaults/providers.json)
+  ⎿  Read 95 lines from config/defaults/providers.json
+
+● SendMessage(Study tests and defaults)
+  ⎿  Message sent to Study tests and defaults (it reads it before its
+
+✢ Cogitating… (14s)
+  ⎿  Tip: Ask for a plan first in guided mode to steer smaller models

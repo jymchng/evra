@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -127,5 +128,24 @@ func TestGoalConfirmationWrap(t *testing.T) {
 	view := m.View()
 	if !strings.Contains(view, "  ⎿  Goal set: please use\n     subagents to study this\n     repo") || strings.Contains(view, defaultPlaceholder) {
 		t.Fatal(view)
+	}
+}
+
+// While background agents still work, the end of a turn does not run the
+// goal check (which would start another turn and more agents); once they
+// are done it does.
+func TestGoalWaitsForBackgroundAgents(t *testing.T) {
+	t.Parallel()
+	m := newModel(plainOpts())
+	m.sessionID = "ses_1"
+	m.opts.Client = client.New("http://127.0.0.1:1")
+	m.goal = &goalState{cond: "study the repo", set: time.Now()}
+	m.subagents = []subagentEntry{{TaskID: "tsk_a", Name: "survey", Background: true, State: core.TaskRunning}}
+	if cmd := m.afterTurnGoal(nil); cmd != nil || m.goal.checking {
+		t.Fatal("checked the goal while an agent was working")
+	}
+	m.subagents[0].State = core.TaskCompleted
+	if cmd := m.afterTurnGoal(nil); cmd == nil || !m.goal.checking {
+		t.Fatal("no check once the agents were done")
 	}
 }

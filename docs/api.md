@@ -442,9 +442,15 @@ then carries `worktree` (its path) and `worktree_branch`, and the child
 task's metadata `worktree`, `worktree_branch` and `project_dir` (the
 worktree folder). `task` accepts `isolation`: `"worktree"` (fail if one
 cannot be made) or `"none"` (work in the parent's folder).
-`background` is true when the parent did not wait (`"wait": false` or
-`"run_in_background": true`). Several `task` calls in one model message
-run in parallel. A background child's answer is delivered to the parent as
+Every `task` call runs in the background: the tool returns
+`{"status": "dispatched"}` at once and `background` is always true
+(`"wait"` and `"run_in_background"` are still accepted and ignored).
+Several `task` calls in one model message run in parallel. A run that nobody
+wakes later does not end while its background agents work: a delegated child
+(`parent_task_id` set), or a task submitted with
+`metadata.await_background_agents = "true"` (`onlybash -p` sets it), waits
+for the next agent to finish, gets its answer as a notice and goes on, so
+its result includes the agents' answers. A background child's answer is delivered to the parent as
 a `<task-notification>` (before its next model call, or in a new turn the
 TUI starts when the parent is idle). A
 background child may finish after the parent task's stream has closed; its
