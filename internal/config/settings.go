@@ -616,6 +616,15 @@ func editSettingsAt(path, key string, edit func(map[string]any)) error {
 	if err := decodeSettings(data, &check); err != nil {
 		return fmt.Errorf("%s: %w (see `onlybash config help` for keys)", key, err)
 	}
+	if errs := check.Check(); len(errs) > 0 {
+		// Only values this edit touched block it; a problem already in the
+		// file is reported by `onlybash config check`, not here.
+		for _, e := range errs {
+			if strings.HasPrefix(e.Error(), key+":") || strings.HasPrefix(e.Error(), key+".") || strings.HasPrefix(key, strings.SplitN(e.Error(), ":", 2)[0]+".") {
+				return fmt.Errorf("%w (nothing written)", e)
+			}
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}

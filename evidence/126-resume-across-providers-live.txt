@@ -1,0 +1,27 @@
+## P49 live: sessions on two providers survive restarts (dev build)
+set provider in $JOB_TMP/luna/home-p49/settings.json
+✓ daemon restarted (pid 1552805, dev, http://127.0.0.1:40125)
+$ onlybash -p --output-format json "Remember the word PELICAN..."   (provider gw: anthropic API at localhost:4000)
+result: OK session: ses_mxkoooqbbabe516037cb044f
+$ onlybash -p --provider chatgpt "Reply with just HI."   (ChatGPT sign-in, same daemon)
+onlybash: runtime: model turn 1: chatgpt: HTTP 429 usage_limit_reached: The usage limit has been reached
+exit=1
+$ onlybash config set provider chatgpt && onlybash restart   (switch the default to ChatGPT)
+set provider in $JOB_TMP/luna/home-p49/settings.json
+✓ daemon restarted (pid 1552992, dev, http://127.0.0.1:40597)
+$ onlybash -p -r ses_mxkoooqbbabe516037cb044f "What word did I ask you to remember?"   (resume the gw session)
+PELICAN
+exit=0
+$ onlybash agent list
+ID                            NAME          MODEL       MODE        CREATED
+agt_mxkoooq7d22c48169b1015b3  onlybash-cli  gpt-6-luna  autonomous  2026-12-12 18:23:33
+agt_mxkoosw7ba56c8a3012de361  onlybash-cli  gpt-6-luna  autonomous  2026-12-12 18:23:38
+-rw------- 8448 $JOB_TMP/luna/home-p49/daemon/state.json
+$ ONLYBASH_PROVIDER=anthropic ANTHROPIC_BASE_URL=http://localhost:4000 ANTHROPIC_MODEL=gpt-6-luna ANTHROPIC_AUTH_TOKEN=… onlybash restart, then -p "Remember HERON"
+✓ daemon restarted (pid 1553691, dev, http://127.0.0.1:35589)
+result: OK session: ses_mxkopeqp67668d729590570f
+$ onlybash restart   (no env vars: ChatGPT is the default again)
+✓ daemon restarted (pid 1553768, dev, http://127.0.0.1:44303)
+$ onlybash -p -r ses_mxkopeqp67668d729590570f "What word?"
+onlybash: provider anthropic: anthropic: api key is required
+exit=1

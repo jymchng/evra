@@ -42,7 +42,7 @@ func (p *providerSet) forAgent(name string) (model.Provider, error) {
 	cfg := p.srv.Config
 	if name == "" || cfg == nil || name == cfg.Provider {
 		if p.srv.Provider == nil {
-			return nil, fmt.Errorf("no model provider configured")
+			return nil, p.srv.noProvider()
 		}
 		return p.srv.Provider, nil
 	}
@@ -53,14 +53,24 @@ func (p *providerSet) forAgent(name string) (model.Provider, error) {
 	}
 	pc, err := cfg.ProviderConfigFor(name, "")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w%s", err, otherProviderHint(name))
 	}
 	prov, err := model.NewFromConfig(pc)
 	if err != nil {
-		return nil, fmt.Errorf("provider %s: %w", name, err)
+		return nil, fmt.Errorf("provider %s: %w%s", name, err, otherProviderHint(name))
 	}
 	p.providers[name] = prov
 	return prov, nil
+}
+
+// otherProviderHint explains why an agent's provider, which is not the
+// daemon's active one, cannot be built: the conversation was usually started
+// while environment variables (ANTHROPIC_BASE_URL, ONLYBASH_API_KEY…)
+// configured it, and the daemon now runs without them.
+func otherProviderHint(name string) string {
+	return fmt.Sprintf(" (this conversation runs on provider %q, which the daemon cannot use without the settings it was started with; "+
+		"save them so every conversation can use it: onlybash config add-provider %s --api ... --base-url ..., "+
+		"or check it with onlybash config check)", name, name)
 }
 
 // Catalog lists every provider with its models: the live list when the
@@ -193,11 +203,20 @@ func contains(list []string, s string) bool {
 	return false
 }
 
+// noProvider is the error for a task when the configured provider could not
+// be built: it names the cause, e.g. a missing key, and how to check.
+func (s *Server) noProvider() error {
+	if s.providerErr != nil {
+		return fmt.Errorf("no model provider configured: %v (run onlybash doctor; after changing settings, onlybash restart)", s.providerErr)
+	}
+	return fmt.Errorf("no model provider configured")
+}
+
 // providerFor returns the provider for an agent's provider name.
 func (s *Server) providerFor(name string) (model.Provider, error) {
 	if s.providers == nil {
 		if s.Provider == nil {
-			return nil, fmt.Errorf("no model provider configured")
+			return nil, s.noProvider()
 		}
 		return s.Provider, nil
 	}

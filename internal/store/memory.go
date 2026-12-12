@@ -28,6 +28,12 @@ type Memory struct {
 	idempotency map[string]time.Time
 
 	closed bool
+
+	// path, when set, is the file the store is saved to and restored from
+	// (memory_persist.go); saved is the fingerprint of the last save.
+	path  string
+	saved string
+	save  sync.Mutex
 }
 
 // Compile-time assertion that Memory satisfies the full Store interface.
@@ -80,10 +86,17 @@ func (m *Memory) Ping(ctx context.Context) error {
 // Close marks the store closed. The in-memory store holds no external
 // resources, so Close is idempotent and never fails.
 func (m *Memory) Close() error {
+	var err error
+	if m.path != "" {
+		m.mu.Lock()
+		m.saved = "" // save even what the fingerprint cannot see
+		m.mu.Unlock()
+		err = m.Save() // keep the sessions for the next daemon
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.closed = true
-	return nil
+	return err
 }
 
 // CreateAgent stores a new agent. A duplicate ID returns ErrConflict.

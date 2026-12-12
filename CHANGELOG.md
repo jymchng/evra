@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- **Conversations survive daemon restarts.** The per-user daemon saves its agents, sessions, tasks and events to `~/.onlybash/daemon/state.json` and reloads them, so `onlybash --resume ID`, `--continue` and `/resume` work after `onlybash restart`, `onlybash update` or the idle exit (they answered 404 before). A turn cut off by the stop is marked failed with the reason.
+- Resuming a conversation uses the provider and model it started on, whatever the default is now: a conversation on an Anthropic gateway resumes there while you are signed in to ChatGPT with `"provider": "chatgpt"`. When that provider cannot be used any more (it was set only by environment variables), the error names it and the `config add-provider` command that saves it.
+- `onlybash config add-provider NAME --api … --base-url … [--auth none] [--key-env VAR] [--model ID] [--use]` defines a provider in one step and lists its models to prove it answers.
+- `onlybash config get KEY` shows the value in effect, its file and what it overrides (keys redacted); `config set|unset --project|--local` edit the project's settings files.
+- `onlybash config check` validates every settings file (unknown keys and invalid values, with file and key) and says whether the provider is ready; `config set` refuses invalid values (an unknown `api`, `auth`, `permissions.defaultMode`, `mode`, a `baseUrl` without a scheme) before writing anything, and reminds you to `onlybash restart` when the daemon is running.
+- `onlybash config init` with an existing settings file writes the annotated example to `~/.onlybash/settings.example.json` instead of refusing; the example now includes a keyless Anthropic gateway on `localhost:4000`.
+- New guide: [docs/config-guide.md](docs/config-guide.md) (gateways, ChatGPT, several providers, per-project settings, checking and applying changes).
+- Fixed: `"auth": "none"` (or `"optional"`) on an `anthropic` provider was ignored, and the daemon started with no provider ("api key is required"); a keyless Anthropic-compatible gateway now works. Tasks failing with "no model provider configured" now say why.
+
 - The agent (subagent) view no longer has its own renderer: it replays the agent's recorded task events through the main conversation's event handling and drawing code, so it always looks exactly like main, including after future changes to main (`TestAgentViewMatchesMain` holds them byte-equal).
 - `task.completed` from the runtime now carries `elapsed_ms`, so turns are timed by the run, not by when a client saw the event.
 - The agent (subagent) view now draws the transcript exactly as the main conversation does: the `Thought for …` and `✻ … for … · tokens` lines around each finished turn, the call in flight with its ctrl+b hint (ctrl+b backgrounds the agent's shell), and the spinner and tip above the composer.

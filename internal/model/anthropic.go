@@ -19,10 +19,10 @@ type Anthropic struct {
 // Compile-time assertion that Anthropic satisfies Provider.
 var _ Provider = (*Anthropic)(nil)
 
-// NewAnthropic builds an Anthropic Messages provider. APIKey is required and
-// BaseURL defaults to https://api.anthropic.com.
+// NewAnthropic builds an Anthropic Messages provider. APIKey is required
+// unless KeyOptional is set, and BaseURL defaults to https://api.anthropic.com.
 func NewAnthropic(cfg ProviderConfig) (*Anthropic, error) {
-	if strings.TrimSpace(cfg.APIKey) == "" {
+	if strings.TrimSpace(cfg.APIKey) == "" && !cfg.KeyOptional {
 		return nil, fmt.Errorf("anthropic: api key is required")
 	}
 	// No built-in model: it comes from settings, /model or the provider's

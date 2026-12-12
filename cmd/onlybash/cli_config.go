@@ -1,29 +1,45 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
 	"sort"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/envvar"
+	"github.com/jymchng/onlybash/internal/model"
 )
 
 func init() { subcommands["config"] = runConfig }
 
 const configUsage = `Usage:
   onlybash config                    Show the effective configuration and where it comes from
-  onlybash config init [--print]     Write a starter ~/.onlybash/settings.json (only if there is none):
-                                     good defaults and example custom providers using discoverModels
+  onlybash config init [--print]     Write an annotated starter ~/.onlybash/settings.json; if one exists,
+                                     write the annotated example to ~/.onlybash/settings.example.json instead
   onlybash config providers          List known providers and whether a key is available
+  onlybash config add-provider NAME --api openai|anthropic --base-url URL [--auth none]
+                                     [--key-env VAR | --key-helper CMD] [--model ID] [--local] [--use]
+                                     Define a provider in one step, check it and list its /models
+  onlybash config get KEY            The value in effect and every settings file that sets it
+  onlybash config set [--user|--project|--local] KEY VALUE
+                                     Set a value (default --user: ~/.onlybash/settings.json; --project:
+                                     ./.onlybash/settings.json; --local: ./.onlybash/settings.local.json).
+                                     Unknown keys and invalid values are refused, nothing is written
+  onlybash config unset [--user|--project|--local] KEY
+                                     Remove a value
+  onlybash config check              Check every settings file and the configuration they make
   onlybash config env [--all]        Environment variables OnlyBash reads (Claude Code's included)
                                      and which are set; --all maps every Claude Code variable
   onlybash config path               Print the user settings file path
-  onlybash config set KEY VALUE      Set a value in ~/.onlybash/settings.json
-  onlybash config unset KEY          Remove a value
+The daemon reads settings when it starts: after a change, run onlybash restart.
 
 Keys (camelCase, as in Claude Code's settings.json):
   provider, model, mode, server, apiToken, apiAddr, dataDir, executor, sandboxImage,
@@ -57,6 +73,7 @@ Settings files (highest precedence first; environment variables beat them all):
   built-in provider definitions
 
 Examples:
+  onlybash config add-provider gw --api anthropic --base-url http://localhost:4000 --auth none --use
   onlybash config set provider openrouter
   onlybash config set env.HTTPS_PROXY http://proxy:3128
   onlybash config set providers.gw.api openai
@@ -84,24 +101,12 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 		return configInit(args[1:], stdout, stderr)
 	case "env":
 		return configEnv(args[1:], stdout, stderr)
-	case "set":
-		if len(args) != 3 {
-			return usageError(stderr, "config set KEY VALUE")
-		}
-		if err := config.SetSetting(args[1], args[2]); err != nil {
-			return fail(stderr, err)
-		}
-		fmt.Fprintf(stdout, "set %s in %s\n", args[1], config.SettingsPath())
-		return exitOK
-	case "unset":
-		if len(args) != 2 {
-			return usageError(stderr, "config unset KEY")
-		}
-		if err := config.SetSetting(args[1], ""); err != nil {
-			return fail(stderr, err)
-		}
-		fmt.Fprintf(stdout, "unset %s in %s\n", args[1], config.SettingsPath())
-		return exitOK
+	case "set", "unset", "get":
+		return configEdit(args[0], args[1:], stdout, stderr)
+	case "check":
+		return configCheck(stdout, stderr)
+	case "add-provider":
+		return configAddProvider(args[1:], stdout, stderr)
 	default:
 		return usageError(stderr, "config: unknown subcommand %q\n\n%s", args[0], configUsage)
 	}
@@ -169,6 +174,15 @@ func configInit(args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "config init [--print]")
 	}
 	path, err := config.InitSettings()
+	if errors.Is(err, config.ErrSettingsExist) {
+		// Keep the user's file; put the annotated template beside it.
+		ex, werr := config.WriteExample()
+		if werr != nil {
+			return fail(stderr, werr)
+		}
+		fmt.Fprintf(stdout, "%s already exists (left unchanged).\nWrote the annotated example to %s:\ncopy the parts you need, then `onlybash config check`.\n", path, ex)
+		return exitOK
+	}
 	if err != nil {
 		return fail(stderr, err)
 	}
@@ -291,4 +305,225 @@ func firstNonEmptyStr(v ...string) string {
 		}
 	}
 	return ""
+}
+
+// scopeFlag reads --user, --project or --local from args (anywhere) and
+// returns the rest.
+func scopeFlag(args []string) (scope string, rest []string, err error) {
+	for _, a := range args {
+		switch a {
+		case "--user", "--project", "--local":
+			if scope != "" && scope != a[2:] {
+				return "", nil, fmt.Errorf("give one of --user, --project, --local")
+			}
+			scope = a[2:]
+		default:
+			rest = append(rest, a)
+		}
+	}
+	return scope, rest, nil
+}
+
+// configEdit runs config get, set and unset.
+func configEdit(verb string, args []string, stdout, stderr io.Writer) int {
+	scope, args, err := scopeFlag(args)
+	if err != nil {
+		return usageError(stderr, "%v", err)
+	}
+	if verb == "get" {
+		if len(args) != 1 {
+			return usageError(stderr, "config get KEY")
+		}
+		return configGet(args[0], stdout, stderr)
+	}
+	want := 2
+	if verb == "unset" {
+		want = 1
+	}
+	if len(args) != want {
+		if verb == "set" {
+			return usageError(stderr, "config set [--user|--project|--local] KEY VALUE")
+		}
+		return usageError(stderr, "config unset [--user|--project|--local] KEY")
+	}
+	path, err := config.ScopePath(scope)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	value := ""
+	if verb == "set" {
+		value = args[1]
+	}
+	if err := config.SetSettingAt(path, args[0], value); err != nil {
+		return fail(stderr, err)
+	}
+	fmt.Fprintf(stdout, "%s %s in %s\n", verb, args[0], path)
+	restartHint(stdout)
+	return exitOK
+}
+
+// restartHint tells that a running daemon keeps the settings it started
+// with (it reads them once).
+func restartHint(w io.Writer) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if st := daemonManager().Status(ctx); st.Running && st.Lock != nil {
+		fmt.Fprintf(w, "The daemon (pid %d) still uses the settings it started with; apply with: onlybash restart\n", st.Lock.PID)
+	}
+}
+
+// configGet prints a key's value in effect and every file that sets it.
+func configGet(key string, stdout, stderr io.Writer) int {
+	srcs, err := config.GetSetting(key)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if len(srcs) == 0 {
+		fmt.Fprintf(stderr, "%s is not set in any settings file (`onlybash config` shows the effective configuration)\n", key)
+		return exitError
+	}
+	show := func(v any) string {
+		if s, ok := v.(string); ok {
+			return s
+		}
+		b, _ := json.MarshalIndent(v, "", "  ")
+		return string(b)
+	}
+	in := srcs[len(srcs)-1]
+	fmt.Fprintln(stdout, show(redactSetting(key, in.Value)))
+	fmt.Fprintf(stdout, "  from %s\n", in.Path)
+	for i := len(srcs) - 2; i >= 0; i-- {
+		fmt.Fprintf(stdout, "  overrides %s: %s\n", srcs[i].Path, strings.ReplaceAll(show(redactSetting(key, srcs[i].Value)), "\n", " "))
+	}
+	return exitOK
+}
+
+// redactSetting hides secrets (apiKey, apiToken) in config get output.
+func redactSetting(key string, v any) any {
+	k := strings.ToLower(key)
+	if s, ok := v.(string); ok && s != "" && (strings.HasSuffix(k, "apikey") || strings.HasSuffix(k, "apitoken")) {
+		return "*** (set)"
+	}
+	if m, ok := v.(map[string]any); ok {
+		out := make(map[string]any, len(m))
+		for mk, mv := range m {
+			out[mk] = redactSetting(key+"."+mk, mv)
+		}
+		return out
+	}
+	return v
+}
+
+// configCheck checks every settings file and the configuration they make.
+func configCheck(stdout, stderr io.Writer) int {
+	read, problems := config.CheckFiles()
+	if len(read) == 0 {
+		fmt.Fprintln(stdout, "No settings files (built-in defaults). `onlybash config init` writes an annotated one.")
+	}
+	bad := map[string]bool{}
+	for _, p := range problems {
+		bad[p.Path] = true
+		fmt.Fprintf(stdout, "✗ %s\n", p.Path)
+		for _, e := range p.Errors {
+			fmt.Fprintf(stdout, "    %v\n", e)
+		}
+	}
+	for _, p := range read {
+		if !bad[p] {
+			fmt.Fprintf(stdout, "✓ %s\n", p)
+		}
+	}
+	cfg, err := config.Load()
+	if err == nil {
+		err = cfg.Validate()
+	}
+	if err != nil {
+		fmt.Fprintf(stdout, "✗ effective configuration: %v\n", err)
+		return exitError
+	}
+	ready := "ready"
+	if !cfg.Configured(cfg.Provider) {
+		ready = "not ready (no key or sign-in; `onlybash config providers`)"
+	}
+	fmt.Fprintf(stdout, "✓ provider %s (api %s, %s) %s\n", cfg.Provider, cfg.Wire, dash(cfg.BaseURL), ready)
+	if len(problems) > 0 {
+		return exitError
+	}
+	fmt.Fprintln(stdout, "To test the provider itself: onlybash doctor")
+	return exitOK
+}
+
+// configAddProvider defines a provider in one command, checks it, and asks
+// its /models (with --use it becomes the active provider).
+func configAddProvider(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("config add-provider", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	api := fs.String("api", "", "wire API: openai (Chat Completions, most gateways), anthropic (Messages) or codex")
+	base := fs.String("base-url", "", "API root: OpenAI-style includes /v1 (http://host:4000/v1), Anthropic-style does not (http://host:4000)")
+	auth := fs.String("auth", "", "apiKey (default), optional or none (a keyless local server or gateway)")
+	keyEnv := fs.String("key-env", "", "environment variable holding the key (keeps it out of the file)")
+	keyHelper := fs.String("key-helper", "", "command that prints the key")
+	modelID := fs.String("model", "", "default model (else the first one <base-url>/models lists)")
+	local := fs.Bool("local", false, "a server on this machine")
+	use := fs.Bool("use", false, "make it the active provider")
+	scopeName := fs.String("scope", "user", "settings file: user, project or local")
+	name := ""
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		name, args = args[0], args[1:]
+	}
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	if name == "" && fs.NArg() == 1 {
+		name = fs.Arg(0)
+	}
+	if name == "" || *api == "" || *base == "" {
+		return usageError(stderr, "config add-provider NAME --api openai|anthropic --base-url URL [--auth none] [--key-env VAR | --key-helper CMD] [--model ID] [--local] [--use] [--scope user|project|local]")
+	}
+	entry, err := config.ProviderEntry(*api, *base, *auth, *keyEnv, *keyHelper, *modelID, *local)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	path, err := config.ScopePath(*scopeName)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	data, _ := json.Marshal(entry)
+	if err := config.SetSettingAt(path, "providers."+name, string(data)); err != nil {
+		return fail(stderr, err)
+	}
+	fmt.Fprintf(stdout, "added provider %s to %s\n", name, path)
+	if *use {
+		if err := config.SetSettingAt(path, "provider", name); err != nil {
+			return fail(stderr, err)
+		}
+		if *modelID != "" {
+			if err := config.SetSettingAt(path, "model", *modelID); err != nil {
+				return fail(stderr, err)
+			}
+		}
+		fmt.Fprintf(stdout, "%s is now the active provider\n", name)
+	}
+	// Ask its /models, so a wrong URL or key shows now, not at the first prompt.
+	if cfg, err := config.Load(); err == nil {
+		if pc, err := cfg.ProviderConfigFor(name, ""); err == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			ids, err := model.ListModels(ctx, pc)
+			cancel()
+			switch {
+			case err != nil:
+				fmt.Fprintf(stdout, "! could not list models: %v\n  (check --base-url and the key; `onlybash doctor` tests it again)\n", err)
+			case len(ids) == 0:
+				fmt.Fprintln(stdout, "! the provider listed no models; set one with --model or `onlybash config set model ID`")
+			default:
+				shown := ids
+				if len(shown) > 8 {
+					shown = append(shown[:8:8], fmt.Sprintf("… +%d more", len(ids)-8))
+				}
+				fmt.Fprintf(stdout, "✓ models: %s\n", strings.Join(shown, ", "))
+			}
+		}
+	}
+	restartHint(stdout)
+	return exitOK
 }

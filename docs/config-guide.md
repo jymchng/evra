@@ -1,0 +1,190 @@
+# Configuring OnlyBash: a guide
+
+Recipes for the common setups. [configuration.md](configuration.md) is the
+reference for every key; this page is the shortest way to get each job done.
+
+* [First setup](#first-setup)
+* [A local or company gateway (e.g. `localhost:4000`)](#a-local-or-company-gateway)
+* [ChatGPT sign-in](#chatgpt-sign-in)
+* [A hosted API with a key](#a-hosted-api-with-a-key)
+* [Several providers, and resuming a conversation on another one](#several-providers)
+* [Per-project settings](#per-project-settings)
+* [Permissions](#permissions)
+* [Checking and applying changes](#checking-and-applying-changes)
+* [When something is wrong](#when-something-is-wrong)
+
+## How settings work, in four lines
+
+* Settings are JSON files. Lowest precedence first: built-in defaults,
+  `~/.onlybash/settings.json` (user), `.onlybash/settings.json` (project,
+  commit it), `.onlybash/settings.local.json` (local, keep it out of git),
+  then managed settings. Environment variables override all of them.
+* `onlybash config set|unset|get KEY` edits and reads them with dotted keys
+  (`providers.gw.baseUrl`). `--project` or `--local` picks the project files.
+* `onlybash config check` validates every file. `onlybash doctor` tests the
+  provider for real.
+* The daemon reads settings when it starts: after a change,
+  `onlybash restart`. Conversations survive the restart.
+
+## First setup
+
+```sh
+onlybash config init        # writes ~/.onlybash/settings.json, annotated
+onlybash config providers   # every provider and what it still needs
+```
+
+`config init` writes a starter file whose `$comment` keys explain each part,
+with example providers to copy (each has `"disabled": true` until you
+delete that line). If you already have a settings file, `config init` leaves
+it alone and writes the same annotated file to
+`~/.onlybash/settings.example.json` to copy from.
+
+## A local or company gateway
+
+Any server that speaks the Anthropic Messages API (`/v1/messages`) or the
+OpenAI chat API (`/v1/chat/completions`): LiteLLM, a company proxy, vLLM, a
+gateway on `localhost:4000`. One command defines it, makes it the default,
+and lists its models to prove it answers:
+
+```sh
+onlybash config add-provider gw --api anthropic --base-url http://localhost:4000 --auth none --use
+#  added provider gw to ~/.onlybash/settings.json
+#  gw is now the active provider
+#  ✓ models: gpt-6-luna, openai/gpt-6-luna
+onlybash config set model gpt-6-luna   # optional: otherwise the first model listed
+onlybash restart                       # only if the daemon is already running
+onlybash -p "say hello"
+```
+
+* `--api anthropic` or `--api openai`: the wire format the gateway speaks.
+* `--auth none`: the gateway needs no key, and none is sent. If it needs a
+  key, leave `--auth` out and pass `--key-env GW_KEY` (the variable that
+  holds it) or `--key-helper 'cmd that prints it'`.
+* `--model ID` pins a model; without it `/model` lists what the gateway
+  offers (`discoverModels`).
+* `--local` marks a server on your machine (no data leaves it).
+* `--scope project` writes it to `.onlybash/settings.json` instead.
+
+The same entry, by hand:
+
+```jsonc
+// ~/.onlybash/settings.json
+{
+  "provider": "gw",
+  "providers": {
+    "gw": {
+      "api": "anthropic",
+      "baseUrl": "http://localhost:4000",
+      "auth": "none",
+      "discoverModels": true
+    }
+  }
+}
+```
+
+Environment variables also work, for one shell, as they do with Claude Code:
+`ANTHROPIC_BASE_URL=http://localhost:4000 ANTHROPIC_AUTH_TOKEN=x
+ANTHROPIC_MODEL=gpt-6-luna onlybash`. They configure the daemon that
+starts with them, so a conversation started this way can only be resumed
+while a daemon runs with the same variables. Save a provider (above) when
+you want it to stay.
+
+## ChatGPT sign-in
+
+```sh
+onlybash auth login chatgpt         # opens the browser (or a device code); the token goes to ~/.onlybash/auth.json
+onlybash config set provider chatgpt
+onlybash restart
+```
+
+The models offered depend on your plan; `/model` lists them.
+
+## A hosted API with a key
+
+The built-in providers (anthropic, openai, openrouter, groq, …) only need
+their key:
+
+```sh
+export ANTHROPIC_API_KEY=sk-ant-...   # or: onlybash auth login anthropic
+onlybash config set provider anthropic
+```
+
+A provider that is not built in:
+
+```sh
+onlybash config add-provider acme --api openai --base-url https://api.acme.ai/v1 --key-env ACME_API_KEY --use
+```
+
+## Several providers
+
+You can define as many providers as you like and use them side by side.
+`provider` only chooses the default for **new** conversations. Every
+conversation's agent records its own provider and model when it starts, so:
+
+* `onlybash --provider chatgpt -p "…"` runs one conversation on ChatGPT
+  while the default stays `gw`.
+* Resuming a conversation (`onlybash --resume ID`, `--continue`, `/resume`)
+  uses the provider it started on, whatever the default is now. You can be
+  signed in to ChatGPT, have `"provider": "chatgpt"`, and still resume
+  yesterday's conversation on your Anthropic gateway.
+* Conversations are kept across `onlybash restart`, `onlybash update` and
+  the daemon's idle exit (`~/.onlybash/daemon/state.json`). A turn that was
+  running when the daemon stopped is marked failed with the reason; resume
+  the conversation to go on.
+
+What a resumed conversation needs is that its provider is still usable: a
+saved provider entry with its key, or the ChatGPT sign-in. If a conversation
+was started on a provider that only environment variables configured, the
+resume says so and names the `add-provider` command that saves it.
+
+## Per-project settings
+
+```sh
+onlybash config set --project model gpt-6-luna          # .onlybash/settings.json: shared with the team
+onlybash config set --local permissions.defaultMode acceptEdits   # .onlybash/settings.local.json: yours only
+onlybash config get model
+#  gpt-6-luna
+#    from ./.onlybash/settings.json
+#    overrides ~/.onlybash/settings.json: other-model
+```
+
+`config get` shows the value in effect, the file it comes from, and what it
+overrides. Keys are redacted (`apiKey`).
+
+## Permissions
+
+```sh
+onlybash config set permissions.defaultMode acceptEdits
+onlybash config set permissions.allow '["Bash(go test:*)","Read"]'
+```
+
+Or in a conversation: `/permissions allow 'Bash(go test:*)'`. The modes and
+rules are in [configuration.md#permissions](configuration.md#permissions).
+
+## Checking and applying changes
+
+```sh
+onlybash config check     # every settings file, the values in it, and whether the provider is ready
+onlybash doctor           # also calls the provider
+onlybash restart          # the daemon picks up the new settings
+```
+
+`config set` refuses a value it knows is wrong, before writing anything:
+
+```text
+$ onlybash config set permissions.defaultMode yolo
+onlybash: permissions.defaultMode: "yolo" is not valid (want auto, default, acceptEdits, plan, dontAsk or bypassPermissions) (nothing written)
+```
+
+A file you edited by hand is checked by `config check`, which names the file
+and the key.
+
+## When something is wrong
+
+| You see | Do |
+|---|---|
+| `provider "x" is not ready` | `onlybash config check`: it says what is missing (key, base URL). |
+| `no model provider configured: …` | The daemon started without a usable provider; the message says why. Fix it, then `onlybash restart`. |
+| `this conversation runs on provider "x", which the daemon cannot use…` | Save that provider (`onlybash config add-provider x …`) and `onlybash restart`. |
+| Settings changes have no effect | `onlybash restart`. `config set` tells you when the daemon is running. |
+| `HTTP 429 usage_limit_reached` (ChatGPT) | Your plan's limit; switch provider or wait. |
