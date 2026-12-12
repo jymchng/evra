@@ -1,0 +1,15 @@
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Resume session
+
+  ⌕ type to search
+    project
+
+  ❯ Give me just one title after this.
+    5 minutes ago · HEAD · 354KB
+
+    Return the project marker from your loaded instructions and GATEWAY_OK. Use no tools.
+    1 hour ago · HEAD · 129.7KB
+
+  space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch
+  · ctrl+r to rename · esc to close

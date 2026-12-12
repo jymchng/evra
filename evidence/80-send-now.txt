@@ -1,0 +1,31 @@
+
+■ cancelled
+
+OnlyBash shortcuts
+
+  enter        submit
+  shift+tab    cycle mode (guided → adaptive → autonomous)
+  ctrl+c       interrupt the running turn (twice to exit)
+  ctrl+d       exit when the input is empty
+  ctrl+l       clear the visible transcript
+  ↑ / ↓        scroll history
+  ↓            on an empty prompt: focus the agent panel
+               (↑/↓ select · enter view · x stop/dismiss · esc back)
+  ←            on an empty prompt: open the agent hub
+  ctrl+o       view the latest subagent
+  ctrl+x ctrl+k  stop all agents
+  /compact     summarise the conversation to free context
+  esc          interrupt the turn · stop the viewed agent · close help
+  ?            toggle this help
+
+❯ Reply with a single word: verified.
+
+Thought for 1s
+
+● verified
+
+✻ Pondered for 1s · 10.8k tokens
+─────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
