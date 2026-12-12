@@ -1,0 +1,6 @@
+∷ Goal paused · the request was rate limited · send a message to retry
+                                                                               ◎ /goal paused
+───────────────────────────────────────────────────────────────────────────────────────────────
+❯ Resend your message to try again
+───────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

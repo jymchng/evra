@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-- Long goal confirmations wrap underneath their text. The composer shows how to resume a paused goal.
+- Long goal confirmations wrap underneath their text. A rate-limited goal explains the pause in the transcript and shows a retry prompt.
 - Positional prompts start a conversation. Use `-p` to print its result and supply additional input through stdin. The working indicator now animates when a turn starts after idle.
 
 - The agents hub supports double Ctrl+C to exit, session search, project grouping, pinning, group shortcuts, and multiline drafts with clear and restore.

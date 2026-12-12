@@ -8,12 +8,16 @@
 ✗ runtime: model turn 1: chatgpt: HTTP 429 usage_limit_reached:
   The usage limit has been reached
 
+∷ Goal paused · the request was rate limited · send a message
+  to retry
+
 ❯ hi
 
 ✗ runtime: model turn 1: chatgpt: HTTP 429 usage_limit_reached:
   The usage limit has been reached
 
-
+∷ Goal paused · the request was rate limited · send a message
+  to retry
 
 
 
@@ -22,6 +26,6 @@
 
                                                   ◎ /goal paused
 ─────────────────────────────────────────────────────────────────
-❯ Send a message to resume
+❯ Resend your message to try again
 ─────────────────────────────────────────────────────────────────
   ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents

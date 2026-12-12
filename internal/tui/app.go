@@ -824,10 +824,10 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case turnErrMsg:
-		m.pauseGoal()
 		m.running = false
 		m.err = msg.err
 		m.history = append(m.history, m.errorLine(msg.err.Error()))
+		m.pauseGoalAfterFailure(msg.err.Error())
 		return m, nil
 	}
 
@@ -869,6 +869,7 @@ func (m *model) startTurn() {
 	m.running = true
 	if m.goal != nil {
 		m.goal.checking = false
+		m.goal.rateLimited = false
 	}
 	m.sendNow = false
 	m.cancelRequested = false
@@ -1149,12 +1150,12 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		m.flushNotices()
 		return m, m.fetchResult(ev)
 	case "task.failed":
-		m.pauseGoal()
 		m.flushNotices()
 		msg, _ := ev.Data["error"].(string)
 		m.running = false
 		m.closeStream()
 		m.history = append(m.history, m.errorLine(msg))
+		m.pauseGoalAfterFailure(msg)
 		return m, m.readEvent()
 	case "task.cancelled":
 		m.pauseGoal()
@@ -1323,6 +1324,9 @@ func (m model) layout() (string, []footerSpan) {
 		if m.viewKey == "" && len(m.queued) == 0 && m.goal != nil {
 			if m.goal.paused && m.input.Placeholder == defaultPlaceholder {
 				m.input.Placeholder = "Send a message to resume"
+				if m.goal.rateLimited {
+					m.input.Placeholder = "Resend your message to try again"
+				}
 			} else if m.running && m.input.Placeholder == defaultPlaceholder {
 				m.input.Placeholder = ""
 			}

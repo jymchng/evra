@@ -17,6 +17,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -27,12 +28,13 @@ import (
 )
 
 type goalState struct {
-	cond     string
-	set      time.Time
-	turns    int
-	tokens   int64
-	checking bool
-	paused   bool // interrupted: no automatic next turn
+	cond        string
+	set         time.Time
+	turns       int
+	tokens      int64
+	checking    bool
+	rateLimited bool
+	paused      bool // interrupted: no automatic next turn
 }
 
 type goalCheckedMsg struct {
@@ -183,5 +185,20 @@ func (m *model) pauseGoal() {
 	if m.goal != nil {
 		m.goal.checking = false
 		m.goal.paused = true
+	}
+}
+
+// Task failures reach the client as text. Match the provider status label,
+// so a task ID or token count containing 429 cannot trigger a retry hint.
+var rateLimitError = regexp.MustCompile(`(?i)\b(?:(?:http|status)\s+429|usage_limit_reached|rate_limit_exceeded)\b`)
+
+func (m *model) pauseGoalAfterFailure(message string) {
+	if m.goal == nil {
+		return
+	}
+	m.pauseGoal()
+	if rateLimitError.MatchString(message) {
+		m.goal.rateLimited = true
+		m.history = append(m.history, m.styles.dim.Render("∷ "+wrapPrompt("Goal paused · the request was rate limited · send a message to retry", m.contentWidth()))+"\n\n")
 	}
 }

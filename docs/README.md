@@ -2,11 +2,14 @@
 
 | Document | Read it when |
 | --- | --- |
+| [Quick start](../README.md#quick-start) | You want to start a conversation or pipe input to a model. |
+| [configuration.md](configuration.md) | You are signing in, selecting a model or connecting a gateway. |
+| [tui.md](tui.md) | You want to resume a session, follow a goal or navigate the agents hub. |
+| [skills-and-mcp.md](skills-and-mcp.md) | You want to load a skill or connect an MCP server. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | You need the layer model, invariants or the task state machine. |
 | [AGENT_LIFECYCLE.md](AGENT_LIFECYCLE.md) | You want one task traced end to end through the code. |
 | [api.md](api.md) | You are calling or changing the HTTP Agent API. |
 | [protocol.md](protocol.md) | You are touching the AMP envelope, routing or delivery semantics. |
-| [tui.md](tui.md) | You are changing the terminal client's look or key handling. |
 | [OPERATIONS.md](OPERATIONS.md) | You are running OnlyBash and something is wrong. |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | You are packaging or scaling OnlyBash. |
 | [EXTENDING.md](EXTENDING.md) | You are adding a tool, provider, transport or executor. |
