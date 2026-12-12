@@ -93,7 +93,14 @@ func TestGoalTerminalFailure(t *testing.T) {
 			m.width, m.height = 65, 30
 			m.goalCommand("study this repo")
 			m = update(t, m, tc.msg)
-			if v := m.View(); !strings.Contains(v, "❯ /goal study this repo\n  ⎿  Goal set: study this repo") || !strings.Contains(v, "◎ /goal paused") || !strings.Contains(v, "Send a message to resume") || strings.Contains(v, "/goal active") {
+			hint := "Send a message to resume"
+			if tc.name == "model limit" {
+				hint = "Resend your message to try again"
+				if !strings.Contains(m.View(), "∷ Goal paused · the request was rate limited") {
+					t.Fatal(m.View())
+				}
+			}
+			if v := m.View(); !strings.Contains(v, "❯ /goal study this repo\n  ⎿  Goal set: study this repo") || !strings.Contains(v, "◎ /goal paused") || !strings.Contains(v, hint) || strings.Contains(v, "/goal active") {
 				t.Fatal(v)
 			}
 			if cmd := m.applyGoalCheck(goalCheckedMsg{goal: m.goal, turn: m.turn, res: &client.GoalCheck{Met: true}}); cmd != nil || m.goal == nil {
