@@ -315,3 +315,4 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 ### 2026-12-12 — P50: answers noted down in a guide
 
 - `docs/guides/questions-answered.md`: a how-to section for each question answered this session (localhost:4000, config management, resuming across providers, restarts, subagent view), written for v0.8.61, linked from README and `docs/config-guide.md`. `ANSWERS.md` has the dated entries (with an update to the localhost:4000 answer). New rule in `AGENTS.md` and `CLAUDE.md`: every answer also goes into a guide and is kept current.
+- P51: dev merged to main (`46fe4a6`): the website guides (`/guides`, from the netlify-config PRs), `docs/guides/questions-answered.md` and the answers-in-a-guide rule. Website type-check clean (it needs the git-ignored, generated `website/src/data/providers.json`, which is already a dependency on main; the Netlify build command does not generate it). CI green, released as **v0.8.62**.
