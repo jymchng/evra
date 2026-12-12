@@ -113,3 +113,4 @@ Newest additions are at the end of each section.
 | P41 | (2026-12-12) Form the system prompt, the prompts, and the tool and tool-parameter descriptions (P16 first). | ✅ `internal/runtime/prompt_text.go`, `descriptions.go`; `docs/prompts.md`; evidence/95 |
 | P42 | (2026-12-12) Write an ANSWERS.md recording every question and its answer; add the rule to AGENTS.md and CLAUDE.md. | ✅ ANSWERS.md, AGENTS.md, CLAUDE.md |
 | P43 | (2026-12-12) Merge PR #1 (website and documentation). | ✅ merged into dev as `2ee9246` |
+| P44 | (2026-12-12) Study the previous session transcript (`onlybash-2243-12-12-2026.txt`) and test OnlyBash live with `localhost:4000` / `gpt-6-luna`. | ✅ `evidence/122-live-gpt-6-luna.txt`; two bugs found and fixed (print-mode stdin hang, hub-session follow-up not shown) |

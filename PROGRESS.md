@@ -276,3 +276,11 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 ### 2026-12-12 — v0.8.57 released and installed
 
 - main `b4bb2f0` → CI cut **v0.8.57**: `/keybindings`, `/plan`, `/color`, `/tasks`, `/reload-skills`, `/doctor`, the hub fix, PR #1 (website) and ANSWERS.md. Dev and main CI green. P36 closed.
+
+### 2026-12-12 — P44: live test with gpt-6-luna via localhost:4000
+
+- Studied `onlybash-2243-12-12-2026.txt` (the v0.8.57 session: /keybindings, /plan, /color, /tasks, /reload-skills, /doctor, the hub execution-settings fix, PR #1, ANSWERS.md).
+- Live run (fresh `ONLYBASH_HOME`, `ANTHROPIC_BASE_URL=http://localhost:4000`, `ANTHROPIC_MODEL=gpt-6-luna`, provider `anthropic`), `evidence/122-live-gpt-6-luna.txt`: print mode, a bash tool turn in the TUI, `/context`, `/doctor`, an agents-hub task (the v0.8.57 hub fix holds: the task completed and its session opened with the bash call and answer), a subagent via `task` in print mode. All passed.
+- Bug 1 (found live): `onlybash -p "…"` with a non-terminal stdin that never closes hung forever (`io.ReadAll`). Claude Code 2.1.346 waits 3 s, then warns "no stdin data received in 3s, proceeding without it…". Fixed the same way (`cmd/onlybash/stdin_wait.go`, `TestReadPipedStdin*`); verified live.
+- Bug 2 (found live): a follow-up typed into a session opened from the hub ran (task COMPLETED, `onlybash logs` shows HERON) but the view never showed it: the hub entry is not a subagent row, so the send result did not mark it live and polling never reloaded its transcript. Fixed in `applyAgentAction`/`loadView`/`agentViewMsg` (the viewed entry stays live until the follow-up task ends); hub-session follow-ups now carry the conversation's execution settings as the hub reply does. `TestHubSessionFollowUpRefreshesView`; verified live.
+- Minor, not fixed: `/doctor` says "credentials: apiKey in settings" when the key came from `ANTHROPIC_AUTH_TOKEN`; `/context` assumes 400k although the gateway's `/v1/models` reports 922k for gpt-6-luna (the anthropic provider does not read `max_input_tokens`).

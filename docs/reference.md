@@ -10,7 +10,7 @@ can call. Each row links to the guide that explains it. `onlybash <command>
 | Command | What it does | Guide |
 |---|---|---|
 | `onlybash [options] [prompt]` | Open the terminal UI; a prompt starts the conversation | [tui.md](tui.md) |
-| `onlybash -p [prompt]` | Print the response and exit; piped stdin is added to the prompt | [README](../README.md#quick-start) |
+| `onlybash -p [prompt]` | Print the response and exit; piped stdin is added to the prompt (if nothing arrives in 3 s, a warning is printed and the prompt runs without it, as in Claude Code) | [README](../README.md#quick-start) |
 | `onlybash --bg [-n name] [prompt]` | Start a session in the background | [tui.md](tui.md) |
 | `onlybash --continue` / `-c` | Continue the latest conversation in this folder | [tui.md](tui.md) |
 | `onlybash --resume [session]` / `-r` | Pick a conversation, or resume one by id or title | [tui.md](tui.md) |

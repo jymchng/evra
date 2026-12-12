@@ -490,10 +490,17 @@ func (m *model) sendToAgent(e subagentEntry, text string) tea.Cmd {
 	if c == nil || e.AgentID == "" {
 		return nil
 	}
+	submit := client.TaskSubmit{Input: text, SessionID: e.SessionID, Metadata: meta}
+	if m.findEntry(e.TaskID) < 0 {
+		// A session opened from the hub runs its follow-ups with the
+		// conversation's execution settings, as the hub's own reply does.
+		execution := o.turnExecution()
+		submit.Execution = &execution
+	}
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
-		ref, err := c.SubmitTask(ctx, e.AgentID, client.TaskSubmit{Input: text, SessionID: e.SessionID, Metadata: meta}, "")
+		ref, err := c.SubmitTask(ctx, e.AgentID, submit, "")
 		if err != nil {
 			return agentActionMsg{key: e.TaskID, what: "send", err: err}
 		}
@@ -512,8 +519,16 @@ func (m *model) applyAgentAction(msg agentActionMsg) tea.Cmd {
 		return nil
 	}
 	if msg.what == "send" {
+		var e *subagentEntry
 		if i := m.findEntry(msg.key); i >= 0 {
-			e := &m.subagents[i]
+			e = &m.subagents[i]
+		} else if m.viewEntry != nil && m.viewKey == msg.key {
+			// A session opened from the hub is not a subagent row: mark the
+			// viewed entry live so polling reloads its transcript until the
+			// follow-up finishes (see agentViewMsg).
+			e = m.viewEntry
+		}
+		if e != nil {
 			e.Resumed = msg.resumed
 			e.ResumedAt = time.Now()
 			e.State = core.TaskRunning

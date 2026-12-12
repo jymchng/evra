@@ -698,3 +698,37 @@ func TestHubFailedSessionShowsReason(t *testing.T) {
 		t.Fatalf("failure reason missing:\n%s", out)
 	}
 }
+
+// A follow-up sent from a session opened in the hub (not a subagent row)
+// keeps the view live until the follow-up ends, so its reply is shown.
+func TestHubSessionFollowUpRefreshesView(t *testing.T) {
+	t.Parallel()
+	m := agentModel()
+	m = update(t, m, agentHubLoadedMsg{sessions: []hubSession{
+		{Current: true, SessionID: "ses_me", State: core.TaskCompleted},
+		{SessionID: "ses_h", AgentID: "agt_h", Name: "onlybash-cli", TaskID: "t_h", State: core.TaskCompleted, Brief: "PELICAN"},
+	}})
+	m = update(t, m, keyMsg("down"), keyMsg("enter"))
+	if m.viewKey != "t_h" {
+		t.Fatalf("enter should view the hub session, key=%q", m.viewKey)
+	}
+	m = update(t, m, agentActionMsg{key: "t_h", what: "send", resumed: "t_f"})
+	e := m.viewedEntry()
+	if e == nil || !e.live() || e.Resumed != "t_f" {
+		t.Fatalf("viewed entry should be live after a follow-up: %+v", e)
+	}
+	if !m.needsPolling() {
+		t.Fatal("the view should keep polling")
+	}
+	reply := []map[string]any{{"role": "user", "content": "Now reply HERON"}, {"role": "assistant", "content": "HERON"}}
+	// A transcript read while the follow-up still runs keeps it live.
+	m = update(t, m, agentViewMsg{key: "t_h", entries: reply[:1], resumed: "t_f"})
+	if e := m.viewedEntry(); !e.live() {
+		t.Fatal("still running: should stay live")
+	}
+	fin := time.Now()
+	m = update(t, m, agentViewMsg{key: "t_h", entries: reply, resumed: "t_f", done: &core.Task{State: core.TaskCompleted, FinishedAt: &fin}})
+	if e := m.viewedEntry(); e.live() || e.State != core.TaskCompleted {
+		t.Fatalf("follow-up finished: entry should settle, got %+v", e)
+	}
+}

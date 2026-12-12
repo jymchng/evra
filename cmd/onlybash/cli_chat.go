@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/x/term"
 
@@ -233,9 +234,12 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	}
 	if (printResult || background) && inputFormat != "stream-json" {
 		if !terminalFile(os.Stdin) {
-			data, err := io.ReadAll(os.Stdin)
+			data, waited, err := readPipedStdin(os.Stdin, stdinWait)
 			if err != nil {
 				return fail(stderr, err)
+			}
+			if waited {
+				fmt.Fprintf(stderr, "Warning: no stdin data received in %ds, proceeding without it. If piping from a slow command, redirect stdin explicitly: < /dev/null to skip, or wait longer.\n", int(stdinWait/time.Second))
 			}
 			if len(data) > 0 {
 				if prompt != "" {
