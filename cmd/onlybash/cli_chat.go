@@ -50,9 +50,11 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var allowedTools, disallowedTools toolRuleList
 	var addDirs dirList
 	var toolsFlag optionalString
-	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP bool
+	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP, bare bool
 	var mcpConfigs stringList
-	var worktree worktreeFlag
+	var worktree optionalValue
+	var settingsArg, debugFile, promptTool string
+	var debugFlag optionalValue
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -74,10 +76,16 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&replayUser, "replay-user-messages", false, "with stream-json input and output: echo each user message back")
 		fs.BoolVar(&noPersistence, "no-session-persistence", false, "with --print: keep nothing to resume")
 		fs.BoolVar(&forkSession, "fork-session", false, "with --resume or --continue: continue in a new session, leaving the original as it was")
+		fs.Var(&debugFlag, "debug", "write API calls and events to ~/.onlybash/debug/; --debug=api,events or --debug='!events' filters")
+		fs.Var(&debugFlag, "d", "short for --debug")
+		fs.StringVar(&debugFile, "debug-file", "", "write the debug log to this file (turns --debug on)")
+		fs.StringVar(&promptTool, "permission-prompt-tool", "", "with --print: an MCP tool (mcp__server__tool) that answers permission prompts")
+		fs.StringVar(&settingsArg, "settings", "", "a settings file or JSON string for this conversation: model, provider and permissions (allow, deny, defaultMode, additionalDirectories)")
 		fs.Var(&worktree, "worktree", "work in a new git worktree (.onlybash/worktrees/NAME, branch worktree-NAME); NAME is optional")
 		fs.Var(&worktree, "w", "short for --worktree")
 		fs.Var(&mcpConfigs, "mcp-config", "MCP servers for this conversation: a JSON string or file with {\"mcpServers\": …} (repeatable)")
 		fs.BoolVar(&strictMCP, "strict-mcp-config", false, "use only the --mcp-config servers, ignoring every other MCP configuration")
+		fs.BoolVar(&bare, "bare", false, "minimal mode: no skills, project instruction files, auto-memory, configured MCP servers, settings permission rules, or web tools unless --tools names them")
 		fs.BoolVar(&noSlash, "disable-slash-commands", false, "turn off slash commands and skills: text starting with / goes to the model")
 		fs.StringVar(&effort, "effort", "", "reasoning effort for the conversation: low, medium, high, xhigh or max")
 		fs.Var(&toolsFlag, "tools", `built-in tools to offer: "" for none, "default" for all, or names (e.g. "Bash,Edit,Read")`)
@@ -228,6 +236,46 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		}
 		if printResult && strings.TrimSpace(prompt) == "" {
 			return fail(stderr, fmt.Errorf("input must be provided either through stdin or as a prompt argument when using --print"))
+		}
+	}
+	if debugFlag.set || debugFile != "" {
+		debugSpec = debugFlag.name
+		path, closeLog, err := openDebugLog(debugFile)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		defer closeLog()
+		fmt.Fprintf(stderr, "Debug log: %s\n", path)
+	}
+	if settingsArg != "" {
+		extra, err := config.ParseSettingsArg(settingsArg)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		// Flags win over --settings, as in Claude Code.
+		explicit := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+		if !explicit["model"] && extra.Model != "" {
+			*model = extra.Model
+		}
+		if !explicit["provider"] && extra.Provider != "" {
+			*provider = extra.Provider
+		}
+		if p := extra.Permissions; p != nil {
+			allowedTools = append(allowedTools, p.Allow...)
+			disallowedTools = append(disallowedTools, p.Deny...)
+			if !explicit["permission-mode"] && p.DefaultMode != "" {
+				*permMode = p.DefaultMode
+			}
+			home, _ := os.UserHomeDir()
+			for _, d := range p.AdditionalDirectories {
+				if rest, ok := strings.CutPrefix(d, "~/"); ok && home != "" {
+					d = filepath.Join(home, rest)
+				}
+				if err := addDirs.Set(d); err != nil {
+					return fail(stderr, fmt.Errorf("--settings additionalDirectories: %w", err))
+				}
+			}
 		}
 	}
 	autonomy, err := core.ParseAutonomyMode(*mode)
@@ -513,6 +561,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		Effort:               effort,
 		DisableSlashCommands: noSlash,
 		MCPConfig:            mcpConfig,
+		Bare:                 bare,
+		PermissionPromptTool: promptTool,
 		StrictMCPConfig:      strictMCP,
 		NoPersistence:        noPersistence && printResult,
 		PartialMessages:      partialMessages,

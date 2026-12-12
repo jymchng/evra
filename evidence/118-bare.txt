@@ -1,0 +1,7 @@
+# --bare (P36), gpt-6-luna via localhost:4000, 2026-12-12
+$ onlybash -p "List every tool name you have, comma separated, nothing else."
+bash, read, write, edit, transcript, auto_memory, task, send_message, web_fetch, web_search, shell_output, kill_shell
+$ onlybash -p --bare "List every tool name you have, comma separated, nothing else."
+bash, read, write, edit, transcript, task, send_message, shell_output, kill_shell
+$ onlybash -p --bare --tools Bash,Read,WebFetch "List every tool name you have, comma separated, nothing else."
+bash, read, web_fetch

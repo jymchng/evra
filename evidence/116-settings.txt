@@ -1,0 +1,11 @@
+# --settings (P36), gpt-6-luna via localhost:4000, 2026-12-12
+# Applied per conversation: model, provider, permissions.allow/deny/defaultMode/additionalDirectories; flags win.
+$ onlybash -p --settings deny-settings.json "List every tool name you have, comma separated, nothing else."   (file: {"permissions":{"deny":["Bash","Write","Edit"]}})
+read, transcript, auto_memory, task, send_message, web_fetch, web_search, shell_output, kill_shell
+→ exit 0
+$ onlybash -p --settings '{"model":"no-such-model"}' --output-format json hi
+{"duration_ms":290,"is_error":true,"num_turns":1,"result":"runtime: model turn 1: openai: status 400: /chat/completions: Invalid model name passed in model=no-such-model. Call `/v1/models` to view ava
+→ exit 0
+$ onlybash -p --settings /no/such.json hi
+onlybash: settings file not found: /no/such.json
+→ exit 1

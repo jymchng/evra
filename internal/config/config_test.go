@@ -297,3 +297,23 @@ func TestRememberModelSelection(t *testing.T) {
 		t.Fatalf("unexpected saved selection: %+v, %v", got, err)
 	}
 }
+
+func TestParseSettingsArg(t *testing.T) {
+	s, err := ParseSettingsArg(`{"model":"m","permissions":{"deny":["Bash"],"defaultMode":"plan"}}`)
+	if err != nil || s.Model != "m" || s.Permissions.Deny[0] != "Bash" || s.Permissions.DefaultMode != "plan" {
+		t.Fatalf("json: %+v %v", s, err)
+	}
+	path := filepath.Join(t.TempDir(), "s.json")
+	if err := os.WriteFile(path, []byte(`{"provider":"p"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := ParseSettingsArg(path); err != nil || s.Provider != "p" {
+		t.Fatalf("file: %+v %v", s, err)
+	}
+	if _, err := ParseSettingsArg("/no/such.json"); err == nil || !strings.Contains(err.Error(), "settings file not found") {
+		t.Fatalf("missing: %v", err)
+	}
+	if _, err := ParseSettingsArg(`{"model":`); err == nil {
+		t.Fatal("bad JSON accepted")
+	}
+}

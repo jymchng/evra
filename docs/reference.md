@@ -58,9 +58,14 @@ Accepted by `onlybash` and `onlybash chat`:
 | `--system-prompt TEXT` | Replace OnlyBash's system prompt for this conversation (project instructions and notes still follow) |
 | `--append-system-prompt TEXT` | Add text to the end of the system prompt |
 | `--json-schema SCHEMA` | With `-p`: the result must match this JSON Schema object; the agent delivers it through a `structured_output` tool, JSON output adds `structured_output` |
+| `-d`, `--debug[=FILTER]` | Log every API call (`api`) and streamed event (`events`) to `~/.onlybash/debug/<time>.log`; the path is printed on stderr. `--debug=api` keeps one category, `--debug='!events'` drops one |
+| `--debug-file PATH` | Write the debug log to PATH (turns `--debug` on) |
+| `--settings FILE\|JSON` | Settings for this conversation: `model`, `provider`, and `permissions` `allow`, `deny`, `defaultMode`, `additionalDirectories` (flags win). Other keys are read daemon-wide from the settings files |
 | `-w`, `--worktree [NAME]` | Work in a git worktree at `.onlybash/worktrees/NAME` on branch `worktree-NAME` (created from HEAD, or reused); NAME is generated when left out |
 | `--mcp-config JSON\|FILE` | MCP servers for this conversation, `{"mcpServers": {…}}` as a JSON string or file (repeatable); they win over same-named configured servers |
 | `--strict-mcp-config` | Use only the `--mcp-config` servers |
+| `--permission-prompt-tool TOOL` | An MCP tool (`mcp__server__tool`) answers permission prompts instead of the user: it gets `{"tool_name", "input"}` and returns JSON `{"behavior": "allow"}` or `{"behavior": "deny", "message": …}` |
+| `--bare` | Minimal mode: no skills, project instruction files, auto-memory, configured MCP servers (only `--mcp-config`), permission rules from settings files, or web tools unless `--tools` names them |
 | `--disable-slash-commands` | No command menu or slash commands (text starting with `/` goes to the model) and no skills |
 | `--effort LEVEL` | Reasoning effort for each turn: `low`, `medium`, `high`, `xhigh`, `max`. Anthropic gets `output_config.effort`; OpenAI-compatible `reasoning_effort` and ChatGPT `reasoning.effort` get low/medium/high (xhigh and max send high) |
 | `--tools LIST` | Built-in tools to offer: `""` for none, `default` for all, or names (`Bash,Edit,Read`); MCP tools stay |

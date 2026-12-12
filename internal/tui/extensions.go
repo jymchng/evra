@@ -58,6 +58,12 @@ func taskMetadata(o Options) map[string]string {
 	if o.JSONSchema != "" {
 		md["json_schema"] = o.JSONSchema
 	}
+	if o.PermissionPromptTool != "" {
+		md["permission_prompt_tool"] = o.PermissionPromptTool
+	}
+	if o.Bare {
+		md["bare"] = "true"
+	}
 	if o.MCPConfig != "" {
 		md["mcp_config"] = o.MCPConfig
 	}

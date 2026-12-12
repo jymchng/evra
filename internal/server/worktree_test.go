@@ -177,3 +177,22 @@ func TestRunEntriesMCPConfig(t *testing.T) {
 		t.Fatalf("strict: %s", got)
 	}
 }
+
+func TestBareIgnoresSettingsRules(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	t.Setenv("HOME", t.TempDir())
+	if err := os.WriteFile(filepath.Join(home, "settings.json"), []byte(`{"permissions":{"deny":["Bash"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := taskPermissionRules(&core.Task{}); r == nil || strings.Join(r.Deny, "|") != "Bash" {
+		t.Fatalf("settings rules not read: %+v", r)
+	}
+	r := taskPermissionRules(&core.Task{Metadata: map[string]string{"bare": "true", "disallowed_tools": "Write"}})
+	if r == nil || strings.Join(r.Deny, "|") != "Write" {
+		t.Fatalf("bare rules %+v", r)
+	}
+	if !namesWebTool("Read,WebFetch") || namesWebTool("Bash Read") {
+		t.Fatal("namesWebTool")
+	}
+}

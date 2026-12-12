@@ -19,7 +19,9 @@ package runtime
 // server's approval gate decides, or the action is refused.
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -219,6 +221,9 @@ func (e *EngineImpl) ask(ctx context.Context, cfg *Config, class permClass, tool
 	if effectiveMode(cfg) == core.PermDontAsk {
 		r := errorResult("This action needs permission and the session is in dontAsk mode, so it was refused. An allow rule in the settings (permissions.allow) can permit it; tell the user what you needed.")
 		return &r
+	}
+	if name := promptToolName(cfg); name != "" {
+		return e.askPromptTool(ctx, cfg, name, class, tool, detail)
 	}
 	if cfg.Ask == nil {
 		// Nobody here can answer: the approval gate decides, if any.
@@ -559,4 +564,80 @@ func (e *EngineImpl) permitRead(ctx context.Context, cfg *Config, path string) *
 		}
 	}
 	return nil
+}
+
+// promptToolName is the MCP tool that answers permission prompts
+// (--permission-prompt-tool), or "".
+func promptToolName(cfg *Config) string {
+	if cfg.Task == nil {
+		return ""
+	}
+	return strings.TrimSpace(cfg.Task.Metadata["permission_prompt_tool"])
+}
+
+// askPromptTool asks an MCP tool instead of the user, with Claude Code's
+// contract: the tool gets {"tool_name", "input"} and answers JSON text
+// {"behavior": "allow"} or {"behavior": "deny", "message": "..."}.
+func (e *EngineImpl) askPromptTool(ctx context.Context, cfg *Config, name string, class permClass, tool, detail string) *toolResult {
+	var call *ExternalTool
+	for i := range cfg.ExternalTools {
+		if cfg.ExternalTools[i].Schema.Name == name {
+			call = &cfg.ExternalTools[i]
+			break
+		}
+	}
+	if call == nil || call.Call == nil {
+		r := errorResult("This action needs permission, and the permission prompt tool %s is not available. Report what you need to do instead of doing it.", name)
+		return &r
+	}
+	key := map[permClass]string{permExec: "command", permEdit: "file_path", permWeb: "url"}[class]
+	if key == "" {
+		key = "detail"
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(map[string]any{"tool_name": claudeToolName(tool), "input": map[string]string{key: detail}})
+	text, isErr, err := call.Call(ctx, bytes.TrimSpace(buf.Bytes()))
+	if err != nil || isErr {
+		r := errorResult("permission prompt tool %s failed: %v %s", name, err, text)
+		return &r
+	}
+	var answer struct {
+		Behavior string `json:"behavior"`
+		Message  string `json:"message"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(text)), &answer) != nil {
+		r := errorResult("permission prompt tool %s answered something other than JSON: %s", name, text)
+		return &r
+	}
+	if answer.Behavior == "allow" {
+		return nil
+	}
+	msg := answer.Message
+	if msg == "" {
+		msg = "Permission denied."
+	}
+	r := errorResult("%s", msg)
+	return &r
+}
+
+// claudeToolName is the Claude Code name of a built-in tool, as permission
+// prompt tools written for Claude Code expect.
+func claudeToolName(tool string) string {
+	switch tool {
+	case "bash":
+		return "Bash"
+	case "edit":
+		return "Edit"
+	case "write":
+		return "Write"
+	case "read":
+		return "Read"
+	case "web_fetch":
+		return "WebFetch"
+	case "web_search":
+		return "WebSearch"
+	}
+	return tool
 }
