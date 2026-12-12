@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- The agents hub supports double Ctrl+C to exit, session search, project grouping, pinning, group shortcuts, and multiline drafts with clear and restore.
+- The goal confirmation appears directly under the command. A terminal model error pauses the goal, and the goal sheet shows its condition and how to resume.
+
 ### Added
 
 - Reopen conversations with `onlybash --continue` and `onlybash --resume [ID or name]`. Open the agent hub with `onlybash agents` or list active sessions with `onlybash agents --json`.

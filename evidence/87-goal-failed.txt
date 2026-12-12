@@ -1,0 +1,27 @@
+┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬   OnlyBash v0.1.0-dev
+│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤  codex-auto-review
+└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴   /var/tmp/onlybash-controls/project
+
+❯ /goal reply with OK
+  ⎿  Goal set: reply with OK
+
+✗ runtime: model turn 1: chatgpt: HTTP 429 usage_limit_reached: T
+
+❯ /goal please use subagents to study this repo
+  ⎿  Goal set: please use subagents to study this repo
+
+✗ runtime: model turn 1: chatgpt: HTTP 429 usage_limit_reached:
+  The usage limit has been reached
+
+
+
+
+
+
+
+
+                                                  ◎ /goal paused
+─────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+─────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
