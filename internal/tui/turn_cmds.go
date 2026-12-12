@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/base64"
 	"fmt"
+	"github.com/jymchng/onlybash/internal/config"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -145,4 +146,51 @@ var osc52 = func(text string) {
 	}
 	defer tty.Close()
 	fmt.Fprintf(tty, "\x1b]52;c;%s\a", base64.StdEncoding.EncodeToString([]byte(text)))
+}
+
+// contextCommand runs /context: a grid of the context in use against the
+// autocompact threshold, after Claude Code's (which also splits it by
+// category; the TUI only knows the total).
+func (m *model) contextCommand() {
+	if m.ctxUsed == 0 {
+		m.sessionReply("/context", "Context usage: nothing yet. It is measured from the first model call.", false)
+		return
+	}
+	limit := m.ctxLimit
+	if limit <= 0 {
+		limit = config.AutoCompactThreshold()
+	}
+	if limit <= 0 {
+		limit = config.DefaultAutoCompactTokens
+	}
+	const rows, cols = 10, 20
+	used := min(rows*cols, (m.ctxUsed*rows*cols+limit-1)/limit)
+	pct := m.ctxUsed * 100 / limit
+	side := []string{
+		firstNonEmptyStr(m.opts.Model, "model"),
+		fmt.Sprintf("%s/%s tokens (%d%%)", humanTokens(int64(m.ctxUsed)), windowLabel(limit), pct),
+		"",
+		"⛁ In use: " + humanTokens(int64(m.ctxUsed)),
+		"⛶ Free before auto-compact: " + humanTokens(int64(max(0, limit-m.ctxUsed))),
+	}
+	var b strings.Builder
+	b.WriteString("Context usage")
+	for r := 0; r < rows; r++ {
+		b.WriteString("\n")
+		for c := 0; c < cols; c++ {
+			if c > 0 {
+				b.WriteString(" ")
+			}
+			if r*cols+c < used {
+				b.WriteString("⛁")
+			} else {
+				b.WriteString("⛶")
+			}
+		}
+		if r < len(side) && side[r] != "" {
+			b.WriteString("   " + side[r])
+		}
+	}
+	b.WriteString("\nAuto-compact at " + windowLabel(limit) + " tokens · /autocompact to change")
+	m.sessionReply("/context", b.String(), false)
 }
