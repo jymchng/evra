@@ -230,7 +230,7 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
   - done since: `--mcp-config`/`--strict-mcp-config` (`evidence/112-mcp-config.txt`, `TestRunEntriesMCPConfig`, `TestParseConfigArg`).
   - done since: `--disable-slash-commands` (`evidence/111-disable-slash-commands.txt`, `TestDisableSlashCommands`, `TestDisableSkillsRemovesSkillTool`).
   - done since: `--effort` (`evidence/110-effort.txt`, `TestEffortInRequests`).
-  - local and portable, to do: `--setting-sources`.
+  - open, needs the owner's decision: `--setting-sources`. Found while looking at it: the daemon reads *project* settings (`.onlybash/settings.json` permissions, `defaultMode`, `additionalDirectories`) from its own working directory, the folder it was started in, not the task's project. Reading them from the task's project is the fix, but OnlyBash has no folder-trust step for permissions (only `.mcp.json` servers need approval), so a cloned repository's committed `permissions.allow` would then apply to its tasks. Options: apply only deny/ask from committed project settings and everything from `settings.local.json`; or add a trust prompt like Claude Code's.
   - tied to Anthropic's account, cloud or apps, no OnlyBash counterpart: `--chrome`, `--cloud`, `--desktop`, `--teleport`, `--remote-control*`, `--ide`, `--betas`, `--allow-account-switch`, `--from-pr`, `--plugin-url`, `gateway`, `setup-token`, `ultrareview`, `accept-program`.
 
 ### 2026-12-12 — v0.8.54 released and installed
