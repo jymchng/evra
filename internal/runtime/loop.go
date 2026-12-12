@@ -149,6 +149,8 @@ func (e *EngineImpl) waitIfPaused(ctx context.Context) error {
 
 // runState holds per-run collaborators so the engine itself stays stateless.
 type runState struct {
+	startedAt time.Time // when the run began, for the completion's elapsed_ms
+	clock     func() time.Time
 	// structured is the structured_output result (--json-schema), and
 	// nudges how often a text answer was sent back for it.
 	structured   string
@@ -212,6 +214,8 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 	}
 
 	st := &runState{
+		startedAt: startedAt,
+		clock:     now,
 		cfg:       &cfg,
 		exec:      exec,
 		ws:        ws,
@@ -1017,6 +1021,10 @@ func completionPayload(st *runState, output string) map[string]any {
 		"input_tokens":  st.meter.Usage().InputTokens,
 		"output_tokens": st.meter.Usage().OutputTokens,
 		"cost_usd":      st.meter.Cost(),
+	}
+	if !st.startedAt.IsZero() && st.clock != nil {
+		// Clients time the turn from this, not from when they saw it.
+		data["elapsed_ms"] = st.clock().Sub(st.startedAt).Milliseconds()
 	}
 	if st.structured != "" {
 		var v any

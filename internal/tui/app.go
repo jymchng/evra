@@ -375,8 +375,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.String() == "ctrl+b" && m.viewKey != "" {
 			// The screen shows the viewed agent: ctrl+b acts on its shell.
-			if e := m.viewedEntry(); e != nil && e.live() && e.openFg {
-				return m, m.backgroundAgentShell(*e)
+			if cmd, ok := m.backgroundAgentShell(); ok {
+				return m, cmd
 			}
 		} else if msg.String() == "ctrl+b" && m.running && m.fgShell != "" {
 			return m, m.backgroundNow()
@@ -634,7 +634,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.goal != nil {
 				m.goal.paused = false // a message resumes a paused goal
 			}
-			m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth())))
+			m.addPrompt(text)
 			m.startTurn()
 			return m, m.submit(text)
 		}
@@ -724,7 +724,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.loadHub(true)
 		}
 		cmds := []tea.Cmd{agentPollTick(), m.loadSubagents(), m.loadHub(true)}
-		if e := m.viewedEntry(); e != nil && (e.live() || m.view == nil || m.view.loading || m.view.stale()) {
+		if e := m.viewedEntry(); e != nil && (e.live() || m.view == nil || m.view.loading || m.view.replay.unsettled()) {
 			cmds = append(cmds, m.loadView())
 		}
 		return m, tea.Batch(cmds...)
@@ -738,7 +738,17 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.view.err = msg.err
 			if msg.err == nil {
 				m.view.entries = msg.entries
-				m.view.turns = msg.turns
+				if len(msg.tasks) > 0 {
+					if m.view.replay == nil || m.view.replay.width != msg.width || msg.width != m.width {
+						// First load, or the window was resized: replay
+						// from the start at the new width.
+						m.view.replay = newAgentReplay(m)
+						if msg.width != m.width {
+							return m, m.loadView()
+						}
+					}
+					m.view.replay.apply(msg.tasks)
+				}
 				if e := m.viewEntry; msg.done != nil && e != nil && e.Resumed == msg.resumed {
 					e.Resumed = ""
 					e.State, e.Error = msg.done.State, msg.done.Error
@@ -1545,11 +1555,47 @@ func (m model) layout() (string, []footerSpan) {
 		spans = shiftSpans(spans, strings.Count(status, "\n"))
 		return m.layoutBottom(status+bottom.String(), spans)
 	}
-	if status := m.agentLiveStatus(); m.viewKey != "" && status != "" {
+	if status := m.agentLiveStatus(); status != "" {
+		// The viewed agent's spinner, drawn by the same liveView.
 		spans = shiftSpans(spans, strings.Count(status, "\n"))
 		return m.layoutBottom(status+bottom.String(), spans)
 	}
 	return m.layoutBottom(bottom.String(), spans)
+}
+
+// conversationBody draws the conversation pane from the model's history and
+// running turn. It is the one renderer of a conversation: the main view uses
+// it on the main model, and the agent view on a replay model fed the agent's
+// recorded events through handleEvent (agents_replay.go), so anything changed
+// here or in the event handling shows in both.
+func (m model) conversationBody() string {
+	// The header is drawn at view time so it fits the window and shows
+	// the current model after /model.
+	body := strings.Replace(strings.Join(m.history, ""), headerMarker, RenderHeader(m.opts, m.contentWidth()), 1)
+	body = spaceBlocks(m.expandAgentRows(body))
+	if m.running && m.fgShell != "" {
+		body += "     " + m.styles.dim.Render(ctrlBHint()) + "\n"
+	}
+	if m.shellRunning {
+		body += "  " + m.styles.dim.Render("⎿  Running…") + "\n"
+	}
+	// The spinner rests while the agent waits on the user's answers.
+	if m.running && m.answer != "" {
+		body += RenderAssistant(m.opts, m.answer, m.contentWidth())
+	}
+	for _, text := range m.queued {
+		body += RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth()))
+	}
+	if len(m.queued) > 0 {
+		body += m.styles.dim.Render("  ⎿  Queued · ctrl+x ctrl+s to send now") + "\n"
+	}
+	return body
+}
+
+// addPrompt adds a prompt the operator sent to the conversation, as the
+// start of a turn (shared with the agent view's replay).
+func (m *model) addPrompt(text string) {
+	m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth())))
 }
 
 func (m model) layoutBottom(bottomText string, spans []footerSpan) (string, []footerSpan) {
@@ -1569,26 +1615,7 @@ func (m model) bodyView(avail int, _ string) string {
 	if m.viewKey != "" {
 		body = spaceBlocks(m.agentViewBody(m.contentWidth()))
 	} else {
-		// The header is drawn at view time so it fits the window and shows
-		// the current model after /model.
-		body = strings.Replace(strings.Join(m.history, ""), headerMarker, RenderHeader(m.opts, m.contentWidth()), 1)
-		body = spaceBlocks(m.expandAgentRows(body))
-		if m.running && m.fgShell != "" {
-			body += "     " + m.styles.dim.Render(ctrlBHint()) + "\n"
-		}
-		if m.shellRunning {
-			body += "  " + m.styles.dim.Render("⎿  Running…") + "\n"
-		}
-		// The spinner rests while the agent waits on the user's answers.
-		if m.running && m.answer != "" {
-			body += RenderAssistant(m.opts, m.answer, m.contentWidth())
-		}
-		for _, text := range m.queued {
-			body += RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth()))
-		}
-		if len(m.queued) > 0 {
-			body += m.styles.dim.Render("  ⎿  Queued · ctrl+x ctrl+s to send now") + "\n"
-		}
+		body = m.conversationBody()
 	}
 	lines := strings.Split(strings.TrimRight(body, "\n"), "\n")
 	if avail < 1 {

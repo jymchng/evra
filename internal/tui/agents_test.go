@@ -180,8 +180,7 @@ func TestEnterViewsAgentAndBack(t *testing.T) {
 		{"role": "assistant", "content": "There are 3 words."},
 	}}
 	out := m.View()
-	// The spinner uses main's verb, as the main conversation's does.
-	for _, want := range []string{"› From main", "❯ count the words", "⎿  Read 3 lines from a.txt", "● There are 3 words.", m.verb + "…", "Count words -", "esc to stop"} {
+	for _, want := range []string{"› From main", "❯ count the words", "⎿  Read 3 lines from a.txt", "● There are 3 words.", "Working…", "Count words -", "esc to stop"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("agent view missing %q:\n%s", want, out)
 		}

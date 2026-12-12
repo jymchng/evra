@@ -60,7 +60,7 @@ func (m *model) applyInbox(t *core.Task) tea.Cmd {
 			return nil
 		}
 	}
-	m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt(t.Input, m.contentWidth())))
+	m.addPrompt(t.Input)
 	m.startTurn()
 	m.autoTurn = true
 	m.taskID = t.ID

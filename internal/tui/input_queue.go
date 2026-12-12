@@ -64,7 +64,7 @@ func (m *model) dispatchQueued() tea.Cmd {
 	if strings.HasPrefix(text, "!") && len(text) > 1 {
 		return m.startShell(strings.TrimSpace(text[1:]))
 	}
-	m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth())))
+	m.addPrompt(text)
 	if m.goal != nil {
 		m.goal.paused = false
 	}

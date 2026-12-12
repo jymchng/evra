@@ -839,7 +839,7 @@ func (m *model) replyToSession(h hubSession, text string) tea.Cmd {
 		if m.running {
 			return nil
 		}
-		m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth())))
+		m.addPrompt(text)
 		m.startTurn()
 		return m.submit(text)
 	}
