@@ -350,6 +350,10 @@ Task metadata `mcp_config` (a JSON object of name → server config) adds MCP
 servers for the task, scope `dynamic`, replacing same-named ones;
 `strict_mcp_config: "true"` drops every configured server first.
 
+Task metadata `bare: "true"` runs the task in minimal mode: no skills, no
+memory files or auto-memory, only `mcp_config` MCP servers, no settings
+permission rules, and no web tools unless metadata `tools` names one.
+
 Task metadata `disable_skills: "true"` removes the `skill` tool
 (`--disable-slash-commands`).
 

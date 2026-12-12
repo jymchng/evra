@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--bare` runs a conversation in minimal mode, as in Claude Code.
+
 - `--debug[=FILTER]` and `--debug-file PATH` log API calls and events, as in Claude Code.
 
 - `--settings FILE|JSON` applies a model, provider and permission rules to one conversation.

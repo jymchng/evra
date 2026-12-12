@@ -190,8 +190,17 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 
 	var runSkills []skills.Skill
 	var runTools []runtime.ExternalTool
+	bare := task.Metadata["bare"] == "true"
 	if s.ext != nil {
-		runSkills, runTools = s.ext.forRun(ctx, task.Metadata[ProjectDirKey], task.Metadata)
+		md := task.Metadata
+		if bare {
+			// --bare: only --mcp-config servers, and no skills.
+			md = map[string]string{"mcp_config": task.Metadata["mcp_config"], "strict_mcp_config": "true"}
+		}
+		runSkills, runTools = s.ext.forRun(ctx, task.Metadata[ProjectDirKey], md)
+		if bare {
+			runSkills = nil
+		}
 	}
 
 	// The sandbox root is the project folder the client sent (or, without
@@ -228,14 +237,19 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Approvals:         e.approvalGate(task),
 		Clock:             core.Now,
 	}
-	if s.ext != nil && s.ext.localProjects {
+	if bare && !namesWebTool(task.Metadata["tools"]) {
+		cfg.NoWeb = true // --bare leaves the web tools out unless --tools names them
+	}
+	if s.ext != nil && s.ext.localProjects && !bare {
 		dir := s.ext.projectDir(task.Metadata[ProjectDirKey])
 		cfg.MemoryFiles, cfg.AutoMemory, err = config.ProjectMemory(dir)
 		if err != nil {
 			slog.Warn("load project memory settings", "task_id", task.ID, "err", err)
 		}
 	}
-	applyPermissionSettings(&cfg)
+	if !bare {
+		applyPermissionSettings(&cfg)
+	}
 	// Claude Code's --add-dir: more folders for this task (absolute paths,
 	// one per line in the metadata add_dirs).
 	for _, d := range strings.Split(task.Metadata["add_dirs"], "\n") {
@@ -751,7 +765,10 @@ func permissionRules() *runtime.PermissionRules {
 // and --disallowedTools, sent as the metadata allowed_tools and
 // disallowed_tools, one rule per line) to the settings' rules.
 func taskPermissionRules(task *core.Task) *runtime.PermissionRules {
-	rules := permissionRules()
+	var rules *runtime.PermissionRules
+	if task.Metadata["bare"] != "true" { // --bare ignores the settings files
+		rules = permissionRules()
+	}
 	lines := func(key string) []string {
 		var out []string
 		for _, l := range strings.Split(task.Metadata[key], "\n") {
@@ -808,3 +825,14 @@ func validSessionID(id string) bool {
 }
 
 var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// namesWebTool reports whether a --tools list names a web tool.
+func namesWebTool(spec string) bool {
+	for _, n := range strings.FieldsFunc(spec, func(c rune) bool { return c == ',' || c == ' ' || c == '\n' }) {
+		switch strings.ToLower(n) {
+		case "webfetch", "websearch", "web_fetch", "web_search":
+			return true
+		}
+	}
+	return false
+}
