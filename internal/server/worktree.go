@@ -90,15 +90,28 @@ func addWorktree(ctx context.Context, dir, name string) (*worktree, error) {
 		_ = os.WriteFile(ignore, []byte("*\n"), 0o644)
 	}
 	wt := &worktree{Path: filepath.Join(root, name), Branch: "onlybash/" + name, Base: base, repo: top}
-	var addErr error
+	if _, err := git(ctx, top, "rev-parse", "--verify", "--quiet", "refs/heads/"+wt.Branch); err == nil {
+		return nil, fmt.Errorf("branch %s already exists", wt.Branch)
+	}
+	var firstErr error
 	for attempt := 0; attempt < 3; attempt++ { // another git process may hold the lock
-		if _, addErr = git(ctx, top, "worktree", "add", "-b", wt.Branch, wt.Path, base); addErr == nil {
+		_, addErr := git(ctx, top, "worktree", "add", "-b", wt.Branch, wt.Path, base)
+		if addErr == nil {
+			firstErr = nil
 			break
 		}
+		if firstErr == nil {
+			firstErr = addErr
+		}
+		// A failed add can leave the new branch behind (for example when
+		// the folder cannot be created): remove it, or every retry fails
+		// with "branch already exists" and hides the real error.
+		_, _ = git(ctx, top, "worktree", "prune")
+		_, _ = git(ctx, top, "branch", "-D", wt.Branch)
 		time.Sleep(time.Duration(attempt+1) * 200 * time.Millisecond)
 	}
-	if addErr != nil {
-		return nil, addErr
+	if firstErr != nil {
+		return nil, firstErr
 	}
 	wt.Dir = wt.Path
 	if rel, err := filepath.Rel(top, dir); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {

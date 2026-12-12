@@ -108,3 +108,32 @@ func TestWorktreesAddedTogether(t *testing.T) {
 		}
 	}
 }
+
+func TestWorktreeFailureLeavesNoBranch(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores folder permissions")
+	}
+	ctx := context.Background()
+	repo := gitRepo(t)
+	root := filepath.Join(repo, filepath.FromSlash(worktreeDir))
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("*\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0o555); err != nil { // the worktree folder cannot be made
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
+	_, err := addWorktree(ctx, repo, "agent-blocked")
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("the real error is hidden: %v", err)
+	}
+	if out, _ := git(ctx, repo, "branch", "--list", "onlybash/agent-blocked"); out != "" {
+		t.Fatalf("failed add left branch %q", out)
+	}
+}
