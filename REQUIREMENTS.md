@@ -65,6 +65,7 @@ Newest additions are at the end of each section.
 | T22 | `/goal`, `/usage`, `/status` and `/mcp` behave as Claude Code's (studied in tmux first). | ✅ |
 | T23 | No `ctx 0%` (or cost) in the footer; the TUI may change anything to look like Claude Code. | ✅ |
 | T18 | `Bash(…)` can run in the background: the user presses ctrl+b, or the agent spawns it in the background; the footer shows `· <N> background tasks · ↓ to manage` (or `<P> shell(s)`) while any run, and agent rows show `waiting on 1 shell`. Study Claude Code and emulate it exactly. | ✅ |
+| T25 | Adapt Claude Code’s memory panel controls and file selection to OnlyBash. | ✅ |
 
 ## Documentation
 
@@ -90,3 +91,4 @@ Newest additions are at the end of each section.
 | R10 | Test that every OnlyBash command works (CLI subcommands, TUI slash commands), with evidence. | 🚧 CLI ✅ (`scripts/cli-smoke.sh`, 57/57, evidence/67, 73); TUI slash commands next |
 | R9 | Save all screenshots: every tmux capture taken while studying Claude Code (`research/claude-code-agent-ux/screenshots/`) or verifying OnlyBash (`evidence/`) is kept in the repository. | ✅ (standing rule) |
 | R11 | Always save progress in `PROGRESS.md` and the owner's instructions in `REQUIREMENTS.md`; state this rule in `CLAUDE.md` and `AGENTS.md`. | ✅ rule in both files; P23/P24 progress saved in `PROGRESS.md` |
+| R12 | Merge the memory changes into dev and then main following AGENTS.md. | ✅ |

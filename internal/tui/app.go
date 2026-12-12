@@ -230,6 +230,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case memoryEditorMsg:
 		if m.memoryPanel != nil && msg.err != nil {
 			m.memoryPanel.problem = msg.err.Error()
+		} else if m.memoryPanel != nil && msg.path != "" {
+			m.memoryPanel = nil
+			m.history = append(m.history, m.styles.dim.Render("  Opened "+stripANSI(msg.path))+"\n\n")
 		}
 		return m, nil
 	case tea.KeyMsg:

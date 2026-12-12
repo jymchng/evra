@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestMemoryPanel(t *testing.T) {
@@ -27,7 +29,10 @@ func TestMemoryPanel(t *testing.T) {
 			t.Errorf("missing %q in %s", want, view)
 		}
 	}
-	m = pressKeys(t, m, kEnter)
+	if m.memoryPanel.toggleFocused || m.memoryPanel.selected != 1 || !strings.Contains(view, "Open learned notes folder") {
+		t.Fatal("expected initial file focus and folder action")
+	}
+	m = pressKeys(t, m, tea.KeyMsg{Type: tea.KeyTab}, kSpace)
 	if !strings.Contains(m.View(), "Auto-memory  off") || strings.Contains(m.View(), "Auto memory · MEMORY.md") {
 		t.Fatalf("toggle failed: %s", m.View())
 	}

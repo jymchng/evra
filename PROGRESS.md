@@ -81,6 +81,8 @@ both editor targets and the user-scoped toggle. The configured gateway
 listed `gpt-6-luna` and returned HTTP 429 for model completions. Receiving a
 model response remains open. See [the reference findings and captures](research/claude-code-agent-ux/README.md#memory-panel-2026-12-12).
 
+T25: The memory panel starts with file focus. Tab and Space control auto memory, Enter opens the selected file or notes folder, and the editor returns to the conversation. Verified with the TUI race tests and [a tmux capture](evidence/75-memory-controls.txt).
+
 ## Configuration and providers (P23, P24, released in v0.8.37)
 
 | Item | Status | Notes |
@@ -122,3 +124,7 @@ the turn summary line (the info sheet shows four decimals).
 - The model sometimes backgrounds subagents it was told to wait for, then
   spawns another agent to fetch their results; to be fixed with the prompt
   work (P16).
+
+Memory integration: promoting the tested feature commit `e5ef3fd` through dev and main (R12).
+
+R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings dev into main for CI and patch release.

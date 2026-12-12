@@ -375,7 +375,7 @@ project fact, or recurring pitfall is worth saving.
 
 In `onlybash chat`, `/memory` lists the active files and opens the selected
 file in `$VISUAL`, `$EDITOR`, or the system fallback (`vi` or Notepad).
-Select **Auto-memory** to write `autoMemoryEnabled` in the current folder's
+Press Tab to focus **Auto-memory** and Space to toggle it. This writes `autoMemoryEnabled` in the current folder's
 `.onlybash/settings.local.json`. Set `autoMemoryEnabled: false` in settings
 or set `ONLYBASH_DISABLE_AUTO_MEMORY=1` to disable learned notes. User or
 managed settings can set `autoMemoryDirectory` to an absolute parent

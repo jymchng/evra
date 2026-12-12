@@ -18,10 +18,11 @@ import (
 )
 
 type memorySheet struct {
-	files    []memory.File
-	notes    *memory.Notes
-	selected int
-	problem  string
+	files         []memory.File
+	notes         *memory.Notes
+	selected      int // 1-based file row, followed by the optional folder action
+	toggleFocused bool
+	problem       string
 }
 
 func (m *model) openMemory() {
@@ -32,7 +33,7 @@ func (m *model) openMemory() {
 	dir := projectDir(m.opts)
 	files, notes, err := config.ProjectMemory(dir)
 	base, _ := filepath.EvalSymlinks(dir)
-	p := &memorySheet{notes: notes}
+	p := &memorySheet{notes: notes, selected: 1}
 	if err != nil {
 		p.problem = err.Error()
 	}
@@ -56,22 +57,49 @@ func (m *model) handleMemoryKey(msg tea.KeyMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.memoryPanel = nil
+	case "tab", "shift+tab":
+		p.toggleFocused = !p.toggleFocused
 	case "up", "k":
-		p.selected = max(0, p.selected-1)
+		if !p.toggleFocused {
+			p.selected = max(1, p.selected-1)
+		}
 	case "down", "j":
-		p.selected = min(len(p.files), p.selected+1)
-	case "enter":
-		if p.selected == 0 {
-			if err := config.SetProjectAutoMemory(projectDir(m.opts), p.notes == nil); err != nil {
+		if !p.toggleFocused {
+			p.selected = min(p.rows(), p.selected+1)
+		}
+	case " ", "enter":
+		if p.toggleFocused {
+			enabled := p.notes == nil
+			if err := config.SetProjectAutoMemory(projectDir(m.opts), enabled); err != nil {
 				p.problem = err.Error()
 				return nil
 			}
-			enabled := p.notes == nil
 			m.openMemory()
+			m.memoryPanel.toggleFocused = true
+			m.memoryPanel.selected = min(p.selected, m.memoryPanel.rows())
 			if (m.memoryPanel.notes != nil) != enabled && m.memoryPanel.problem == "" {
 				m.memoryPanel.problem = "Auto memory is controlled by a higher-priority setting."
 			}
 			return nil
+		}
+		if msg.String() != "enter" || p.selected < 1 || p.selected > p.rows() {
+			return nil
+		}
+		if p.selected > len(p.files) {
+			dir := p.notes.Dir
+			return func() tea.Msg {
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					return memoryEditorMsg{err: err}
+				}
+				opener := "xdg-open"
+				switch runtime.GOOS {
+				case "darwin":
+					opener = "open"
+				case "windows":
+					opener = "explorer.exe"
+				}
+				return memoryEditorMsg{err: exec.Command(opener, dir).Run(), path: dir}
+			}
 		}
 		f := p.files[p.selected-1]
 		cmd, err := editMemoryFile(f, p.notes)
@@ -82,6 +110,13 @@ func (m *model) handleMemoryKey(msg tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 	return nil
+}
+
+func (p *memorySheet) rows() int {
+	if p.notes != nil {
+		return len(p.files) + 1
+	}
+	return len(p.files)
 }
 
 func editMemoryFile(file memory.File, notes *memory.Notes) (tea.Cmd, error) {
@@ -105,7 +140,7 @@ func editMemoryFile(file memory.File, notes *memory.Notes) (tea.Cmd, error) {
 			return nil, err
 		}
 		return tea.ExecProcess(exec.Command(executable, append(editor[1:], path)...), func(err error) tea.Msg {
-			return memoryEditorMsg{err}
+			return memoryEditorMsg{err: err, path: file.Path()}
 		}), nil
 	}
 
@@ -140,14 +175,17 @@ func editMemoryFile(file memory.File, notes *memory.Notes) (tea.Cmd, error) {
 			}
 		}
 		if err != nil {
-			return memoryEditorMsg{fmt.Errorf("%w (draft kept at %s)", err, path)}
+			return memoryEditorMsg{err: fmt.Errorf("%w (draft kept at %s)", err, path)}
 		}
 		_ = os.Remove(path)
-		return memoryEditorMsg{}
+		return memoryEditorMsg{path: file.Path()}
 	}), nil
 }
 
-type memoryEditorMsg struct{ err error }
+type memoryEditorMsg struct {
+	err  error
+	path string
+}
 
 func (m model) renderMemorySheet(width int) string {
 	p, st := m.memoryPanel, m.styles
@@ -159,15 +197,20 @@ func (m model) renderMemorySheet(width int) string {
 	}
 	row := func(i int, line string) {
 		cursor := "  "
-		if p.selected == i {
+		if (p.toggleFocused && i == 0) || (!p.toggleFocused && p.selected == i) {
 			cursor = st.accent.Render("❯ ")
 		}
 		fmt.Fprintf(&b, "  %s%s\n", cursor, truncate(line, max(1, width-4)))
 	}
 	row(0, "Auto-memory  "+state)
+	b.WriteString("\n")
 	visible := min(6, max(1, (m.height-10)/2))
 	start := max(0, p.selected-visible)
-	for i := start; i < min(len(p.files), start+visible); i++ {
+	for i := start; i < min(p.rows(), start+visible); i++ {
+		if i == len(p.files) {
+			row(i+1, "Open learned notes folder")
+			continue
+		}
 		f := p.files[i]
 		row(i+1, f.Scope+" · "+stripANSI(filepath.Base(f.Name)))
 		b.WriteString("    " + st.dim.Render(truncate(stripANSI(f.Path()), max(1, width-4))) + "\n")
@@ -175,6 +218,10 @@ func (m model) renderMemorySheet(width int) string {
 	if p.problem != "" {
 		b.WriteString("  " + st.yellow.Render(truncate(stripANSI(p.problem), max(1, width-2))) + "\n")
 	}
-	b.WriteString("\n  " + st.dim.Render("↑/↓ navigate · enter edit or toggle · esc close") + "\n")
+	hint := "↑/↓ choose file · enter open · tab auto-memory · esc close"
+	if p.toggleFocused {
+		hint = "space toggle · tab files · esc close"
+	}
+	b.WriteString("\n  " + st.dim.Render(hint) + "\n")
 	return b.String()
 }
