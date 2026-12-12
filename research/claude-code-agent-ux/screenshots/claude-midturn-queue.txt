@@ -1,0 +1,32 @@
+
+● Queue checked.
+
+✻ Worked for 1s · done 6:09 AM
+
+❯ Write a detailed 2000 word story about a lighthouse.
+
+● The Lighthouse at the Edge of the Map
+
+  On the last page of the atlas, beyond the neat blue lines and confident names, there was a
+
+❯ Follow up with a title.
+
+● The Lighthouse at the Edge of the Map
+
+✻ Churned for 1s · done 6:09 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ List 500 unusual imaginary lighthouse names.
+
+❯ Give me just one title after this.
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+· Fermenting…
+  ⎿  Tip: Run claude --continue or claude --resume to resume a session
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

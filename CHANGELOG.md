@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Reopen conversations with `onlybash --continue` and `onlybash --resume [ID or name]`. Open the agent hub with `onlybash agents` or list active sessions with `onlybash agents --json`.
+- Enter and Right open the selected agent hub session. A background refresh preserves the open transcript.
+- The terminal input cursor stays visible while you type or wait.
+- Queue messages and commands during a turn. Up edits queued input and Ctrl+X Ctrl+S interrupts the active task to send it.
+
 - **Project memory.** Local runs load user and project Markdown instructions.
   The `/memory` panel opens those files in your editor and toggles auto memory.
   Tab focuses the auto-memory switch, Space toggles it, and the folder action opens the notes directory.

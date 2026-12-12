@@ -5,6 +5,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -74,7 +75,7 @@ type agentHubLoadedMsg struct {
 }
 
 // fetchHubSessions groups top-level tasks by session, newest task first.
-func fetchHubSessions(ctx context.Context, c *client.Client, current string, names map[string]string) ([]hubSession, error) {
+func fetchHubSessions(ctx context.Context, c *client.Client, current string, names map[string]string, directory string) ([]hubSession, error) {
 	tasks, err := c.ListTasks(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -82,6 +83,9 @@ func fetchHubSessions(ctx context.Context, c *client.Client, current string, nam
 	bySession := map[string]*hubSession{}
 	var order []string
 	for _, t := range tasks {
+		if directory != "" && t.Metadata["project_dir"] != directory && !strings.HasPrefix(t.Metadata["project_dir"], strings.TrimSuffix(directory, string(filepath.Separator))+string(filepath.Separator)) {
+			continue
+		}
 		if t.ParentTaskID != "" || t.SessionID == "" {
 			continue // subagents live in the panel, not the hub
 		}
@@ -145,7 +149,10 @@ func (m model) loadHub(refresh bool) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 		defer cancel()
-		sessions, err := fetchHubSessions(ctx, c, current, names)
+		sessions, err := fetchHubSessions(ctx, c, current, names, m.opts.HubDirectory)
+		if m.opts.AgentHub && len(sessions) > 0 && sessions[0].SessionID == "" {
+			sessions = sessions[1:]
+		}
 		return agentHubLoadedMsg{sessions: sessions, err: err, refresh: refresh}
 	}
 }
@@ -222,10 +229,13 @@ func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		o.input += " " // typing a new session's task
-	case "esc", "right":
-		if o.input != "" && key == "esc" {
+	case "esc":
+		if o.input != "" {
 			o.input = ""
 			return nil
+		}
+		if m.opts.AgentHub {
+			return tea.Quit
 		}
 		m.overlay = nil
 	case "?":
@@ -253,7 +263,10 @@ func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 				return m.stopTask(h.TaskID)
 			}
 		}
-	case "enter":
+	case "right", "enter":
+		if key == "right" && o.input != "" {
+			return nil
+		}
 		if strings.TrimSpace(o.input) != "" {
 			text := o.input
 			o.input = ""
@@ -269,7 +282,7 @@ func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		e := subagentEntry{
-			TaskID: h.TaskID, AgentID: h.AgentID, Name: h.Name, SessionID: h.SessionID,
+			TaskID: h.TaskID, AgentID: h.AgentID, Name: hubDisplayName(h), SessionID: h.SessionID,
 			Brief: h.Brief, State: h.State, Started: h.Started, Finished: h.Finished,
 		}
 		if e.Name == "" {
@@ -362,7 +375,11 @@ func (m model) renderAgentHub(width, height int) string {
 		b.WriteString(st.accent.Render(padLogo(line)) + right + "\n")
 	}
 	b.WriteString("\n")
-	b.WriteString("  " + st.dim.Render(fitWidth("Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit", width-2)) + "\n")
+	hint := "Your session moved to the background · enter/→ to open · esc to return · ctrl+c twice to exit"
+	if m.opts.AgentHub {
+		hint = "Enter/→ to open · type a task to start a session · esc to exit"
+	}
+	b.WriteString("  " + st.dim.Render(fitWidth(hint, width-2)) + "\n")
 	if o.err != nil {
 		b.WriteString("  " + st.red.Render("✗ "+o.err.Error()) + "\n")
 	}

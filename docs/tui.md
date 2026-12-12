@@ -287,3 +287,15 @@ Mapping to OnlyBash:
 
 Both `✻` and the verb rotate: use the spinner frames
 `· ✢ ✳ ✶ ✻ ✽` while running, and settle on `✻` when finished.
+
+### Reopening a conversation
+
+Run `onlybash --continue` (`-c`) to reopen the most recent top-level conversation in the current project. Run `onlybash --resume` (`-r`) to search the project's conversations, then use Up, Down and Enter to select one. A session ID opens directly. A name opens an exact title match or filters the picker. The client restores the server transcript and sends the next turn to the same agent and session. The default in-memory server keeps its session index for the lifetime of the daemon. A PostgreSQL store retains it across server restarts.
+
+### Input during a turn
+
+Enter queues messages, slash commands and shell commands in order. Up on an empty prompt brings the last queued item back for editing. Ctrl+X followed by Ctrl+S cancels the active server task and sends queued input when the task ends. The queue belongs to the open terminal client.
+
+### Standalone agent hub
+
+Run `onlybash agents` to open the hub. Enter or Right opens the selected session, typing a task dispatches a session, and Esc exits the standalone hub. Use `--json` to print active sessions, `--json --all` to include completed sessions, and `--cwd PATH` to restrict the list to a directory and its descendants.

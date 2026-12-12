@@ -1,0 +1,31 @@
+┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬   OnlyBash v0.1.0-dev
+│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤  New sessions: gpt-6-luna · /var/tmp/onlybash-controls/project
+└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴   0 awaiting input
+
+  Enter to open · type a task to start a session · esc to exit
+
+  Needs input
+  Sessions that have a question or need your decision land here
+
+  Working
+  Sessions at work, even after you exit
+
+  Completed
+  Finished sessions wait here for you to review
+❯ ✔ onlybash-cli  Reply with a single word: verified.                                                  1s
+
+
+
+
+
+
+
+
+
+  A different way to work with OnlyBash: hand off a bigger task than you would chat through, and
+  OnlyBash organizes it in the sections above so you know when it needs you.
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · enter to open · space to reply · ctrl+r to rename · ctrl+x to stop · ? for shortcuts

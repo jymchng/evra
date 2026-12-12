@@ -128,3 +128,10 @@ the turn summary line (the info sheet shows four decimals).
 Memory integration: promoting the tested feature commit `e5ef3fd` through dev and main (R12).
 
 R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings dev into main for CI and patch release.
+
+## Conversation controls and agent hub
+
+- P28–P30. Added project-scoped continue, a searchable resume picker, explicit session ID/title resume, and the standalone agent hub with JSON listing. A tmux study of Claude Code 2.1.346 demonstrated message and slash-command queuing, the edit prompt, and the immediate-send chord. The OnlyBash tmux run cancelled a task, ran a queued command, and received the queued follow-up's model response. Captures are in `evidence/76*` through `evidence/80*`.
+- P31. In the authenticated TUI, explorer and tester agents inspected the agt checkout. Their activity appeared in the footer and tool rows. The model reached its usage limit before final synthesis. A localhost retry also returned HTTP 429. Codex finished `/root/python_projects/agt/ONLYBASH_STUDY_REPORT.md` from the saved subagent outputs, checked its file references, and verified the report was the checkout's only untracked change. See `evidence/81*` and `evidence/82*`.
+- P32–P33. Set the focused input cursor to static. Thirteen styled tmux captures sampled over 1.8 seconds kept the same visible cursor. Enter and Right open the selected hub row. Background polling no longer reopens a dismissed hub. Both keys preserved the selected session's transcript and reply prompt across polling in tmux (`evidence/83*`).
+- Verification passed locally for `go test -race ./cmd/onlybash ./internal/tui`, `go vet ./...`, and `go build ./...`. The default in-memory daemon keeps the session index across client exits. A persistent store is required to retain the index across daemon restarts.

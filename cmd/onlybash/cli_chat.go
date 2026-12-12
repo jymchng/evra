@@ -1,21 +1,45 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/core"
 	"github.com/jymchng/onlybash/internal/tui"
 )
 
-func init() { subcommands["chat"] = runChat }
+func init() {
+	subcommands["chat"] = runChat
+	subcommands["agents"] = func(args []string, out, stderr io.Writer) int { return launchChat("agents", args, out, stderr) }
+}
 
 // runChat implements `onlybash chat`: it starts the Claude-Code-styled terminal
 // client against the configured OnlyBash server.
 func runChat(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("onlybash chat", flag.ContinueOnError)
+	return launchChat("chat", args, stdout, stderr)
+}
+
+func launchChat(command string, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("onlybash "+command, flag.ContinueOnError)
+	var all bool
+	var cwd string
+	if command == "agents" {
+		fs.BoolVar(&all, "all", false, "include completed sessions in JSON")
+		fs.StringVar(&cwd, "cwd", "", "list sessions under this path")
+	}
+	var latest, resume bool
+	if command == "chat" {
+		fs.BoolVar(&latest, "continue", false, "continue the most recent conversation")
+		fs.BoolVar(&latest, "c", false, "continue the most recent conversation")
+		fs.BoolVar(&resume, "resume", false, "resume a conversation")
+		fs.BoolVar(&resume, "r", false, "resume a conversation")
+	}
 	var cf commonFlags
 	addCommon(fs, &cf)
 	agent := fs.String("agent", "", "agent id (an ephemeral agent is created when empty)")
@@ -42,7 +66,7 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return code
 	}
-	if len(rest) > 0 {
+	if (latest && resume) || len(rest) > 1 || (len(rest) == 1 && !resume) {
 		return usageError(stderr, "chat: unexpected arguments: %v", rest)
 	}
 	autonomy, err := core.ParseAutonomyMode(*mode)
@@ -67,7 +91,7 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	// Zero setup: with no server named, the TUI uses the per-user daemon
 	// (started on demand), so every `onlybash` of this user shares it.
-	if cf.server == "" {
+	if cf.server == "" && !(command == "agents" && cf.json) {
 		cfg, err := config.Load()
 		if err != nil {
 			return fail(stderr, err)
@@ -78,6 +102,63 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 	}
 	c := newAPIClient(cf)
 
+	ws := *workspace
+	if ws == "" {
+		ws, _ = os.Getwd()
+	}
+
+	if cwd != "" {
+		cwd, err = filepath.Abs(cwd)
+		if err != nil {
+			return fail(stderr, err)
+		}
+	}
+	if command == "agents" && cf.json {
+		tasks, err := c.ListTasks(ctx, nil)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		rows := []agentSessionRow{}
+		for _, t := range conversationTasks(tasks, func(dir string) bool {
+			return cwd == "" || dir == cwd || strings.HasPrefix(dir, strings.TrimSuffix(cwd, string(filepath.Separator))+string(filepath.Separator))
+		}) {
+			if all || !t.State.Terminal() {
+				rows = append(rows, agentSessionRow{t.SessionID, t.AgentID, t.ID, t.State, t.Input})
+			}
+		}
+		if err := json.NewEncoder(stdout).Encode(rows); err != nil {
+			return fail(stderr, err)
+		}
+		return exitOK
+	}
+	if all {
+		return usageError(stderr, "%s --all requires --json", command)
+	}
+	var sessionID, activeTask string
+	var entries []map[string]any
+	if latest || resume {
+		var selected *core.Session
+		selected, entries, err = selectConversation(ctx, c, ws, latest, rest, stdout)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if selected == nil {
+			return exitOK
+		}
+		sessionID, *agent = selected.ID, selected.AgentID
+		tasks, err := c.ListTasks(ctx, map[string]string{"session_id": sessionID})
+		if err != nil {
+			return fail(stderr, err)
+		}
+		for _, t := range tasks {
+			if t.ParentTaskID == "" && !t.State.Terminal() {
+				activeTask = t.ID
+			}
+		}
+		if activeTask != "" && cf.json {
+			return fail(stderr, fmt.Errorf("session %s has an active task", sessionID))
+		}
+	}
 	agentID, err := ensureAgent(ctx, c, *agent, *model, *provider, string(autonomy))
 	if err != nil {
 		return fail(stderr, err)
@@ -93,14 +174,15 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 		effectiveModel = firstNonEmptyStr(ag.Model, effectiveModel)
 		effectiveProvider = firstNonEmptyStr(ag.Provider, effectiveProvider)
 	}
-	ws := *workspace
-	if ws == "" {
-		ws, _ = os.Getwd()
-	}
 
 	opts := tui.Options{
+		ResumeTask:   activeTask,
 		Client:       c,
+		AgentHub:     command == "agents",
+		HubDirectory: cwd,
 		AgentID:      agentID,
+		SessionID:    sessionID,
+		History:      entries,
 		Model:        effectiveModel,
 		Provider:     effectiveProvider,
 		Mode:         autonomy,
@@ -122,4 +204,12 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, err)
 	}
 	return exitOK
+}
+
+type agentSessionRow struct {
+	SessionID string         `json:"session_id"`
+	AgentID   string         `json:"agent_id"`
+	TaskID    string         `json:"task_id"`
+	State     core.TaskState `json:"state"`
+	Input     string         `json:"input"`
 }

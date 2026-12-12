@@ -16,6 +16,14 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 	// Global flags may appear before the subcommand; move them after so each
 	// subcommand's parser sees them.
 	args = hoistGlobalFlags(args)
+	for _, arg := range args {
+		if arg == "--continue" || arg == "-c" || arg == "--resume" || arg == "-r" {
+			if strings.HasPrefix(args[0], "-") {
+				return runChat(args, stdout, stderr)
+			}
+			break
+		}
+	}
 	cmd, rest := args[0], args[1:]
 
 	switch cmd {
@@ -92,12 +100,15 @@ func usage() string {
 
 Usage:
   onlybash                      Start the TUI (runs a local server if none is reachable)
+  onlybash --continue            Continue the latest conversation in this directory
+  onlybash --resume [session]    Pick a conversation or resume its ID
   onlybash <command> [flags] [args]
 
 Commands:
   server     Run the Agent API server
   run        Run a single task and print the result
   chat       Interactive terminal client
+  agents     Open the agent hub or list sessions with --json
   agent      Manage agents (create, list, get, delete)
   task       Manage tasks (submit, get, list, watch, cancel, result)
   session    Manage sessions (create, list, get, close, transcript)
