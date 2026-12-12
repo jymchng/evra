@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--tools`, `--include-partial-messages` and `--replay-user-messages` work as in Claude Code.
+
 - `--session-id UUID` starts a conversation under that id, refusing an invalid or used one as Claude Code does.
 
 - `--add-dir DIR` lets the file tools use another folder for the conversation, and the system prompt names the folders.

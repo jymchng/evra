@@ -48,6 +48,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var maxTurns int
 	var allowedTools, disallowedTools toolRuleList
 	var addDirs dirList
+	var toolsFlag optionalString
+	var partialMessages, replayUser bool
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -65,6 +67,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&jsonSchema, "json-schema", "", "with --print: a JSON Schema (an object) the result must match")
 		fs.StringVar(&fallbackModel, "fallback-model", "", "models to try, in order, when the model is rate limited or failing (comma separated)")
 		fs.StringVar(&newSessionID, "session-id", "", "use this UUID as the new conversation's session id")
+		fs.BoolVar(&partialMessages, "include-partial-messages", false, "with --print --output-format=stream-json: also print text as it arrives")
+		fs.BoolVar(&replayUser, "replay-user-messages", false, "with stream-json input and output: echo each user message back")
+		fs.Var(&toolsFlag, "tools", `built-in tools to offer: "" for none, "default" for all, or names (e.g. "Bash,Edit,Read")`)
 		fs.Var(&addDirs, "add-dir", "another folder the file tools may use (repeatable)")
 		for _, n := range []string{"allowed-tools", "allowedTools"} {
 			fs.Var(&allowedTools, n, "permission rules allowed without asking, e.g. \"Bash(git *) Edit\"")
@@ -150,6 +155,12 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "--input-format must be text or stream-json")
 	case inputFormat == "stream-json" && outputFormat != "stream-json":
 		return fail(stderr, fmt.Errorf("--input-format=stream-json requires output-format=stream-json"))
+	}
+	if partialMessages && (!printResult || outputFormat != "stream-json") {
+		return fail(stderr, fmt.Errorf("--include-partial-messages requires --print and --output-format=stream-json"))
+	}
+	if replayUser && (inputFormat != "stream-json" || outputFormat != "stream-json") {
+		return fail(stderr, fmt.Errorf("--replay-user-messages requires both --input-format=stream-json and --output-format=stream-json"))
 	}
 	if outputFormat == "stream-json" && !verbose {
 		return fail(stderr, fmt.Errorf("when using --print, --output-format=stream-json requires --verbose"))
@@ -439,6 +450,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		AllowedTools:       allowedTools,
 		FallbackModel:      fallbackModel,
 		AddDirs:            addDirs,
+		Tools:              toolsFlag.metadata(),
+		PartialMessages:    partialMessages,
+		ReplayUserMessages: replayUser,
 		NewSession:         newSessionID != "",
 		JSONSchema:         jsonSchema,
 		DisallowedTools:    disallowedTools,
@@ -595,3 +609,28 @@ func (l *dirList) Set(v string) error {
 
 // uuidPattern is a UUID in its canonical text form (--session-id).
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// optionalString is a flag whose empty value differs from leaving it out.
+type optionalString struct {
+	set   bool
+	value string
+}
+
+func (o *optionalString) String() string { return o.value }
+
+func (o *optionalString) Set(v string) error {
+	o.set, o.value = true, strings.TrimSpace(v)
+	return nil
+}
+
+// metadata is the --tools value for the task: "" when not limiting
+// (absent or "default"), "none" for no built-in tool, else the names.
+func (o optionalString) metadata() string {
+	switch {
+	case !o.set || o.value == "default":
+		return ""
+	case o.value == "":
+		return "none"
+	}
+	return o.value
+}

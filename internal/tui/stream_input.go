@@ -31,6 +31,13 @@ func runStreamInput(ctx context.Context, opts Options, in io.Reader) error {
 		if err != nil {
 			return err
 		}
+		opts.replay = nil
+		if opts.ReplayUserMessages && text != "" {
+			var raw map[string]any
+			if json.Unmarshal([]byte(line), &raw) == nil {
+				opts.replay = raw
+			}
+		}
 		if text == "" {
 			continue
 		}
