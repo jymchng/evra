@@ -128,6 +128,7 @@ type model struct {
 	// arriving meanwhile are held so they do not split the row from it.
 	openTool        string
 	heldNotices     []string
+	lastPlan        string          // the agent's latest plan (exit_plan_mode), for /plan
 	askCalls        map[string]bool // ask_user_question and exit_plan_mode call ids (no tool row: the dialog and its answer show instead)
 	provider        string          // the agent's provider, as /model shows it
 	polling         bool            // an agentPollMsg tick is scheduled
@@ -838,6 +839,10 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.history = append(m.history, m.styles.dim.Render(fmt.Sprintf(
 			"  ✻ Conversation compacted · %s → %s tokens · the next turn starts from the summary",
 			humanTokens(int64(msg.res.TokensBefore)), humanTokens(int64(msg.res.TokensAfter))))+"\n\n")
+		return m, nil
+
+	case skillsReloadedMsg:
+		m.applySkillsReloaded(msg)
 		return m, nil
 
 	case skillsLoadedMsg:

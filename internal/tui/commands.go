@@ -86,6 +86,18 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 			return nil
 		}
 		return m.sideQuestion("/recap", recapPrompt)
+	case "/plan":
+		return m.planCommand(args)
+	case "/color":
+		m.colorCommand(args)
+		return nil
+	case "/reload-skills":
+		return m.reloadSkillsCommand()
+	case "/tasks":
+		m.tasksCommand()
+		return nil
+	case "/doctor":
+		return m.doctorCommand()
 	case "/keybindings":
 		m.keybindingsCommand()
 		return nil

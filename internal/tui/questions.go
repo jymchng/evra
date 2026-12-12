@@ -67,6 +67,10 @@ func (m *model) openQuestions(ev *core.Event) {
 	for i := range qs {
 		s.picked[i] = map[int]bool{}
 	}
+	if len(qs) == 1 && qs[0].Kind == core.QuestionPlan {
+		plan := strings.TrimPrefix(qs[0].Question, "Here is OnlyBash's plan:\n\n")
+		m.lastPlan = strings.TrimSuffix(plan, "\n\nWould you like to proceed?")
+	}
 	m.question = s
 	m.menuOpen, m.mentionOpen = false, false
 }
