@@ -42,25 +42,24 @@ go install github.com/jymchng/onlybash/cmd/onlybash@latest
 
 ## Quick start
 
-Give it a model, then start the TUI:
+From a project directory, sign in once and open a conversation. An existing OnlyBash login works across sessions.
 
 ```sh
-onlybash auth login chatgpt          # your ChatGPT subscription (browser, or a device code over SSH)
-# or any provider's key:
-export ANTHROPIC_API_KEY=sk-ant-...  # or: onlybash auth login anthropic
-onlybash                             # the Claude-Code-style TUI
+onlybash auth login chatgpt
+onlybash "Explain how this project starts"
 ```
 
-Bare `onlybash` opens the TUI. It talks to a per-user background daemon that
-starts on demand, so every `onlybash` you open shares the same sessions and
-agents (`←` opens the agents hub). In the TUI, `/model` lists every provider
-with its models underneath.
+Bare `onlybash` opens an empty prompt. The per-user daemon starts on demand and keeps conversations available when you close the client. To choose another model, use `/model`. For API-key providers or a local gateway, see the [configuration guide](docs/configuration.md).
 
-```sh
-onlybash config providers            # 20+ built-in providers and what each needs
-onlybash config set provider ollama  # switch the default (local, no key)
-onlybash status | restart | stop     # the per-user daemon
-```
+| What you want to do | Command |
+| --- | --- |
+| Print the final answer in a script | `git diff --cached \| onlybash -p "Summarize this staged diff"` |
+| Continue the latest conversation in this project | `onlybash --continue` |
+| Pick a previous conversation | `onlybash --resume` |
+| Open a session in the agents hub | `onlybash agents`, then select a row and press Enter or → |
+| Inspect the daemon | `onlybash status` |
+
+Inside a conversation, use `/goal <condition>` to work toward a checkable result. For example, `/goal the README explains how to run tests`. Open `/goal` to see its status or use `/goal clear` to end it. If the provider rate-limits a turn, the goal pauses. Send a message when the provider is available to retry. See the [terminal guide](docs/tui.md#working-with-a-goal).
 
 Scripting the same daemon:
 

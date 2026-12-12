@@ -1,13 +1,34 @@
 # OnlyBash TUI — visual language
 
-The runtime behaviour documented here is validated against live captures of
-Claude Code v2.1.339 in `docs/tui-reference.md` (spinner timing, tool-call
-rendering, slash menu) and `evidence/06`–`10`.
+## Starting a conversation
 
-The `onlybash chat` / `onlybash run` client deliberately mirrors the visual language of
-Claude Code's terminal UI, because operators already have muscle memory for it.
-Reference captured interactively from Claude Code v2.1.339 running against a
-local model via tmux.
+Run `onlybash` from the directory you want the agent to work in. A quoted prompt starts the first turn immediately. The following commands illustrate separate ways to use the client.
+
+```sh
+onlybash "Where does this project validate task transitions?"
+onlybash --continue "Show me the corresponding tests"
+onlybash --resume
+git diff --cached | onlybash -p "Write a one-line summary"
+```
+
+With `-p`, the prompt argument comes first and piped text follows on a new line. The final assistant text goes to stdout. A failed turn returns a nonzero exit status. Use `--max-budget-usd` with a positive amount to cap the cost of a print-mode task.
+
+## Working with a goal
+
+Enter a condition you can verify. The confirmation appears immediately below the command.
+
+```text
+❯ /goal the README explains how to run tests
+  ⎿  Goal set: the README explains how to run tests
+```
+
+The footer shows `◎ /goal active` while the turn runs. After a successful turn, OnlyBash checks the condition against the conversation. If more work is needed, the next turn receives the checker's reason. When the check succeeds, the transcript shows `✔ Goal achieved` and the indicator disappears.
+
+Open `/goal` during a turn to inspect the condition. Esc closes that sheet. In the main conversation, Esc interrupts the turn and pauses the goal. After a provider rate limit, the transcript explains the pause and the composer reads `Resend your message to try again`. Send a message to resume, or use `/goal clear` to discard the condition. Clearing a goal ends its automatic continuation and leaves the conversation available.
+
+## Reference captures
+
+The terminal layout and key bindings draw on live Claude Code sessions. The working pulse and goal controls were compared in tmux against version 2.1.346. The CLI help inventory records the reference commands and options. Compatibility work is tracked in the project requirements. [Terminal captures](../research/claude-code-agent-ux/screenshots/) · [CLI inventory](../research/claude-code-cli/) · [Requirements](../REQUIREMENTS.md)
 
 ## Layout
 
@@ -220,7 +241,7 @@ Commands manage the active session, client settings or local project files:
 | `/memory` | On the per-user daemon, view user and project instruction files and the project's `MEMORY.md`. Use ↑/↓ to select, Enter to view or edit in your editor, and Esc to close. Tab focuses Auto-memory and Space toggles learned notes for the project. The folder action opens the notes directory. |
 | `/compact [instructions]` | Summarise the conversation so the next turn starts from the summary (`POST /v1/sessions/{id}/compact`); text after the command steers the summary. Refused while a turn runs. |
 | `/autocompact [on\|off\|<tokens>]` | With no argument, opens the **Auto-compact window** slider (as in Claude Code): `←/→` move the `▲` along `auto · 100k … 1m`, Enter saves it (and turns auto-compaction on), Esc prints `⎿ … unchanged`. `auto` removes the saved threshold (default 400k). With an argument it sets the state directly: `on`, `off`, or a threshold (`300k`). Writes `autoCompact` / `autoCompactTokens` to the user settings file; the daemon reads it before each run. `/usage` shows the share of that threshold in use; the footer warns only past 80% (`Context left until auto-compact: N%`). |
-| `/goal [condition\|clear]` | As Claude Code's: `/goal <condition>` prints `⎿  Goal set: …` and starts a turn ("Work toward this goal and stop when it is met: …"). While set, `◎ /goal active (5s)` sits flush right above the prompt. When a turn ends the server checks the condition against the conversation (`POST /v1/sessions/{id}/goal/check`); not met → `◎ Goal not met yet: <reason>` and the next turn starts with the reason; met → `✔ Goal achieved (4s · 1 turn · 5.1k tokens)`. An interruption, terminal model error, cancellation, or disconnected turn pauses it (`◎ /goal paused`), the composer shows “Send a message to resume,” a message resumes it, `/goal clear` ends it, `/goal` alone opens the Goal sheet. |
+| `/goal [condition\|clear]` | Set, inspect or clear a goal. See [Working with a goal](#working-with-a-goal) for status and retry behavior. |
 | `/status` | The **Settings** sheet (`Settings  Status  Config  Usage  Stats`, `←/→` to switch, esc to close) on Status: version, session id and kind, cwd, server, agent, model, mode, MCP servers (`2 connected, 1 failed · /mcp`), skills, setting sources, goal. |
 | `/config` | The Settings sheet on Config: the effective settings (provider, model, mode, auto-compact, max output tokens, prompt caching, executor…); change them with `onlybash config set`. |
 | `/usage` (`/cost`) | The Settings sheet on Usage: a context-window bar, then the session's estimated cost, API and wall durations, turns and tokens. Stats lists the session's tool calls by tool. |
