@@ -21,7 +21,7 @@ func (m *model) execCommand(name string) tea.Cmd { return m.execCommandArgs(name
 func (m *model) execCommandArgs(name, args string) tea.Cmd {
 	switch name {
 	case "/help":
-		m.history = append(m.history, m.helpView()+"\n")
+		m.info = &infoSheet{help: true, tabs: []string{"General", "Commands", "Custom commands"}}
 		return nil
 	case "/model":
 		return m.openModelPicker()

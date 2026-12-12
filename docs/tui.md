@@ -203,7 +203,7 @@ fallback, no box drawing).
 | `↓` (empty prompt, shells running) | Focus the footer's `N shells` count; Enter opens the Background dialog. |
 | `!` (empty prompt) | Shell mode: Enter runs the line in your shell and shares the output with the model. |
 | `/<skill> [args]` | Run a skill; every user-invocable skill is in the `/` menu (`(project)` / `(user)` after its description). A space after the name closes the menu, so Enter submits. |
-| `?` | Toggle shortcut help. |
+| `?` | Toggle the shortcut guide below the composer. Typing closes it and keeps the text as your draft. |
 
 ## Agents
 
@@ -238,7 +238,7 @@ Commands manage the active session, client settings or local project files:
 
 | Command | Action |
 | --- | --- |
-| `/help` | Show keyboard shortcuts. |
+| `/help` | Browse General, Commands and Custom commands. Left and Right switch tabs, Up and Down select a command, and Esc returns to the composer. |
 | `/model` | Choose a provider and model: every provider from `GET /v1/models` with its models underneath, ready providers first; type to filter, Enter switches this session's agent, Esc clears the filter then closes. Providers that need a key or sign-in are collapsed to one line saying what they need. |
 | `/memory` | On the per-user daemon, view user and project instruction files and the project's `MEMORY.md`. Use ↑/↓ to select, Enter to view or edit in your editor, and Esc to close. Tab focuses Auto-memory and Space toggles learned notes for the project. The folder action opens the notes directory. |
 | `/compact [instructions]` | Summarise the conversation so the next turn starts from the summary (`POST /v1/sessions/{id}/compact`); text after the command steers the summary. Refused while a turn runs. |
