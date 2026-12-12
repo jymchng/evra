@@ -93,7 +93,7 @@ func TestGoalTerminalFailure(t *testing.T) {
 			m.width, m.height = 65, 30
 			m.goalCommand("study this repo")
 			m = update(t, m, tc.msg)
-			if v := m.View(); !strings.Contains(v, "❯ /goal study this repo\n  ⎿  Goal set: study this repo") || !strings.Contains(v, "◎ /goal paused") || strings.Contains(v, "/goal active") {
+			if v := m.View(); !strings.Contains(v, "❯ /goal study this repo\n  ⎿  Goal set: study this repo") || !strings.Contains(v, "◎ /goal paused") || !strings.Contains(v, "Send a message to resume") || strings.Contains(v, "/goal active") {
 				t.Fatal(v)
 			}
 			if cmd := m.applyGoalCheck(goalCheckedMsg{goal: m.goal, turn: m.turn, res: &client.GoalCheck{Met: true}}); cmd != nil || m.goal == nil {
@@ -110,5 +110,15 @@ func TestGoalStatusDuringTurn(t *testing.T) {
 	m = update(t, m, keyMsg("/goal"), keyMsg("enter"))
 	if !m.running || m.info == nil || len(m.queued) > 0 || !strings.Contains(m.View(), "Goal active") {
 		t.Fatal(m.View())
+	}
+}
+
+func TestGoalConfirmationWrap(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width, m.height = 30, 30
+	m.goalCommand("please use subagents to study this repo")
+	view := m.View()
+	if !strings.Contains(view, "  ⎿  Goal set: please use\n     subagents to study this\n     repo") || strings.Contains(view, defaultPlaceholder) {
+		t.Fatal(view)
 	}
 }

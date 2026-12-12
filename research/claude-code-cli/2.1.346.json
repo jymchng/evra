@@ -1,0 +1,667 @@
+{
+  "version": "2.1.346 (Claude Code)",
+  "cli": {
+    "(root)": {
+      "usage": "Usage: claude [options] [command] [prompt]",
+      "options": [
+        "--add-dir <directories...>",
+        "--agent <agent>",
+        "--agents <json-or-file>",
+        "--allow-account-switch",
+        "--allow-dangerously-skip-permissions",
+        "--allowedTools, --allowed-tools <tools...>",
+        "--append-system-prompt <prompt>",
+        "--autocompact <auto|tokens>",
+        "--ax-screen-reader",
+        "--bg, --background",
+        "--bare",
+        "--betas <betas...>",
+        "--brief",
+        "--chrome",
+        "--cloud [description|session_id|url]",
+        "-c, --continue",
+        "--dangerously-skip-permissions",
+        "-d, --debug [filter]",
+        "--debug-file <path>",
+        "--desktop",
+        "--disable-slash-commands",
+        "--disallowedTools, --disallowed-tools <tools...>",
+        "--effort <level>",
+        "--environment <environment_id>",
+        "--exclude-dynamic-system-prompt-sections",
+        "--fallback-model <model>",
+        "--file <specs...>",
+        "--fork-session",
+        "--forward-subagent-text",
+        "--from-pr [value]",
+        "-h, --help",
+        "--ide",
+        "--include-hook-events",
+        "--include-partial-messages",
+        "--input-format <format>",
+        "--json-schema <schema>",
+        "--max-budget-usd <amount>",
+        "--mcp-config <configs...>",
+        "--model <model>",
+        "-n, --name <name>",
+        "--no-chrome",
+        "--no-session-persistence",
+        "--output-format <format>",
+        "--permission-mode <mode>",
+        "--permission-prompts <target>",
+        "--plugin-dir <path>",
+        "--plugin-url <url>",
+        "-p, --print",
+        "--prompt-suggestions [value]",
+        "--remote-control [name]",
+        "--remote-control-session-name-prefix <prefix>",
+        "--replay-user-messages",
+        "--restricted",
+        "-r, --resume [value]",
+        "--safe-mode",
+        "--session-id <uuid>",
+        "--setting-sources <sources>",
+        "--settings <file-or-json>",
+        "--strict-mcp-config",
+        "--system-prompt <prompt>",
+        "--system-prompt-snapshot <on|off>",
+        "--teleport [session]",
+        "--tmux",
+        "--tools <tools...>",
+        "--verbose",
+        "-v, --version",
+        "-w, --worktree [name]"
+      ],
+      "commands": [
+        "accept-program [path]",
+        "agents [options]",
+        "attach <id|name>",
+        "auth",
+        "auto-mode",
+        "doctor",
+        "gateway [options]",
+        "import [options] [source]",
+        "install [options] [target]",
+        "logs <id|name>",
+        "mcp",
+        "plugin|plugins",
+        "purge [options] [path]",
+        "respawn [options] [id]",
+        "rm <id>",
+        "setup-token",
+        "stop|kill <id>",
+        "ultrareview [options] [target]",
+        "update|upgrade"
+      ]
+    },
+    "accept-program": {
+      "usage": "Usage: claude accept-program [options] [path]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "agents": {
+      "usage": "Usage: claude agents [options]",
+      "options": [
+        "--add-dir <directory>",
+        "--agent <agent>",
+        "--all",
+        "--allow-dangerously-skip-permissions",
+        "--cwd <path>",
+        "--dangerously-skip-permissions",
+        "--effort <level>",
+        "-h, --help",
+        "--json",
+        "--mcp-config <config>",
+        "--model <model>",
+        "--permission-mode <mode>",
+        "--plugin-dir <path>",
+        "--restricted",
+        "--setting-sources <sources>",
+        "--settings <file-or-json>",
+        "--strict-mcp-config"
+      ],
+      "commands": []
+    },
+    "attach": {
+      "usage": "Usage: claude attach <id|name>",
+      "options": [],
+      "commands": []
+    },
+    "auth": {
+      "usage": "Usage: claude auth [options] [command]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": [
+        "help [command]",
+        "login [options]",
+        "logout [options]",
+        "status [options]"
+      ]
+    },
+    "auth login": {
+      "usage": "Usage: claude auth login [options]",
+      "options": [
+        "--claudeai",
+        "--console",
+        "--email <email>",
+        "-h, --help",
+        "--sso"
+      ],
+      "commands": []
+    },
+    "auth logout": {
+      "usage": "Usage: claude auth logout [options]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "auth status": {
+      "usage": "Usage: claude auth status [options]",
+      "options": [
+        "-h, --help",
+        "--json",
+        "--text"
+      ],
+      "commands": []
+    },
+    "auto-mode": {
+      "usage": "Usage: claude auto-mode [options] [command]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": [
+        "config",
+        "critique [options]",
+        "defaults [options]",
+        "help [command]",
+        "reset [options]"
+      ]
+    },
+    "auto-mode config": {
+      "usage": "Usage: claude auto-mode config [options]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "auto-mode critique": {
+      "usage": "Usage: claude auto-mode critique [options]",
+      "options": [
+        "-h, --help",
+        "--model <model>"
+      ],
+      "commands": []
+    },
+    "auto-mode defaults": {
+      "usage": "Usage: claude auto-mode defaults [options]",
+      "options": [
+        "-h, --help",
+        "--label <prefix>"
+      ],
+      "commands": []
+    },
+    "auto-mode reset": {
+      "usage": "Usage: claude auto-mode reset [options]",
+      "options": [
+        "-h, --help",
+        "-y, --yes"
+      ],
+      "commands": []
+    },
+    "doctor": {
+      "usage": "Usage: claude doctor [options]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "gateway": {
+      "usage": "Usage: claude gateway [options]",
+      "options": [
+        "--check <checks...>",
+        "--config <path>",
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "import": {
+      "usage": "Usage: claude import [options] [source]",
+      "options": [
+        "--dry-run",
+        "-h, --help",
+        "--yes"
+      ],
+      "commands": []
+    },
+    "install": {
+      "usage": "Usage: claude install [options] [target]",
+      "options": [
+        "--force",
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "logs": {
+      "usage": "Usage: claude logs <id|name>",
+      "options": [],
+      "commands": []
+    },
+    "mcp": {
+      "usage": "Usage: claude mcp [options] [command]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": [
+        "add [options] <name> <commandOrUrl> [args...]",
+        "add-from-claude-desktop [options]",
+        "add-json [options] <name> <json>",
+        "get <name>",
+        "help [command]",
+        "list",
+        "login [options] <name>",
+        "logout <name>",
+        "remove [options] <name>",
+        "reset-project-choices",
+        "serve [options]"
+      ]
+    },
+    "mcp add": {
+      "usage": "Usage: claude mcp add [options] <name> <commandOrUrl> [args...]",
+      "options": [
+        "--callback-port <port>",
+        "--client-id <clientId>",
+        "--client-secret",
+        "-e, --env <env...>",
+        "-H, --header <header...>",
+        "-h, --help",
+        "-s, --scope <scope>",
+        "-t, --transport <transport>",
+        "--web"
+      ],
+      "commands": []
+    },
+    "mcp add-from-claude-desktop": {
+      "usage": "Usage: claude mcp add-from-claude-desktop [options]",
+      "options": [
+        "-h, --help",
+        "-s, --scope <scope>"
+      ],
+      "commands": []
+    },
+    "mcp add-json": {
+      "usage": "Usage: claude mcp add-json [options] <name> <json>",
+      "options": [
+        "--client-secret",
+        "-h, --help",
+        "-s, --scope <scope>"
+      ],
+      "commands": []
+    },
+    "mcp get": {
+      "usage": "Usage: claude mcp get [options] <name>",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "mcp list": {
+      "usage": "Usage: claude mcp list [options]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "mcp login": {
+      "usage": "Usage: claude mcp login [options] <name>",
+      "options": [
+        "-h, --help",
+        "--no-browser"
+      ],
+      "commands": []
+    },
+    "mcp logout": {
+      "usage": "Usage: claude mcp logout [options] <name>",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "mcp remove": {
+      "usage": "Usage: claude mcp remove [options] <name>",
+      "options": [
+        "-h, --help",
+        "-s, --scope <scope>"
+      ],
+      "commands": []
+    },
+    "mcp reset-project-choices": {
+      "usage": "Usage: claude mcp reset-project-choices [options]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "mcp serve": {
+      "usage": "Usage: claude mcp serve [options]",
+      "options": [
+        "-d, --debug",
+        "-h, --help",
+        "--verbose"
+      ],
+      "commands": []
+    },
+    "plugin": {
+      "usage": "Usage: claude plugin|plugins [options] [command]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": [
+        "configure [options] <plugin>",
+        "details [options] <name>",
+        "disable [options] [plugin]",
+        "enable [options] <plugin>",
+        "eval [options] [target]",
+        "help [command]",
+        "init|new [options] <name>",
+        "install|i [options] <plugin>",
+        "list [options]",
+        "marketplace",
+        "prune|autoremove [options]",
+        "restore-set-aside [options] <plugin>",
+        "tag [options] [path]",
+        "test [dir]",
+        "uninstall|remove [options] <plugin>",
+        "update [options] <plugin>",
+        "validate [options] <path>"
+      ]
+    },
+    "plugin configure": {
+      "usage": "Usage: claude plugin configure [options] <plugin>",
+      "options": [
+        "-h, --help",
+        "--json",
+        "--values-stdin"
+      ],
+      "commands": []
+    },
+    "plugin details": {
+      "usage": "Usage: claude plugin details [options] <name>",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "plugin disable": {
+      "usage": "Usage: claude plugin disable [options] [plugin]",
+      "options": [
+        "-a, --all",
+        "-h, --help",
+        "--json",
+        "-s, --scope <scope>"
+      ],
+      "commands": []
+    },
+    "plugin enable": {
+      "usage": "Usage: claude plugin enable [options] <plugin>",
+      "options": [
+        "-h, --help",
+        "--json",
+        "-s, --scope <scope>"
+      ],
+      "commands": []
+    },
+    "plugin eval": {
+      "usage": "Usage: claude plugin eval [options] [command] [target]",
+      "options": [
+        "--ablation <mode>",
+        "--allow-real-servers",
+        "--allow-tools <tools...>",
+        "--case <glob>",
+        "-j, --concurrency <n>",
+        "--disallow-tools <tools...>",
+        "--eval-dir <dir>",
+        "-h, --help",
+        "--json [path]",
+        "--judge-model <model>",
+        "--keep-temp",
+        "--max-cost-usd <usd>",
+        "--mocks <mode>",
+        "--model <model>",
+        "--no-publish",
+        "--no-scaffold",
+        "--output-dir <dir>",
+        "--publish-report",
+        "--report <path>",
+        "--runs <n>",
+        "--scaffold",
+        "--tag <tag...>",
+        "--threshold <0..1>",
+        "--trust-plugin",
+        "--verbose"
+      ],
+      "commands": [
+        "init [options] [name]"
+      ]
+    },
+    "plugin eval init": {
+      "usage": "Usage: claude plugin eval init [options] [name]",
+      "options": [
+        "--bare",
+        "--eval-dir <dir>",
+        "-h, --help",
+        "-i, --interactive"
+      ],
+      "commands": []
+    },
+    "plugin init": {
+      "usage": "Usage: claude plugin init|new [options] <name>",
+      "options": [
+        "--author <name>",
+        "--author-email <email>",
+        "--description <text>",
+        "-f, --force",
+        "-h, --help",
+        "--with <components...>"
+      ],
+      "commands": []
+    },
+    "plugin install": {
+      "usage": "Usage: claude plugin install|i [options] <plugin>",
+      "options": [
+        "--accept-command <sha256>",
+        "--config <key=value>",
+        "-h, --help",
+        "--json",
+        "--marketplace <source>",
+        "-s, --scope <scope>",
+        "-y, --yes"
+      ],
+      "commands": []
+    },
+    "plugin list": {
+      "usage": "Usage: claude plugin list [options]",
+      "options": [
+        "--available",
+        "--data-size [plugin]",
+        "-h, --help",
+        "--json"
+      ],
+      "commands": []
+    },
+    "plugin marketplace": {
+      "usage": "Usage: claude plugin marketplace [options] [command]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": [
+        "add [options] <source>",
+        "help [command]",
+        "list [options]",
+        "remove|rm [options] <name>",
+        "update [options] [name]"
+      ]
+    },
+    "plugin marketplace add": {
+      "usage": "Usage: claude plugin marketplace add [options] <source>",
+      "options": [
+        "--claudeai",
+        "-h, --help",
+        "--json",
+        "--scope <scope>",
+        "--sparse <paths...>"
+      ],
+      "commands": []
+    },
+    "plugin marketplace list": {
+      "usage": "Usage: claude plugin marketplace list [options]",
+      "options": [
+        "-h, --help",
+        "--json"
+      ],
+      "commands": []
+    },
+    "plugin marketplace remove": {
+      "usage": "Usage: claude plugin marketplace remove|rm [options] <name>",
+      "options": [
+        "-h, --help",
+        "--json",
+        "--scope <scope>"
+      ],
+      "commands": []
+    },
+    "plugin marketplace update": {
+      "usage": "Usage: claude plugin marketplace update [options] [name]",
+      "options": [
+        "-h, --help",
+        "--json"
+      ],
+      "commands": []
+    },
+    "plugin prune": {
+      "usage": "Usage: claude plugin prune|autoremove [options]",
+      "options": [
+        "--dry-run",
+        "-h, --help",
+        "-s, --scope <scope>",
+        "-y, --yes"
+      ],
+      "commands": []
+    },
+    "plugin restore-set-aside": {
+      "usage": "Usage: claude plugin restore-set-aside [options] <plugin>",
+      "options": [
+        "--discard",
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "plugin tag": {
+      "usage": "Usage: claude plugin tag [options] [path]",
+      "options": [
+        "--dry-run",
+        "-f, --force",
+        "-h, --help",
+        "-m, --message <msg>",
+        "--push",
+        "--remote <name>"
+      ],
+      "commands": []
+    },
+    "plugin test": {
+      "usage": "Usage: claude plugin test [dir]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "plugin uninstall": {
+      "usage": "Usage: claude plugin uninstall|remove [options] <plugin>",
+      "options": [
+        "-h, --help",
+        "--json",
+        "--keep-data",
+        "--prune",
+        "-s, --scope <scope>",
+        "-y, --yes"
+      ],
+      "commands": []
+    },
+    "plugin update": {
+      "usage": "Usage: claude plugin update [options] <plugin>",
+      "options": [
+        "--accept-command <sha256>",
+        "-h, --help",
+        "--json",
+        "-s, --scope <scope>",
+        "-y, --yes"
+      ],
+      "commands": []
+    },
+    "plugin validate": {
+      "usage": "Usage: claude plugin validate [options] <path>",
+      "options": [
+        "-h, --help",
+        "--json",
+        "--profile <name>",
+        "--strict"
+      ],
+      "commands": []
+    },
+    "purge": {
+      "usage": "Usage: claude purge [options] [path]",
+      "options": [
+        "--all",
+        "--dry-run",
+        "-h, --help",
+        "-i, --interactive",
+        "-y, --yes"
+      ],
+      "commands": []
+    },
+    "respawn": {
+      "usage": "Usage: claude respawn <id>|--all",
+      "options": [],
+      "commands": []
+    },
+    "rm": {
+      "usage": "Usage: claude rm <id> [--discard-unpushed <commit>@<worktree-id>] [--force-remove-worktree <worktree-id>]",
+      "options": [],
+      "commands": []
+    },
+    "setup-token": {
+      "usage": "Usage: claude setup-token [options]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    },
+    "stop": {
+      "usage": "Usage: claude stop <id>",
+      "options": [],
+      "commands": []
+    },
+    "ultrareview": {
+      "usage": "Usage: claude ultrareview [target] [options]",
+      "options": [
+        "-h, --help",
+        "--json",
+        "--no-post",
+        "--post",
+        "--timeout <minutes>",
+        "--trust-workspace"
+      ],
+      "commands": []
+    },
+    "update": {
+      "usage": "Usage: claude update|upgrade [options]",
+      "options": [
+        "-h, --help"
+      ],
+      "commands": []
+    }
+  }
+}

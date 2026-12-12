@@ -21,6 +21,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/jymchng/onlybash/internal/client"
 )
@@ -53,7 +54,11 @@ func goalContinue(cond, reason string) string {
 // goalCommand runs /goal [condition|clear].
 func (m *model) goalCommand(args string) tea.Cmd {
 	args = strings.TrimSpace(args)
-	line := m.styles.dim.Render("  ⎿  ")
+	reply := func(text string) string {
+		const indent = "     "
+		wrapped := ansi.Wrap(text, max(1, m.contentWidth()-len(indent)), "")
+		return m.styles.dim.Render("  ⎿  ") + strings.ReplaceAll(wrapped, "\n", "\n"+indent) + "\n\n"
+	}
 	command := strings.TrimSuffix(RenderUserTurn(m.opts, wrapPrompt("/goal "+args, m.contentWidth())), "\n")
 	switch {
 	case args == "":
@@ -62,14 +67,14 @@ func (m *model) goalCommand(args string) tea.Cmd {
 	case args == "clear" || args == "off" || args == "stop":
 		m.history = append(m.history, command)
 		if m.goal == nil {
-			m.history = append(m.history, line+"No goal set\n\n")
+			m.history = append(m.history, reply("No goal set"))
 			return nil
 		}
-		m.history = append(m.history, line+"Goal cleared: "+m.goal.cond+"\n\n")
+		m.history = append(m.history, reply("Goal cleared: "+m.goal.cond))
 		m.goal = nil
 		return nil
 	}
-	m.history = append(m.history, command, line+"Goal set: "+args+"\n\n")
+	m.history = append(m.history, command, reply("Goal set: "+args))
 	m.goal = &goalState{cond: args, set: time.Now()}
 	if m.running {
 		// The running turn goes on; the check follows it.

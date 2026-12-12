@@ -21,14 +21,18 @@ type Plain bool
 
 // Options configure a chat session.
 type Options struct {
-	ResumeTask   string
-	Client       *client.Client
-	AgentID      string
-	AgentHub     bool
-	HubDirectory string
-	SessionID    string
-	History      []map[string]any
-	Model        string
+	Execution     core.ExecutionConfig
+	InitialPrompt string
+	PrintResult   bool
+	MaxCost       float64
+	ResumeTask    string
+	Client        *client.Client
+	AgentID       string
+	AgentHub      bool
+	HubDirectory  string
+	SessionID     string
+	History       []map[string]any
+	Model         string
 	// Provider is the agent's provider (a settings provider name).
 	Provider string
 	Mode     core.AutonomyMode
@@ -72,6 +76,7 @@ func plainForced(out io.Writer) bool {
 // styles holds the colour palette from docs/tui.md.
 type styles struct {
 	plain  bool
+	goal   lipgloss.Style
 	accent lipgloss.Style
 	dim    lipgloss.Style
 	body   lipgloss.Style
@@ -89,6 +94,7 @@ func newStyles(plain bool) styles {
 			green: noop, yellow: noop, red: noop, bold: noop}
 	}
 	return styles{
+		goal:   lipgloss.NewStyle().Foreground(lipgloss.Color("12")),
 		accent: lipgloss.NewStyle().Foreground(lipgloss.Color("205")),
 		dim:    lipgloss.NewStyle().Foreground(lipgloss.Color("241")),
 		body:   lipgloss.NewStyle(),
@@ -253,9 +259,6 @@ func RenderUserTurn(o Options, text string) string {
 	}
 	return st.accent.Render("❯ ") + text + "\n\n"
 }
-
-// SpinnerFrames are the frames used while a turn is running.
-var SpinnerFrames = []string{"·", "✢", "✳", "✶", "✻", "✽"}
 
 // CostVerbs cycles deterministically per turn, mirroring the playful Claude
 // Code vocabulary. The order is fixed; callers index by turn number.

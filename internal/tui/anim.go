@@ -7,22 +7,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// Animation constants measured from Claude Code (docs/tui-reference.md §9):
-// six spinner glyphs advancing roughly every 120–250ms with some jitter, a
-// display verb that persists for a few seconds, and a tip line that rotates
-// more slowly.
-
-// AnimFrames are the spinner glyphs in rotation order.
-var AnimFrames = []string{"·", "✢", "✳", "✶", "✻", "✽"}
-
-// animFrameInterval is the base frame period.
-const animFrameInterval = 150 * time.Millisecond
-
-// animFrameJitter bounds the per-frame random delay.
-const animFrameJitter = 100 * time.Millisecond
-
-// verbInterval is how long one working verb stays on screen.
-const verbInterval = 4 * time.Second
+// The reference pulses outward and inward, resting at both ends.
+// Measured with 40 ms tmux samples under Claude Code 2.1.346.
+var AnimFrames = []string{"·", "✢", "*", "✶", "✻", "✽", "✻", "✶", "*", "✢"}
+var frameMillis = [...]int{360, 200, 100, 100, 200, 380, 180, 120, 120, 200}
 
 // tipInterval is how long one tip stays on screen.
 const tipInterval = 8 * time.Second
@@ -50,23 +38,14 @@ var WorkingTips = []string{
 
 // animTick schedules the next animation frame.
 func (m model) animTick() tea.Cmd {
-	d := animFrameInterval + time.Duration(rand.Int63n(int64(animFrameJitter)))
+	d := time.Duration(frameMillis[m.animFrame]) * time.Millisecond
 	return tea.Tick(d, func(time.Time) tea.Msg { return animTickMsg{} })
 }
 
-// advanceAnimation moves the glyph forward, rotating the verb and tip on their
-// own slower timers. It mutates the model in place during Update.
+// advanceAnimation advances the pulse and updates the slower tip timer.
 func (m *model) advanceAnimation(now time.Time) {
 	// Glyph: advance one step each tick.
 	m.animFrame = (m.animFrame + 1) % len(AnimFrames)
-	m.lastFrame = now
-
-	// Verb: rotate when its window elapses.
-	if now.Sub(m.verbStart) >= verbInterval {
-		m.verb = nextRotating(m.verb, WorkingVerbs)
-		m.verbStart = now
-	}
-
 	// Tip: rotate on the slow timer.
 	if now.Sub(m.tipStart) >= tipInterval {
 		m.tip = nextRotating(m.tip, WorkingTips)
@@ -93,8 +72,14 @@ func (m model) spinnerGlyph() string {
 	return AnimFrames[m.animFrame]
 }
 
-// randomVerbStart picks an initial verb so sessions do not all start identical.
-func randomVerbStart() (string, time.Time) {
-	now := time.Now()
-	return WorkingVerbs[rand.Intn(len(WorkingVerbs))], now
+func randomVerb() string { return WorkingVerbs[rand.Intn(len(WorkingVerbs))] }
+
+func (m model) animationVisible() bool {
+	if m.overlay != nil || m.info != nil || m.question != nil || m.picker != nil || m.memoryPanel != nil || m.skillsPanel != nil || m.autocompact != nil || m.mcpPanel != nil || m.bg != nil {
+		return false
+	}
+	if e := m.viewedEntry(); e != nil {
+		return e.live()
+	}
+	return m.running
 }

@@ -104,4 +104,5 @@ Newest additions are at the end of each section.
 | P32 | Keep the OnlyBash input cursor steady. | ✅ |
 | P33 | Open the selected agents hub session with either Enter or Right. | ✅ |
 | P34 | Study Claude Code agents hub interaction in tmux and match its keyboard behavior, including double Ctrl+C. | ✅ |
-| P35 | Match the goal-set UI and show the correct goal state after model failures. | ✅ |
+| P35 | Match goal confirmation spacing and wrapping, and show the goal state and resume action after model failures. | ✅ |
+| P36 | Complete parity with Claude Code TUI animations, behavior, CLI commands and arguments. | 🚧 |

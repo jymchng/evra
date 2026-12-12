@@ -153,12 +153,11 @@ type model struct {
 
 	// Animation state: the glyph advances on a timer while the display verb
 	// persists for a few seconds, matching the captured reference.
-	animFrame int
-	verb      string
-	verbStart time.Time
-	tip       string
-	tipStart  time.Time
-	lastFrame time.Time
+	animFrame     int
+	verb          string
+	animScheduled bool
+	tip           string
+	tipStart      time.Time
 }
 
 // newModel builds the initial model.
@@ -187,10 +186,10 @@ func newModel(o Options) model {
 	// Animation state: seed the verb and tip so the working view is complete
 	// from the first frame.
 	now := time.Now()
-	m.verb, m.verbStart = randomVerbStart()
+	m.verb = randomVerb()
 	m.tip = WorkingTips[0]
 	m.tipStart = now
-	m.lastFrame = now
+
 	m.history = append(m.history, headerMarker)
 	if len(o.History) > 0 {
 		m.history = append(m.history, renderTranscriptEntries(o, m.styles, o.History, m.contentWidth()))
@@ -200,9 +199,18 @@ func newModel(o Options) model {
 		m.taskID = o.ResumeTask
 		m.rootTasks = append(m.rootTasks, o.ResumeTask)
 	}
+	if o.InitialPrompt != "" {
+		if m.running {
+			m.enqueue(o.InitialPrompt)
+		} else {
+			m.history = append(m.history, RenderUserTurn(o, wrapPrompt(o.InitialPrompt, m.contentWidth())))
+			m.startTurn()
+		}
+	}
 	if o.AgentHub {
 		m.overlay = &overlayState{hubPreferences: m.hubPreferences}
 	}
+	m.animScheduled = m.animationVisible()
 	return m
 }
 
@@ -211,8 +219,14 @@ func (m model) Init() tea.Cmd {
 	var resume tea.Cmd
 	if m.opts.ResumeTask != "" {
 		resume = m.openStream(m.opts.ResumeTask)
+	} else if m.opts.InitialPrompt != "" {
+		resume = m.submit(m.opts.InitialPrompt)
 	}
-	return tea.Batch(resume, m.animTick(), m.loadHub(true), m.loadMentionSources(),
+	var frame tea.Cmd
+	if m.animScheduled {
+		frame = m.animTick()
+	}
+	return tea.Batch(resume, frame, m.loadHub(true), m.loadMentionSources(),
 		m.loadSkills(false), m.loadMCP(false, true), scheduleInbox())
 }
 
@@ -245,7 +259,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	updated := next.(model)
 	if updated.canDrainQueue() {
 		queuedCmd := updated.dispatchQueued()
-		return updated, tea.Batch(cmd, queuedCmd)
+		cmd = tea.Batch(cmd, queuedCmd)
+	}
+	if !updated.animScheduled && updated.animationVisible() {
+		updated.animScheduled = true
+		cmd = tea.Batch(cmd, updated.animTick())
 	}
 	return updated, cmd
 }
@@ -601,11 +619,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case animTickMsg:
-		if !m.running {
-			return m, nil
+		m.animScheduled = false
+		if m.animationVisible() {
+			m.advanceAnimation(time.Now())
 		}
-		m.advanceAnimation(time.Now())
-		return m, m.animTick()
+		return m, nil
 
 	case turnStartedMsg:
 		m.taskID = msg.taskID
@@ -855,6 +873,9 @@ func (m *model) startTurn() {
 	m.sendNow = false
 	m.cancelRequested = false
 	m.started = time.Now()
+	m.animFrame = 0
+	m.verb = randomVerb()
+	m.tipStart = m.started
 	m.tools = 0
 	m.toolNames = nil
 	m.toolActs = nil
@@ -916,8 +937,7 @@ func (m model) applyMode() tea.Cmd {
 func (m model) submit(text string) tea.Cmd {
 	c := m.opts.Client
 	agentID := m.opts.AgentID
-	mode := m.opts.Mode
-	perm := m.opts.Permission
+	execution := m.opts.turnExecution()
 	sessionID := m.sessionID
 	metadata := taskMetadata(m.opts)
 	if metadata == nil {
@@ -933,7 +953,7 @@ func (m model) submit(text string) tea.Cmd {
 		defer cancel()
 		ref, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
 			Input:     text,
-			Execution: &core.ExecutionConfig{Mode: mode, PermissionMode: perm},
+			Execution: &execution,
 			// Continuing the session gives the model its transcript, so it
 			// remembers earlier turns.
 			SessionID: sessionID,
@@ -1300,6 +1320,13 @@ func (m model) layout() (string, []footerSpan) {
 	} else {
 		// Stack completed paste rows above the live input line.
 		inputRows := append([]string{}, m.pasteHead...)
+		if m.viewKey == "" && len(m.queued) == 0 && m.goal != nil {
+			if m.goal.paused && m.input.Placeholder == defaultPlaceholder {
+				m.input.Placeholder = "Send a message to resume"
+			} else if m.running && m.input.Placeholder == defaultPlaceholder {
+				m.input.Placeholder = ""
+			}
+		}
 		inputRows = append(inputRows, m.input.View())
 		panel, panelSpans := m.renderAgentPanel(width)
 		viewed := m.viewedEntry()
@@ -1319,13 +1346,13 @@ func (m model) layout() (string, []footerSpan) {
 		// the prompt.
 		var notes []string
 		if time.Now().Before(m.toastUntil) && m.toast != "" {
-			notes = append(notes, m.toast)
+			notes = append(notes, m.styles.dim.Render(m.toast))
 		}
 		if g := m.goalIndicator(); g != "" {
-			notes = append(notes, g)
+			notes = append(notes, m.styles.goal.Render(g))
 		}
 		if len(notes) > 0 {
-			t := m.styles.dim.Render(strings.Join(notes, " · "))
+			t := strings.Join(notes, m.styles.dim.Render(" · "))
 			bottom.WriteString(strings.Repeat(" ", max(0, width-lipgloss.Width(t)-1)) + t + "\n")
 		}
 		if m.panelFocus {
@@ -1351,7 +1378,15 @@ func (m model) layout() (string, []footerSpan) {
 		spans = append(spans, shiftSpans(panelSpans, statusLine+1)...)
 		bottom.WriteString(panel)
 	}
-	bottomText := bottom.String()
+	if m.viewKey == "" && m.animationVisible() {
+		status := m.liveView()
+		spans = shiftSpans(spans, strings.Count(status, "\n"))
+		return m.layoutBottom(status+bottom.String(), spans)
+	}
+	return m.layoutBottom(bottom.String(), spans)
+}
+
+func (m model) layoutBottom(bottomText string, spans []footerSpan) (string, []footerSpan) {
 	bottomLines := strings.Count(bottomText, "\n")
 	avail := m.height - bottomLines - 1
 	body := m.bodyView(avail, "")
@@ -1379,8 +1414,8 @@ func (m model) bodyView(avail int, _ string) string {
 			body += "  " + m.styles.dim.Render("⎿  Running…") + "\n"
 		}
 		// The spinner rests while the agent waits on the user's answers.
-		if m.running && m.question == nil {
-			body += m.liveView()
+		if m.running && m.answer != "" {
+			body += RenderAssistant(m.opts, m.answer, m.contentWidth())
 		}
 		for _, text := range m.queued {
 			body += RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth()))
@@ -1413,7 +1448,7 @@ func (m model) bodyView(avail int, _ string) string {
 }
 
 // liveView renders the working state: the animated glyph + verb, a rotating
-// tip line, and any streamed answer below.
+// tip line above the composer.
 func (m model) liveView() string {
 	st := m.styles
 	var b strings.Builder
@@ -1428,9 +1463,7 @@ func (m model) liveView() string {
 		b.WriteString("\n" + st.accent.Render(glyph) + st.dim.Render(" "+m.verb+"… ("+elapsed+")") + "\n")
 		b.WriteString(st.dim.Render("  ⎿  "+m.tip) + "\n")
 	}
-	if m.answer != "" {
-		b.WriteString(RenderAssistant(m.opts, m.answer, m.contentWidth()))
-	}
+
 	return b.String()
 }
 
@@ -1471,7 +1504,7 @@ func Run(ctx context.Context, opts Options) error {
 		if !ok || !isTTY(out) {
 			return fmt.Errorf("onlybash agents needs a terminal; use --json for scripting")
 		}
-	} else if opts.Plain || plainForced(opts.Out) {
+	} else if opts.PrintResult || opts.Plain || plainForced(opts.Out) {
 		return runPlain(ctx, opts)
 	}
 
@@ -1490,23 +1523,32 @@ func Run(ctx context.Context, opts Options) error {
 // and streams its result as plain text.
 func runPlain(ctx context.Context, opts Options) error {
 	out := opts.Out
-	fmt.Fprint(out, RenderHeader(opts, 0), renderTranscriptEntries(opts, newStyles(true), opts.History, 80))
-
-	text, _ := readAllStrings()
-	text = strings.TrimSpace(text)
-	if text == "" {
-		fmt.Fprintln(out, "(interactive input unavailable; pipe a task on stdin)")
-		return nil
+	text := opts.InitialPrompt
+	if !opts.PrintResult {
+		fmt.Fprint(out, RenderHeader(opts, 0), renderTranscriptEntries(opts, newStyles(true), opts.History, 80))
+		if text == "" {
+			var err error
+			text, err = readAllStrings()
+			if err != nil {
+				return err
+			}
+		}
+		text = strings.TrimSpace(text)
+		if text == "" {
+			fmt.Fprintln(out, "(interactive input unavailable; pipe a task on stdin)")
+			return nil
+		}
+		fmt.Fprint(out, RenderUserTurn(opts, text))
 	}
-	fmt.Fprint(out, RenderUserTurn(opts, text))
 
 	if opts.Client == nil {
 		return fmt.Errorf("no API client configured")
 	}
+	execution := opts.turnExecution()
 	ref, err := opts.Client.SubmitTask(ctx, opts.AgentID, client.TaskSubmit{
 		Input:     text,
 		SessionID: opts.SessionID,
-		Execution: &core.ExecutionConfig{Mode: opts.Mode},
+		Execution: &execution,
 		Metadata:  taskMetadata(opts),
 	}, "")
 	if err != nil {
@@ -1527,10 +1569,16 @@ func runPlain(ctx context.Context, opts Options) error {
 			if serr != nil {
 				return serr
 			}
+			if opts.PrintResult {
+				return fmt.Errorf("task stream closed before completion")
+			}
 			return nil
 		}
 		switch ev.Type {
 		case "tool.start":
+			if opts.PrintResult {
+				continue
+			}
 			tools++
 			if name, _ := ev.Data["tool"].(string); name != "" {
 				names = append(names, name)
@@ -1539,6 +1587,14 @@ func runPlain(ctx context.Context, opts Options) error {
 				fmt.Fprint(out, line)
 			}
 		case "task.completed":
+			if opts.PrintResult {
+				res, err := opts.Client.Result(ctx, ref.TaskID)
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(out, res.Output)
+				return err
+			}
 			var tokens int64
 			var cost float64
 			if n, ok := ev.Data["tokens"].(float64); ok {
@@ -1567,6 +1623,9 @@ func runPlain(ctx context.Context, opts Options) error {
 			msg, _ := ev.Data["error"].(string)
 			return fmt.Errorf("%s", msg)
 		case "task.cancelled":
+			if opts.PrintResult {
+				return fmt.Errorf("task cancelled")
+			}
 			return nil
 		}
 	}
@@ -1660,4 +1719,14 @@ func (m *model) confirmExit() tea.Cmd {
 	m.exitArmed = time.Now()
 	armed := m.exitArmed
 	return tea.Tick(exitWindow, func(time.Time) tea.Msg { return exitDisarmMsg{at: armed} })
+}
+
+func (o Options) turnExecution() core.ExecutionConfig {
+	e := o.Execution
+	e.Mode = o.Mode
+	e.PermissionMode = o.Permission
+	if o.MaxCost > 0 && (e.MaxBudgetUSD == 0 || o.MaxCost < e.MaxBudgetUSD) {
+		e.MaxBudgetUSD = o.MaxCost
+	}
+	return e
 }

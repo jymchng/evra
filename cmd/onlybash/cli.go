@@ -9,21 +9,12 @@ import (
 // runCLI is the CLI dispatcher. It returns a process exit code:
 // 0 success, 1 runtime error, 2 usage error.
 func runCLI(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		// Bare `onlybash` opens the TUI, starting a local server if needed.
-		return subcommands["chat"](nil, stdout, stderr)
+	// Only explicit management commands enter the command dispatcher.
+	// Options and a positional prompt belong to the root conversation.
+	if !managementInvocation(args) {
+		return launchChat("root", args, stdout, stderr)
 	}
-	// Global flags may appear before the subcommand; move them after so each
-	// subcommand's parser sees them.
 	args = hoistGlobalFlags(args)
-	for _, arg := range args {
-		if arg == "--continue" || arg == "-c" || arg == "--resume" || arg == "-r" {
-			if strings.HasPrefix(args[0], "-") {
-				return runChat(args, stdout, stderr)
-			}
-			break
-		}
-	}
 	cmd, rest := args[0], args[1:]
 
 	switch cmd {
@@ -52,6 +43,26 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "onlybash: unknown command %q\n\n%s\n", cmd, usage())
 		return 2
 	}
+}
+
+func managementInvocation(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch arg {
+		case "--server", "--token":
+			i++
+			continue
+		case "--json":
+			continue
+		case "help", "-h", "--help", "version", "--version", "-v", "server":
+			return true
+		}
+		if strings.HasPrefix(arg, "--server=") || strings.HasPrefix(arg, "--token=") {
+			continue
+		}
+		return subcommands[arg] != nil
+	}
+	return false
 }
 
 // hoistGlobalFlags lets `onlybash --server URL agent create ...` work by moving
@@ -99,7 +110,8 @@ func usage() string {
 	b.WriteString(`onlybash — autonomous agent infrastructure
 
 Usage:
-  onlybash                      Start the TUI (runs a local server if none is reachable)
+  onlybash [options] [prompt]   Start the TUI (runs a local server if none is reachable)
+  onlybash -p [prompt]          Print the response and exit (accepts piped input)
   onlybash --continue            Continue the latest conversation in this directory
   onlybash --resume [session]    Pick a conversation or resume its ID
   onlybash <command> [flags] [args]

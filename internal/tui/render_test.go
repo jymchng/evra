@@ -151,15 +151,14 @@ func TestAnimFramesAdvance(t *testing.T) {
 	}
 }
 
-func TestAnimVerbRotates(t *testing.T) {
+func TestAnimVerbStaysDuringTurn(t *testing.T) {
 	t.Parallel()
 	m := newModel(plainOpts())
 	initial := m.verb
 	// Force the verb window to elapse.
-	m.verbStart = time.Now().Add(-2 * verbInterval)
-	m.advanceAnimation(time.Now())
-	if m.verb == initial {
-		t.Fatalf("verb did not rotate: %s", m.verb)
+	m.advanceAnimation(time.Now().Add(9 * time.Second))
+	if m.verb != initial {
+		t.Fatalf("verb changed within a turn: %s", m.verb)
 	}
 }
 

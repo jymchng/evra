@@ -220,7 +220,7 @@ Commands manage the active session, client settings or local project files:
 | `/memory` | On the per-user daemon, view user and project instruction files and the project's `MEMORY.md`. Use ↑/↓ to select, Enter to view or edit in your editor, and Esc to close. Tab focuses Auto-memory and Space toggles learned notes for the project. The folder action opens the notes directory. |
 | `/compact [instructions]` | Summarise the conversation so the next turn starts from the summary (`POST /v1/sessions/{id}/compact`); text after the command steers the summary. Refused while a turn runs. |
 | `/autocompact [on\|off\|<tokens>]` | With no argument, opens the **Auto-compact window** slider (as in Claude Code): `←/→` move the `▲` along `auto · 100k … 1m`, Enter saves it (and turns auto-compaction on), Esc prints `⎿ … unchanged`. `auto` removes the saved threshold (default 400k). With an argument it sets the state directly: `on`, `off`, or a threshold (`300k`). Writes `autoCompact` / `autoCompactTokens` to the user settings file; the daemon reads it before each run. `/usage` shows the share of that threshold in use; the footer warns only past 80% (`Context left until auto-compact: N%`). |
-| `/goal [condition\|clear]` | As Claude Code's: `/goal <condition>` prints `⎿  Goal set: …` and starts a turn ("Work toward this goal and stop when it is met: …"). While set, `◎ /goal active (5s)` sits flush right above the prompt. When a turn ends the server checks the condition against the conversation (`POST /v1/sessions/{id}/goal/check`); not met → `◎ Goal not met yet: <reason>` and the next turn starts with the reason; met → `✔ Goal achieved (4s · 1 turn · 5.1k tokens)`. An interruption, terminal model error, cancellation, or disconnected turn pauses it (`◎ /goal paused`), a message resumes it, `/goal clear` ends it, `/goal` alone opens the Goal sheet. |
+| `/goal [condition\|clear]` | As Claude Code's: `/goal <condition>` prints `⎿  Goal set: …` and starts a turn ("Work toward this goal and stop when it is met: …"). While set, `◎ /goal active (5s)` sits flush right above the prompt. When a turn ends the server checks the condition against the conversation (`POST /v1/sessions/{id}/goal/check`); not met → `◎ Goal not met yet: <reason>` and the next turn starts with the reason; met → `✔ Goal achieved (4s · 1 turn · 5.1k tokens)`. An interruption, terminal model error, cancellation, or disconnected turn pauses it (`◎ /goal paused`), the composer shows “Send a message to resume,” a message resumes it, `/goal clear` ends it, `/goal` alone opens the Goal sheet. |
 | `/status` | The **Settings** sheet (`Settings  Status  Config  Usage  Stats`, `←/→` to switch, esc to close) on Status: version, session id and kind, cwd, server, agent, model, mode, MCP servers (`2 connected, 1 failed · /mcp`), skills, setting sources, goal. |
 | `/config` | The Settings sheet on Config: the effective settings (provider, model, mode, auto-compact, max output tokens, prompt caching, executor…); change them with `onlybash config set`. |
 | `/usage` (`/cost`) | The Settings sheet on Usage: a context-window bar, then the session's estimated cost, API and wall durations, turns and tokens. Stats lists the session's tool calls by tool. |
@@ -230,12 +230,11 @@ Commands manage the active session, client settings or local project files:
 
 ## Working-state animation
 
-Measured from the reference (see `docs/tui-reference.md` §9):
+Measured in tmux with Claude Code 2.1.346:
 
-* Spinner glyphs `· ✢ ✳ ✶ ✻ ✽` advance every ~150ms with ±100ms jitter; the
-  cycle is timer-driven, not a fixed loop.
+* The working glyph pulses outward and inward through `· ✢ * ✶ ✻ ✽ ✻ ✶ * ✢` in roughly two seconds, resting longest at the ends.
 * The working verb (`Pondering…`, `Brewing…`, `Orbiting…`, …) persists across
-  frames and rotates every ~4s.
+  frames for the turn.
 * A dim `⎿ Tip: …` line rotates under the spinner every ~8s.
 * The footer gains `· esc to interrupt` while a turn runs.
 * Tool calls render as `● ToolName(arg)` followed by `⎿ result` lines — the
@@ -285,8 +284,7 @@ Mapping to OnlyBash:
 | `[CAVEMAN]` | `[AUTONOMOUS]` |
 | `← 3 agents` | `← 3 agents` (connected sessions from the fabric registry) |
 
-Both `✻` and the verb rotate: use the spinner frames
-`· ✢ ✳ ✶ ✻ ✽` while running, and settle on `✻` when finished.
+The working pulse settles on `✻` when finished.
 
 ### Reopening a conversation
 
