@@ -108,7 +108,8 @@ build system prompt (environment, tools, context, resources)
 ```
 
 There is no fixed plan-search-write-validate pipeline. The system prompt states
-the environment and constraints; the model decides everything else.
+the environment and constraints and gives guidance on judgement and care; the
+model decides everything else. [prompts.md](prompts.md) lists every prompt.
 
 ## Autonomy modes
 

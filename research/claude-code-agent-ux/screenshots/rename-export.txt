@@ -1,0 +1,35 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  gpt-6-luna · Claude Pro
+ ▝▝   ▝▝   ~/.claude/jobs/2e9bfe87/tmp/ccstudy
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+
+❯ /rename
+  ⎿  Couldn't generate a name: no conversation yet. Usage: /rename <name>
+
+❯ /rename my study
+  ⎿  Session renamed to: my study
+
+❯ /export
+  ⎿  Conversation exported to
+     /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/ccstudy/conversation-2026-12-12-091422.txt
+
+❯ /export named.txt
+  ⎿  Conversation exported to /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/ccstudy/named.txt
+
+❯ /background
+  ⎿  Nothing to background yet. Send a message first.
+
+❯ say hello in one word
+
+● Hello.
+
+✻ Cooked for 1s · done 9:14 AM
+
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────────── my study ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent

@@ -57,6 +57,12 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 		m.scroll = 0
 		m.history = append(m.history, headerMarker)
 		return nil
+	case "/rename":
+		return m.renameCommand(args)
+	case "/export":
+		return m.exportCommand(args)
+	case "/background", "/bg":
+		return m.backgroundCommand()
 	case "/quit", "/exit":
 		return tea.Quit
 	default:
@@ -150,7 +156,7 @@ func (m *model) autocompactCommand(args string) {
 	}
 	state := "off"
 	if th := config.AutoCompactThreshold(); th > 0 {
-		state = fmt.Sprintf("on at %s tokens", humanTokens(int64(th)))
+		state = fmt.Sprintf("on at %s tokens", windowLabel(th))
 	}
 	m.history = append(m.history, m.styles.dim.Render("  auto-compact "+state)+"\n\n")
 }

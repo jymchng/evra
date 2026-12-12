@@ -38,13 +38,13 @@ func (e *EngineImpl) readTool(cfg *Config, ws *Workspace) tool {
 	return tool{
 		schema: model.ToolSchema{
 			Name:        "read",
-			Description: "Read a UTF-8 text file from the workspace and return it line by line.",
+			Description: readDescription,
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"path":   stringSchema("File path relative to the workspace root."),
-					"offset": map[string]any{"type": "integer", "description": "Optional 1-based line number to start at."},
-					"limit":  map[string]any{"type": "integer", "description": "Optional number of lines to return."},
+					"path":   stringSchema("The file to read, relative to the workspace root."),
+					"offset": map[string]any{"type": "integer", "description": "The line to start at, counting from 1. Only for files too large to read whole."},
+					"limit":  map[string]any{"type": "integer", "description": "How many lines to return. Only for files too large to read whole."},
 				},
 				"required": []string{"path"},
 			},
@@ -134,12 +134,12 @@ func (e *EngineImpl) writeTool(cfg *Config, ws *Workspace) tool {
 	return tool{
 		schema: model.ToolSchema{
 			Name:        "write",
-			Description: "Create or overwrite a file in the workspace with the given content.",
+			Description: writeDescription,
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"path":    stringSchema("File path relative to the workspace root; parent directories are created."),
-					"content": stringSchema("Full file content."),
+					"path":    stringSchema("The file to write, relative to the workspace root; missing parent folders are created."),
+					"content": stringSchema("The complete content of the file."),
 				},
 				"required": []string{"path", "content"},
 			},
@@ -178,14 +178,14 @@ func (e *EngineImpl) editTool(cfg *Config, ws *Workspace) tool {
 	return tool{
 		schema: model.ToolSchema{
 			Name:        "edit",
-			Description: "Replace an exact string in a workspace file. The old string must occur exactly once unless replace_all is true.",
+			Description: editDescription,
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"path":        stringSchema("File path relative to the workspace root."),
-					"old_string":  stringSchema("Exact text to find."),
-					"new_string":  stringSchema("Replacement text."),
-					"replace_all": map[string]any{"type": "boolean", "description": "Replace every occurrence instead of requiring a unique match."},
+					"path":        stringSchema("The file to change, relative to the workspace root."),
+					"old_string":  stringSchema("The exact text to replace, indentation included; it must occur once unless replace_all is set."),
+					"new_string":  stringSchema("The text to put in its place; it must differ from old_string."),
+					"replace_all": map[string]any{"type": "boolean", "description": "Replace every occurrence of old_string (default false), e.g. to rename a variable."},
 				},
 				"required": []string{"path", "old_string", "new_string"},
 			},

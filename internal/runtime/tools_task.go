@@ -45,13 +45,13 @@ func (e *EngineImpl) transcriptTool(cfg *Config, tr *Transcript) tool {
 	return tool{
 		schema: model.ToolSchema{
 			Name:        "transcript",
-			Description: "Read or edit your working memory (the transcript). Use append to add a note, replace to rewrite it, prune to shrink it to a byte budget, and view to read it back.",
+			Description: transcriptDescription,
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"action": map[string]any{
 						"type":        "string",
-						"description": "Operation to perform.",
+						"description": "view reads it back, append adds a note, replace rewrites it, prune shrinks it to max_bytes.",
 						"enum":        []string{"append", "replace", "prune", "view"},
 					},
 					"content":   stringSchema("For append: the note text to add."),
@@ -153,16 +153,16 @@ func (e *EngineImpl) taskTool(cfg *Config) tool {
 	return tool{
 		schema: model.ToolSchema{
 			Name:        "task",
-			Description: "Delegate a self-contained subtask to another agent and return its answer.",
+			Description: taskDescription,
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"agent_id":          stringSchema("ID of the agent that should do the work."),
-					"input":             stringSchema("Complete instruction for the child agent; it has no access to your transcript."),
+					"agent_id":          stringSchema("Who does the work: an existing agent's id or name, or a short descriptive name (e.g. \"explorer\") for a new subagent. Not a session id: message sessions with send_message."),
+					"input":             stringSchema("The whole task for the subagent. It does not see your conversation: include the goal, the context and findings it needs, constraints, and the form of answer you want."),
 					"description":       stringSchema("Short (3-5 word) label for the subtask, shown to the operator while the child works."),
-					"wait":              map[string]any{"type": "boolean", "description": "Wait for the child to finish and return its answer (default true)."},
+					"wait":              map[string]any{"type": "boolean", "description": "Wait for the subagent's answer (default true). false is the same as run_in_background."},
 					"isolation":         map[string]any{"type": "string", "enum": []string{"worktree", "none"}, "description": "worktree (the default in a git repository): the child works in its own git worktree of the project on its own branch, so parallel agents do not collide; an unchanged worktree is removed, otherwise you are told its path and branch. none: the child works in your folder."},
-					"run_in_background": map[string]any{"type": "boolean", "description": "Run the child in the background and return at once (same as wait: false); you are told when it finishes. Several task calls in one message run in parallel either way."},
+					"run_in_background": map[string]any{"type": "boolean", "description": "Return at once and let the subagent work; you are told when it finishes. Use it only when you have other work meanwhile, not when your next step needs the answer. Several task calls in one message run in parallel either way."},
 				},
 				"required": []string{"agent_id", "input"},
 			},
@@ -228,11 +228,11 @@ func (e *EngineImpl) finishTool() tool {
 	return tool{
 		schema: model.ToolSchema{
 			Name:        "finish",
-			Description: "End the run and report the final answer for the task.",
+			Description: "End the run with the final answer. Use it when the task is done or can go no further; the answer is what the requester sees.",
 			Parameters: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"answer": stringSchema("Final answer presented to the requester."),
+					"answer": stringSchema("The final answer: what was done, the result, and anything still open."),
 				},
 				"required": []string{"answer"},
 			},

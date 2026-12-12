@@ -1,0 +1,113 @@
+# Reference: every command and every tool
+
+One page listing everything OnlyBash offers: the `onlybash` CLI, the
+conversation flags, the TUI's slash commands and keys, and the tools the agent
+can call. Each row links to the guide that explains it. `onlybash <command>
+--help` prints a command's own usage.
+
+## CLI
+
+| Command | What it does | Guide |
+|---|---|---|
+| `onlybash [options] [prompt]` | Open the terminal UI; a prompt starts the conversation | [tui.md](tui.md) |
+| `onlybash -p [prompt]` | Print the response and exit; piped stdin is added to the prompt | [README](../README.md#quick-start) |
+| `onlybash --bg [-n name] [prompt]` | Start a session in the background | [tui.md](tui.md) |
+| `onlybash --continue` / `-c` | Continue the latest conversation in this folder | [tui.md](tui.md) |
+| `onlybash --resume [session]` / `-r` | Pick a conversation, or resume one by id or title | [tui.md](tui.md) |
+| `onlybash attach ID\|NAME` | Open a session by id or part of its name, from any folder; Ctrl+Z detaches | [tui.md](tui.md) |
+| `onlybash agents [--json]` | The agents hub, or the session list as JSON | [tui.md](tui.md) |
+| `onlybash chat` | The terminal client with explicit flags (below) | [tui.md](tui.md) |
+| `onlybash run` | Run one task and print its result | [api.md](api.md) |
+| `onlybash server` | Run the Agent API server in the foreground | [OPERATIONS.md](OPERATIONS.md) |
+| `onlybash agent create\|list\|get\|delete` | Manage agents | [api.md](api.md) |
+| `onlybash task submit\|get\|list\|watch\|cancel\|result` | Manage tasks | [api.md](api.md) |
+| `onlybash session create\|list\|get\|close\|transcript` | Manage sessions | [api.md](api.md) |
+| `onlybash auth`, `auth login PROVIDER`, `auth logout PROVIDER` | Credentials; `login chatgpt` signs in with OAuth | [configuration.md](configuration.md) |
+| `onlybash config`, `config init\|providers\|env\|path\|set\|unset` | Settings, the starter file, providers and environment variables | [configuration.md](configuration.md) |
+| `onlybash mcp list\|get\|add\|add-json\|remove\|approve\|deny` | MCP servers, as `claude mcp` | [skills-and-mcp.md](skills-and-mcp.md) |
+| `onlybash skills`, `skills path` | Skills and where they are found | [skills-and-mcp.md](skills-and-mcp.md) |
+| `onlybash status` / `restart` | The per-user daemon: state, or restart with a new binary or settings | [OPERATIONS.md](OPERATIONS.md) |
+| `onlybash stop [ID]` | Stop a session's work, or the daemon with no id | [OPERATIONS.md](OPERATIONS.md) |
+| `onlybash kill ID` | Stop a session and keep its conversation | [OPERATIONS.md](OPERATIONS.md) |
+| `onlybash logs [ID\|NAME]` | A session's recent conversation (by id or part of its name), or the daemon log with no session | [OPERATIONS.md](OPERATIONS.md) |
+| `onlybash update [--check]` | Install the latest release | [README](../README.md) |
+| `onlybash version`, `help` | Build information, usage | |
+
+Global flags: `--server URL`, `--token TOKEN`, `--json`.
+
+### Conversation flags
+
+Accepted by `onlybash` and `onlybash chat`:
+
+| Flag | Meaning |
+|---|---|
+| `-p`, `--print` | Print the response and exit |
+| `-c`, `--continue` / `-r`, `--resume` | Continue or resume a conversation |
+| `--bg`, `--background`; `-n`, `--name` | Start in the background; name the session |
+| `--provider`, `--model` | Choose the provider and model for this conversation |
+| `--permission-mode` | `auto`, `manual` (`default`), `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` |
+| `--dangerously-skip-permissions` | Start in bypass mode and allow it in the shift+tab cycle |
+| `--allow-dangerously-skip-permissions` | Offer bypass mode in the cycle without selecting it |
+| `--mode` | Autonomy mode: `guided`, `adaptive`, `autonomous` (default) |
+| `--max-budget-usd` | Cost limit of a print-mode task |
+| `--agent` | Use an existing agent instead of an ephemeral one |
+| `--json` | Machine-readable output |
+
+## Slash commands
+
+Type `/` in the TUI to filter them; skills appear in the same menu as
+`/<skill-name> [args]`.
+
+| Command | What it does |
+|---|---|
+| `/help` | Shortcuts, commands and custom commands in tabs |
+| `/model` | Choose a provider and model; the choice is kept for new conversations |
+| `/compact [instructions]` | Summarise the conversation to free context |
+| `/autocompact [on\|off\|<tokens>]` | Automatic compaction; with no argument a slider |
+| `/goal [condition\|clear]` | Keep working until a condition holds; with no argument the goal sheet |
+| `/status` | Version, session, model and connections |
+| `/usage` (`/cost`) | Context and session usage |
+| `/config` | The effective settings |
+| `/mcp` | MCP servers: status, tools, approve, reconnect |
+| `/memory` | View and edit project and user memory; toggle auto memory |
+| `/skills` | The skills available here |
+| `/rename [name]` | Rename the conversation; without a name, one from the first prompt |
+| `/export [file]` | Save the conversation as plain text in the current folder |
+| `/background` (`/bg`) | Keep the session in the agents hub and free the terminal |
+| `/clear` | Clear the visible transcript |
+| `/exit`, `/quit` | Exit OnlyBash |
+
+Keyboard shortcuts (shift+tab permission modes, ← agents hub, ctrl+b
+background, ctrl+s stash, `!` shell mode, `@` mentions, …) are listed in
+[tui.md](tui.md) and on the `/help` sheet.
+
+## Tools
+
+What the agent can call. Full descriptions are sent with each tool's schema
+and listed in [prompts.md](prompts.md); `*` marks a required parameter.
+
+| Tool | Parameters | What it does |
+|---|---|---|
+| `bash` | `command*`, `description`, `timeout_seconds`, `run_in_background` | Run a shell command in the workspace |
+| `shell_output` | `shell_id*`, `block`, `timeout_seconds` | Read a background shell's state and output |
+| `kill_shell` | `shell_id*` | Stop a background shell |
+| `read` | `path*`, `offset`, `limit` | Read a text file with line numbers |
+| `write` | `path*`, `content*` | Create or replace a file |
+| `edit` | `path*`, `old_string*`, `new_string*`, `replace_all` | Replace exact text in a file |
+| `transcript` | `action*` (`view`, `append`, `replace`, `prune`), `content`, `role`, `entries`, `max_bytes` | Read or change the run's working memory |
+| `auto_memory` | `content`, `version` | Read or save learned notes for this project |
+| `task` | `agent_id*`, `input*`, `description`, `wait`, `run_in_background`, `isolation` | Start a subagent and get its answer |
+| `send_message` | `to`, `message` | Message a subagent, the parent agent or another session on this machine |
+| `ask_user_question` | `questions*` (1–4, each with `question`, `header`, `options`, `multiSelect`) | Ask the user multiple-choice questions (interactive sessions) |
+| `exit_plan_mode` | `plan*` | Present a plan for approval (plan mode) |
+| `skill` | `name*`, `file`, `args` | Load a skill's instructions or one of its files |
+| `web_search` | `query*`, `allowed_domains`, `blocked_domains` | Search the web ([web-tools.md](web-tools.md)) |
+| `web_fetch` | `url*`, `prompt*` | Fetch a page and answer a question about it |
+| `finish` | `answer*` | End the run with an answer (guided mode) |
+| `mcp__<server>__<tool>` | as the server declares | Tools of connected MCP servers ([skills-and-mcp.md](skills-and-mcp.md)) |
+
+Which tools a run gets depends on the session: `ask_user_question` and
+`exit_plan_mode` only when someone is watching, `skill` only when skills
+exist, `finish` only in guided mode, the shell tools only with a shell
+registry. The permission mode decides which calls need approval
+([configuration.md](configuration.md)).

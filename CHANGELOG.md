@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `onlybash logs <id|name>` prints that session's recent conversation as plain text, as `claude logs` does; with no session it still prints the daemon log.
+
+- `/rename [name]`, `/export [file]` and `/background` work as Claude Code's: rename the conversation (a name is made from the first prompt when none is given), save it as plain text in the current folder, or send the session to the background and free the terminal.
+
+- The system prompt follows Claude Code's sections (system, doing tasks, care with actions, tool use, tone, environment) in OnlyBash's own words. It states the permission mode, platform, date, model and whether the workspace is a git repository, and lists each tool in one line. Every tool and parameter has a full Claude Code-style description. See `docs/prompts.md`.
+
 - Launch idle or working sessions with `--bg` or `--background`, and name conversations with `-n` or `--name`. Idle project sessions appear in the agents hub.
 
 - `onlybash attach <id|name>` opens an existing session across projects. Ctrl+Z detaches from its running task.

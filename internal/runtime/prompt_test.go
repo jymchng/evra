@@ -88,8 +88,10 @@ func TestPromptLength(t *testing.T) {
 	for _, mode := range []core.AutonomyMode{core.ModeGuided, core.ModeAdaptive, core.ModeAutonomous} {
 		prompt := runtime.BuildSystemPrompt(promptContext(mode))
 		words := len(strings.Fields(prompt))
-		if words >= 900 {
-			t.Errorf("mode %s: prompt is %d words, want < 900", mode, words)
+		// Claude Code-style guidance (P16) with tools listed in one line
+		// each; still far shorter than the reference's prompt.
+		if words >= 1400 {
+			t.Errorf("mode %s: prompt is %d words, want < 1400", mode, words)
 		}
 	}
 }
@@ -202,5 +204,58 @@ func TestPromptNoTools(t *testing.T) {
 	prompt := runtime.BuildSystemPrompt(ctx)
 	if !strings.Contains(prompt, "(none)") {
 		t.Fatalf("expected an explicit empty tool list: %s", prompt)
+	}
+}
+
+func TestPromptListsToolsCompactly(t *testing.T) {
+	t.Parallel()
+	ctx := promptContext(core.ModeAdaptive)
+	ctx.Tools = append(ctx.Tools, model.ToolSchema{
+		Name:        "long",
+		Description: "Does one thing. More detail that belongs in the schema.\n- usage note",
+	})
+	prompt := runtime.BuildSystemPrompt(ctx)
+	for _, want := range []string{
+		"- bash(command*, background, timeout_seconds) — Run a shell command.",
+		"- transcript(action* (append, replace, prune)) — Edit working memory.",
+		"- long() — Does one thing.",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt missing %q:\n%s", want, prompt)
+		}
+	}
+	if strings.Contains(prompt, "belongs in the schema") || strings.Contains(prompt, "usage note") {
+		t.Error("full tool descriptions belong in the schemas, not the prompt")
+	}
+}
+
+func TestPromptStatesPermissionModeAndEnvironment(t *testing.T) {
+	t.Parallel()
+	ctx := promptContext(core.ModeAdaptive)
+	ctx.PermissionMode = core.PermPlan
+	ctx.Model = "m-1"
+	ctx.GitRepo = true
+	ctx.Now = time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	prompt := runtime.BuildSystemPrompt(ctx)
+	for _, want := range []string{"Permission mode: plan", "exit_plan_mode", "Model: m-1", "git repository", "Today's date: 2026-12-12", "Platform: "} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt missing %q", want)
+		}
+	}
+	for _, m := range []core.PermissionMode{core.PermAuto, core.PermManual, core.PermAcceptEdits, core.PermBypass, core.PermDontAsk} {
+		ctx.PermissionMode = m
+		if !strings.Contains(runtime.BuildSystemPrompt(ctx), "Permission mode: ") {
+			t.Errorf("mode %s not stated", m)
+		}
+	}
+}
+
+func TestPromptSections(t *testing.T) {
+	t.Parallel()
+	prompt := runtime.BuildSystemPrompt(promptContext(core.ModeAdaptive))
+	for _, want := range []string{"## System", "## Doing tasks", "## Executing actions with care", "## Using your tools", "## Tone and style", "## Environment", "## Tools", "## Working memory", "## Budget", "## Finishing"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt missing section %q", want)
+		}
 	}
 }

@@ -119,8 +119,8 @@ func NewWorkspace(root, sessionID string) (*Workspace, error)
 This is the heart. Requirements:
 
 * `prompt.go`: `BuildSystemPrompt(cfg PromptContext) string` producing a
-  **short** system prompt: identity, workspace, tool list with argument
-  descriptions, timeout handling ("you may choose a timeout per command"), memory
+  system prompt modelled on Claude Code's sections (see `docs/prompts.md`):
+  identity, care and tool-use guidance, workspace, one-line tool list, timeout handling ("you may choose a timeout per command"), memory
   guidance ("transcript.json is editable; keep what matters"), resource report,
   and the autonomy mode. No workflow, no numbered plan, no "always do X".
 * `transcript.go`: `Transcript` type backed by `transcript.json`; append, load,

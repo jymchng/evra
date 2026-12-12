@@ -249,6 +249,9 @@ Commands manage the active session, client settings or local project files:
 | `/usage` (`/cost`) | The Settings sheet on Usage: a context-window bar, then the session's estimated cost, API and wall durations, turns and tokens. Stats lists the session's tool calls by tool. |
 | `/mcp` | The **MCP servers** panel: servers grouped as Local / Project (`.mcp.json`) / User, `✔ name  N tools`, `⚠ needs approval`, `✘ failed`; Enter opens a server's page (Status, Scope, Config, Command or URL, Capabilities, Error) with View tools, Approve / Deny / Disable in this project, Reconnect, Back. `/mcp approve\|deny NAME` still works. |
 | `/clear` | Clear the visible transcript and restore the header. |
+| `/rename [name]` | Rename the conversation; the name shows on the input rule, in the agents hub and the terminal title. Without a name, one is made from the first prompt. |
+| `/export [file]` | Save the conversation as plain text in the current folder (`conversation-<date>-<time>.txt` by default; `.txt` is added to a name without an extension). |
+| `/background` | Keep the session in the agents hub and free the terminal; its work goes on. Reopen it with `onlybash attach <id>`. |
 | `/exit`, `/quit` | Exit OnlyBash. |
 
 ## Working-state animation

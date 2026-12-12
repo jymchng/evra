@@ -289,3 +289,9 @@ func toolContentPreview(s string) string {
 	}
 	return strings.TrimSpace(s)
 }
+
+// PlainTranscript renders transcript entries as the conversation shows them,
+// without colour: what `onlybash logs <session>` prints.
+func PlainTranscript(entries []map[string]any, width int) string {
+	return renderTranscriptEntries(Options{}, newStyles(true), entries, width)
+}

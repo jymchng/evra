@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	goruntime "runtime"
 	"sort"
 	"strings"
 	"time"
@@ -37,13 +38,25 @@ type PromptContext struct {
 	ApprovalPolicy string
 	// Budget snapshots the run's resources.
 	Budget core.Resources
+	// PermissionMode is the mode in force for this turn ("" omits it).
+	PermissionMode core.PermissionMode
+	// Model names the model answering this turn ("" omits it).
+	Model string
+	// GitRepo reports that the workspace is a git repository.
+	GitRepo bool
+	// Now is the turn's time; its date is stated ("zero" omits it).
+	Now time.Time
 }
 
-// BuildSystemPrompt renders a short system prompt. It states the environment,
-// the available tools, the editable memory and the remaining budget. It never
-// contains a workflow: no numbered plan, no "first do X" and no prescribed
-// order of operations. Modes only change how much of the environment is
-// explained.
+// BuildSystemPrompt renders the system prompt. Its sections follow the
+// structure of Claude Code's (identity, system, doing tasks, care with
+// actions, tool use, tone, environment) in OnlyBash's own wording, and add
+// what the Freehand runtime owns: working memory, budget and finishing.
+//
+// It gives guidance, never a workflow: no numbered plan, no "first do X" and
+// no prescribed order of operations. Modes only change how much of the
+// environment is explained. Tools are listed by name, parameters and one-line
+// summary; their full descriptions travel with each tool's schema.
 func BuildSystemPrompt(p PromptContext) string {
 	mode := p.Mode
 	if !mode.Valid() {
@@ -51,16 +64,34 @@ func BuildSystemPrompt(p PromptContext) string {
 	}
 	var b strings.Builder
 
-	b.WriteString("You are an OnlyBash agent running on the Freehand runtime. OnlyBash is autonomous agent infrastructure: it provides a workspace, tools, an editable transcript and enforced budgets, and leaves strategy entirely to you. You decide what to investigate, which tools to use, what to write, and when the task is complete.\n\n")
+	b.WriteString(promptIdentity)
+	b.WriteString(promptSystem)
+	b.WriteString(promptDoingTasks)
+	b.WriteString(promptCare)
+	b.WriteString(promptToolUse)
+	b.WriteString(promptTone)
 
-	b.WriteString("## Environment\n")
+	b.WriteString("\n## Environment\n")
 	fmt.Fprintf(&b, "Workspace root: %s\n", p.WorkspaceRoot)
-	b.WriteString("Every path passed to a tool is relative to this root; absolute paths outside it are rejected.\n")
+	b.WriteString("Every path passed to a file tool is relative to this root; absolute paths outside it are rejected.\n")
+	if p.GitRepo {
+		b.WriteString("The workspace is a git repository.\n")
+	}
+	fmt.Fprintf(&b, "Platform: %s\n", goruntime.GOOS)
+	if !p.Now.IsZero() {
+		fmt.Fprintf(&b, "Today's date: %s\n", p.Now.Format("2006-01-02"))
+	}
+	if p.Model != "" {
+		fmt.Fprintf(&b, "Model: %s\n", p.Model)
+	}
 	if p.SessionID != "" {
 		fmt.Fprintf(&b, "Session: %s\n", p.SessionID)
 	}
 	if p.Executor != "" {
 		fmt.Fprintf(&b, "Shell executor: %s\n", p.Executor)
+	}
+	if line := permissionLine(p.PermissionMode); line != "" {
+		b.WriteString(line + "\n")
 	}
 	if p.ArtifactDir != "" {
 		fmt.Fprintf(&b, "Artifacts are written under %s and referenced as artifact://<session>/<name>.\n", p.ArtifactDir)
@@ -83,7 +114,7 @@ func BuildSystemPrompt(p PromptContext) string {
 	}
 
 	b.WriteString("\n## Tools\n")
-	b.WriteString("You choose your own strategy and may write and run scripts. These are the tools currently registered:\n")
+	b.WriteString("You choose your own strategy and may write and run scripts. The tools currently registered are below; * marks a required parameter, and each tool's full description comes with its schema.\n")
 	if len(p.Tools) == 0 {
 		b.WriteString("- (none)\n")
 	} else {
@@ -99,7 +130,7 @@ func BuildSystemPrompt(p PromptContext) string {
 	if p.TranscriptPath != "" {
 		fmt.Fprintf(&b, "%s is editable working memory, not operational state. You may append to it, replace it, or prune and summarise entries that no longer matter; the infrastructure checkpoints state independently.\n", p.TranscriptPath)
 	} else {
-		b.WriteString("The transcript is editable working memory. You may prune or summarise it; the infrastructure checkpoints state independently.\n")
+		b.WriteString("The transcript is editable working memory. You may append to it, replace it, or prune and summarise it; the infrastructure checkpoints state independently.\n")
 	}
 
 	b.WriteString("\n## Budget\n")
@@ -111,30 +142,56 @@ func BuildSystemPrompt(p PromptContext) string {
 	return b.String()
 }
 
+// permissionLine tells the model the permission mode in force, so it can
+// work with it instead of discovering it through refusals.
+func permissionLine(m core.PermissionMode) string {
+	switch m {
+	case core.PermAuto:
+		return "Permission mode: auto. Actions run without asking; ones judged risky are refused with a reason."
+	case core.PermManual:
+		return "Permission mode: manual. The user approves file edits, commands that change things, web requests and MCP calls before they run."
+	case core.PermAcceptEdits:
+		return "Permission mode: accept edits. File edits and simple file operations run without asking; other commands that change things ask the user."
+	case core.PermPlan:
+		return "Permission mode: plan. Read-only: read, search and research freely, but nothing that changes files or state will run. When a change is ready to propose, present it with exit_plan_mode; a question is simply answered."
+	case core.PermBypass:
+		return "Permission mode: bypass permissions. Nothing asks for approval (deny rules still apply), so take extra care with actions that are hard to undo."
+	case core.PermDontAsk:
+		return "Permission mode: don't ask. Actions the user has not allowed in advance are refused without a prompt; work within what is allowed."
+	}
+	return ""
+}
+
 func writeToolDocs(b *strings.Builder, tools []model.ToolSchema) {
 	for _, t := range tools {
-		desc := strings.TrimSpace(t.Description)
-		if desc == "" {
-			desc = "No description provided."
-		}
-		fmt.Fprintf(b, "- %s — %s\n", t.Name, desc)
 		props, required := schemaProperties(t.Parameters)
-		if len(props) == 0 {
-			continue
-		}
-		for _, name := range sortedKeys(props) {
-			kind, detail := describeProperty(props[name])
-			req := ""
-			if required[name] {
-				req = ", required"
+		names := sortedKeys(props)
+		sort.SliceStable(names, func(i, j int) bool { return required[names[i]] && !required[names[j]] })
+		for i, n := range names {
+			if required[n] {
+				names[i] = n + "*"
 			}
-			if detail == "" {
-				fmt.Fprintf(b, "  - %s (%s%s)\n", name, kind, req)
-			} else {
-				fmt.Fprintf(b, "  - %s (%s%s): %s\n", name, kind, req, detail)
+			if _, detail := describeProperty(props[n]); strings.Contains(detail, "One of: ") {
+				names[i] += " (" + strings.TrimSuffix(detail[strings.LastIndex(detail, "One of: ")+len("One of: "):], ".") + ")"
 			}
 		}
+		fmt.Fprintf(b, "- %s(%s) — %s\n", t.Name, strings.Join(names, ", "), summary(t.Description))
 	}
+}
+
+// summary is a description's first sentence: the line the prompt lists.
+func summary(desc string) string {
+	desc = strings.TrimSpace(desc)
+	if desc == "" {
+		return "No description provided."
+	}
+	if i := strings.IndexByte(desc, '\n'); i >= 0 {
+		desc = strings.TrimSpace(desc[:i])
+	}
+	if i := strings.Index(desc, ". "); i >= 0 {
+		desc = desc[:i+1]
+	}
+	return desc
 }
 
 func schemaProperties(params map[string]any) (map[string]any, map[string]bool) {
@@ -176,11 +233,16 @@ func describeProperty(raw any) (kind, detail string) {
 	if d, ok := m["description"].(string); ok {
 		detail = d
 	}
-	if enum, ok := m["enum"].([]any); ok && len(enum) > 0 {
-		vals := make([]string, 0, len(enum))
+	var vals []string
+	switch enum := m["enum"].(type) {
+	case []any:
 		for _, e := range enum {
 			vals = append(vals, fmt.Sprint(e))
 		}
+	case []string:
+		vals = enum
+	}
+	if len(vals) > 0 {
 		detail = strings.TrimSpace(detail + " One of: " + strings.Join(vals, ", ") + ".")
 	}
 	return kind, strings.TrimSpace(detail)

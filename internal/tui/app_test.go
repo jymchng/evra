@@ -321,7 +321,7 @@ func TestHelpSheetNavigation(t *testing.T) {
 		t.Fatal(m.View())
 	}
 	m = update(t, m, tea.KeyMsg{Type: tea.KeyRight}, keyMsg("down"), keyMsg("enter"))
-	if !strings.Contains(m.View(), "❯ /clear") {
+	if !strings.Contains(m.View(), "❯ /background") {
 		t.Fatal(m.View())
 	}
 	m = update(t, m, tea.KeyMsg{Type: tea.KeyRight})

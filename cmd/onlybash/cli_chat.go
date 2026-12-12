@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -393,6 +394,11 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		opts.Out = f
 	}
 	if err := tui.Run(ctx, opts); err != nil {
+		var bg *tui.BackgroundedError
+		if errors.As(err, &bg) {
+			fmt.Fprintln(stdout, bg.Notice())
+			return exitOK
+		}
 		return fail(stderr, err)
 	}
 	if command == "attach" {

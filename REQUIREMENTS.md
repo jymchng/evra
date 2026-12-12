@@ -22,21 +22,21 @@ Newest additions are at the end of each section.
 | P22 | Fix SendMessage routing found while proving it: a session id must reach that session; `task` must not accept a session id as `agent_id`; a background agent's notice must not split a tool row from its result. | ✅ (evidence/66, 68) |
 | P23 | Settings identical to Claude Code's `settings.json` (same keys and meaning) with complete parity for its environment variables; docs on adding providers to `~/.onlybash/settings.json`; `discoverModels: true` lists the models from `<baseUrl>/models`; OnlyBash must never hardcode model details. | ✅ every Claude Code key loads (unused ones listed by `onlybash config`); `permissions` rules/defaultMode/dontAsk enforced; 48 of Claude Code's 418 env vars mapped, the rest explained (`onlybash config env --all`, docs/env-vars.md); no model names/prices in the binary; docs/configuration.md "Add a provider"; evidence/69–72 |
 | P24 | `onlybash config init` creates `~/.onlybash/settings.json` only if it is absent: the essential settings with good defaults and, above all, worked examples of adding custom providers with `discoverModels: true` (models from `<baseUrl>/models`). | ✅ `internal/config/defaults/settings-init.json`, never overwrites (O_EXCL, 0600); evidence/69, 73 |
-| P13 | The harness's tool set, as Claude Code's: Skills, MCPs, Bash (background and foreground), Subagent / Agent, AskUserQuestion, SendMessage, **WebSearch**, **WebFetch** (implement the missing ones). | 🚧 (WebSearch, WebFetch done; SendMessage next) |
+| P13 | The harness's tool set, as Claude Code's: Skills, MCPs, Bash (background and foreground), Subagent / Agent, AskUserQuestion, SendMessage, **WebSearch**, **WebFetch** (implement the missing ones). | ✅ (all present; SendMessage P12) |
 | P14 | Claude Code's permission modes, cycled with shift+tab: auto mode on, bypass permissions on, manual mode on, accept edits on, plan mode on. | ✅ (bypass only with `--dangerously-skip-permissions`; evidence/64, 65) |
-| P15 | Slash commands: /autocompact, /compact, /model, /status, /clear, /exit, /skills, /mcp, /usage, /goal (add `/exit`). | ⏳ |
-| P16 | Use Claude Code's system prompt, tool descriptions and prompts. Done as prompts *modelled on* Claude Code's (same structure, guidance and tool contracts) in original wording: Anthropic's prompt text is not copied verbatim into this public repository. | ⏳ |
+| P15 | Slash commands: /autocompact, /compact, /model, /status, /clear, /exit, /skills, /mcp, /usage, /goal (add `/exit`). | ✅ (all in `internal/tui/slash.go`) |
+| P16 | Use Claude Code's system prompt, tool descriptions and prompts. Done as prompts *modelled on* Claude Code's (same structure, guidance and tool contracts) in original wording: Anthropic's prompt text is not copied verbatim into this public repository. | ✅ system prompt in Claude Code's sections, permission mode and environment stated, one-line tool list; every tool and parameter described (`docs/prompts.md`, evidence/95) |
 | P17 | Subagents run in parallel: several Agent calls in one turn run at once, and the agent can background a subagent (Claude Code's run_in_background), so spawning never blocks the turn. | ✅ (v0.8.30: parallel task calls, run_in_background, answers delivered as task notifications; evidence/56–60) |
 | P19 | Agents work in the user's project directory (the TUI's folder), not an empty session workspace, so "study this repository" sees the repository. | ✅ (runs work in the TUI\'s folder; state stays in the session folder; evidence/61) |
 | P18 | Subagents can run in their own git worktrees (Claude Code's `isolation: "worktree"`), so parallel agents do not trample each other's changes. | ✅ (each subagent gets a git worktree on branch onlybash/agent-…; unchanged ones removed; evidence/62) |
 | D5 | Document how WebSearch (and WebFetch) are implemented. | ✅ (`docs/web-tools.md`) |
 | P20 | Agent memory like Claude Code's: project/user memory files (ONLYBASH.md / CLAUDE.md / AGENTS.md) loaded into the prompt, /memory to view and edit them, and auto memory the agent keeps across sessions. | ✅ (project-scoped `MEMORY.md`, `auto_memory`, `/memory`; verified in Go tests and tmux) |
-| T24 | /background (same as ←: send the running turn to the background), /rename (rename the session), /export (save the conversation as .txt), studied from Claude Code. | ⏳ |
+| T24 | /background (same as ←: send the running turn to the background), /rename (rename the session), /export (save the conversation as .txt), studied from Claude Code. | ✅ studied in Claude Code 2.1.346 (`research/claude-code-agent-ux/screenshots/rename-export.txt`); evidence/96, 97 |
 | P21 | Claude Code's logic is ported, not only its look: each permission mode enforces what Claude Code's does (manual asks before edits and commands, accept edits auto-approves file edits, plan is read-only until the plan is approved, auto approves safe actions, bypass never asks). | ✅ (runtime `permit()`, permission prompt, `exit_plan_mode`; evidence/64, 65) |
 | P11 | Claude Code's `/goal` in OnlyBash. | ✅ |
 | P25 | Test OnlyBash memory in tmux. | ✅ |
 | P26 | Study Claude Code's `/memory` in tmux with `http://localhost:4000` and `gpt-6-luna`. | ✅ |
-| P27 | Verify Claude Code can return a model response through `http://localhost:4000` with `gpt-6-luna`. | 🚧 (gateway lists the model and returns HTTP 429 for completions while its deployment is in cooldown) |
+| P27 | Verify Claude Code can return a model response through `http://localhost:4000` with `gpt-6-luna`. | ✅ 2026-12-12: "say hello in one word" → "Hello." (`research/claude-code-agent-ux/screenshots/rename-export.txt`) |
 
 ## Terminal UI
 
@@ -73,7 +73,7 @@ Newest additions are at the end of each section.
 | --- | --- | --- |
 | D1 | `docs/`, `AGENTS.md`, `CLAUDE.md`, `LICENSE`, `README.md`, `CHANGELOG.md`. | ✅ |
 | D2 | Write down the minimal features in the docs. | ✅ |
-| D3 | A document of every tool OnlyBash has and every command. | ⏳ |
+| D3 | A document of every tool OnlyBash has and every command. | ✅ `docs/reference.md` |
 | D4 | Note all requirements in `REQUIREMENTS.md` (this file). | ✅ |
 
 ## Process
@@ -88,7 +88,7 @@ Newest additions are at the end of each section.
 | R6 | Never commit the `.txt` session transcripts; commit everything else. | ✅ (standing rule) |
 | R7 | Cut a new release after changes; install the build locally when asked. | ✅ (standing rule) |
 | R8 | Evidence (screenshots via tmux, e.g. building a FastAPI URL shortener in a tmp directory) goes in `evidence/`. | ✅ |
-| R10 | Test that every OnlyBash command works (CLI subcommands, TUI slash commands), with evidence. | 🚧 CLI ✅ (`scripts/cli-smoke.sh`, 57/57, evidence/67, 73); TUI slash commands next |
+| R10 | Test that every OnlyBash command works (CLI subcommands, TUI slash commands), with evidence. | ✅ CLI (`scripts/cli-smoke.sh`, 57/57, evidence/67, 73); every TUI slash command in tmux (evidence/98) |
 | R9 | Save all screenshots: every tmux capture taken while studying Claude Code (`research/claude-code-agent-ux/screenshots/`) or verifying OnlyBash (`evidence/`) is kept in the repository. | ✅ (standing rule) |
 | R11 | Always save progress in `PROGRESS.md` and the owner's instructions in `REQUIREMENTS.md`; state this rule in `CLAUDE.md` and `AGENTS.md`. | ✅ rule in both files; P23/P24 progress saved in `PROGRESS.md` |
 | R12 | Merge the memory changes into dev and then main following AGENTS.md. | ✅ |
@@ -109,4 +109,5 @@ Newest additions are at the end of each section.
 | P37 | Enhance the README and documentation for everyday CLI and terminal use. | ✅ |
 | P38 | Update Codex model selection in OnlyBash. | ✅ |
 | P39 | Remember the last /model selection for new conversations. | ✅ |
-| P40 | Wrap up the background-session work, record a handover in PROGRESS.md, and publish the next patch release. | 🚧 |
+| P40 | Wrap up the background-session work, record a handover in PROGRESS.md, and publish the next patch release. | ✅ |
+| P41 | (2026-12-12) Form the system prompt, the prompts, and the tool and tool-parameter descriptions (P16 first). | ✅ `internal/runtime/prompt_text.go`, `descriptions.go`; `docs/prompts.md`; evidence/95 |
