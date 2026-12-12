@@ -320,3 +320,5 @@ Enter queues messages, slash commands and shell commands in order. Up on an empt
 ### Standalone agent hub
 
 Run `onlybash agents` to open the hub. Enter or Right opens the selected session, typing a task dispatches a session, and Esc exits an empty standalone hub. Ctrl+C clears the draft and asks for a second Ctrl+C to exit. Ctrl+J adds a line, Esc twice clears a draft, and Ctrl+Y restores it. Ctrl+F filters sessions, Ctrl+S switches between status and project groups, Alt+Up/Down jumps groups, and Alt+1 through Alt+9 opens a numbered row. Ctrl+T pins a row. Ctrl+X stops a running session and a confirmed Ctrl+X removes a finished row from this client’s hub. Use `--json` to print active sessions, `--json --all` to include completed sessions, and `--cwd PATH` to restrict the list to a directory and its descendants.
+
+Use `onlybash stop <session_id>` or `onlybash kill <session_id>` to cancel the session’s active tasks and keep its conversation for `onlybash --resume <session_id>`. With no arguments, `onlybash stop` stops the per-user daemon.

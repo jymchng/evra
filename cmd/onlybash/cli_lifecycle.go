@@ -10,6 +10,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/jymchng/onlybash/internal/client"
+	"github.com/jymchng/onlybash/internal/core"
 	"github.com/jymchng/onlybash/internal/envvar"
 	"github.com/jymchng/onlybash/internal/update"
 )
@@ -18,6 +20,7 @@ func init() {
 	subcommands["status"] = runStatus
 	subcommands["restart"] = runRestart
 	subcommands["stop"] = runStop
+	subcommands["kill"] = stopConversation
 	subcommands["logs"] = runLogs
 	subcommands["update"] = runUpdate
 }
@@ -60,6 +63,9 @@ func runRestart(args []string, stdout, stderr io.Writer) int {
 
 // runStop is `onlybash stop`.
 func runStop(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		return stopConversation(args, stdout, stderr)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	was, err := daemonManager().Stop(ctx)
@@ -70,6 +76,68 @@ func runStop(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "✓ daemon stopped")
 	} else {
 		fmt.Fprintln(stdout, "daemon was not running")
+	}
+	return exitOK
+}
+
+// stopConversation cancels work in a single session and retains its transcript.
+func stopConversation(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("onlybash stop <session_id>", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) != 1 {
+		return usageError(stderr, "expected one session ID")
+	}
+	ctx, cancel := signalContext()
+	defer cancel()
+	c := newAPIClient(cf)
+	sessions, err := c.ListSessions(ctx, nil)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	var selected *core.Session
+	for _, session := range sessions {
+		if session.ID == rest[0] {
+			selected = session
+			break
+		}
+	}
+	if selected == nil {
+		return fail(stderr, fmt.Errorf("no session matching %q. Run 'onlybash agents' to list sessions", rest[0]))
+	}
+	tasks, err := c.ListTasks(ctx, map[string]string{"session_id": selected.ID})
+	if err != nil {
+		return fail(stderr, err)
+	}
+	for _, task := range tasks {
+		if task.SessionID != selected.ID || task.State.Terminal() {
+			continue
+		}
+		if err := c.CancelTask(ctx, task.ID); err != nil {
+			if client.IsConflict(err) {
+				current, readErr := c.GetTask(ctx, task.ID)
+				if readErr == nil && current.State.Terminal() {
+					continue
+				}
+			}
+			return fail(stderr, err)
+		}
+	}
+	if selected.Status != core.SessionPaused && selected.Status != core.SessionStopped {
+		if err := c.PauseSession(ctx, selected.ID); err != nil {
+			return fail(stderr, err)
+		}
+	}
+	if cf.json {
+		if err := emitJSON(stdout, map[string]string{"session_id": selected.ID}); err != nil {
+			return fail(stderr, err)
+		}
+	} else {
+		fmt.Fprintf(stdout, "Stopped session %s. Resume with onlybash --resume %s\n", selected.ID, selected.ID)
 	}
 	return exitOK
 }

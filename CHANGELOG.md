@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `onlybash stop <session_id>` and `onlybash kill <session_id>` stop work in that session and retain its transcript for resume.
+
 - Ctrl+S stashes the current conversation draft. Press it again on an empty prompt to restore the latest stash.
 
 - Long goal confirmations wrap underneath their text. A rate-limited goal explains the pause in the transcript and shows a retry prompt.
