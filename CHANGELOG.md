@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `-w`/`--worktree [NAME]` starts the conversation in its own git worktree, as in Claude Code.
+
 - `onlybash doctor` checks the installation, and `onlybash rm` takes a finished background session off the list, as in Claude Code.
 - Global flags after a session id (`onlybash logs ID --server URL`) are read correctly for `rm` and `logs`.
 

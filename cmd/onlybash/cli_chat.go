@@ -52,6 +52,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var toolsFlag optionalString
 	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP bool
 	var mcpConfigs stringList
+	var worktree worktreeFlag
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -73,6 +74,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&replayUser, "replay-user-messages", false, "with stream-json input and output: echo each user message back")
 		fs.BoolVar(&noPersistence, "no-session-persistence", false, "with --print: keep nothing to resume")
 		fs.BoolVar(&forkSession, "fork-session", false, "with --resume or --continue: continue in a new session, leaving the original as it was")
+		fs.Var(&worktree, "worktree", "work in a new git worktree (.onlybash/worktrees/NAME, branch worktree-NAME); NAME is optional")
+		fs.Var(&worktree, "w", "short for --worktree")
 		fs.Var(&mcpConfigs, "mcp-config", "MCP servers for this conversation: a JSON string or file with {\"mcpServers\": …} (repeatable)")
 		fs.BoolVar(&strictMCP, "strict-mcp-config", false, "use only the --mcp-config servers, ignoring every other MCP configuration")
 		fs.BoolVar(&noSlash, "disable-slash-commands", false, "turn off slash commands and skills: text starting with / goes to the model")
@@ -116,7 +119,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 
 	var prompt, resumeID string
 	if command != "agents" && command != "attach" {
-		args, prompt, resumeID = conversationArgs(fs, args)
+		args, prompt, resumeID = conversationArgs(fs, joinWorktreeValue(args))
 	}
 	code, ok, rest := parseFlags(fs, args, stderr)
 	if !ok {
@@ -263,6 +266,16 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	ws := *workspace
 	if ws == "" {
 		ws, _ = os.Getwd()
+	}
+	if worktree.set {
+		path, err := createWorktree(ctx, ws, worktree.name)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if err := os.Chdir(path); err != nil {
+			return fail(stderr, err)
+		}
+		ws = path
 	}
 
 	if cwd != "" {
