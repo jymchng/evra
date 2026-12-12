@@ -64,6 +64,7 @@ Accepted by `onlybash` and `onlybash chat`:
 | `-w`, `--worktree [NAME]` | Work in a git worktree at `.onlybash/worktrees/NAME` on branch `worktree-NAME` (created from HEAD, or reused); NAME is generated when left out |
 | `--mcp-config JSON\|FILE` | MCP servers for this conversation, `{"mcpServers": {…}}` as a JSON string or file (repeatable); they win over same-named configured servers |
 | `--strict-mcp-config` | Use only the `--mcp-config` servers |
+| `--permission-prompt-tool TOOL` | An MCP tool (`mcp__server__tool`) answers permission prompts instead of the user: it gets `{"tool_name", "input"}` and returns JSON `{"behavior": "allow"}` or `{"behavior": "deny", "message": …}` |
 | `--bare` | Minimal mode: no skills, project instruction files, auto-memory, configured MCP servers (only `--mcp-config`), permission rules from settings files, or web tools unless `--tools` names them |
 | `--disable-slash-commands` | No command menu or slash commands (text starting with `/` goes to the model) and no skills |
 | `--effort LEVEL` | Reasoning effort for each turn: `low`, `medium`, `high`, `xhigh`, `max`. Anthropic gets `output_config.effort`; OpenAI-compatible `reasoning_effort` and ChatGPT `reasoning.effort` get low/medium/high (xhigh and max send high) |

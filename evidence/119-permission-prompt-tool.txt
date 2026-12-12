@@ -1,0 +1,9 @@
+# --permission-prompt-tool (P36), gpt-6-luna via localhost:4000, 2026-12-12
+# approver: a stdio MCP server allowing everything but Bash
+$ onlybash -p --permission-mode manual --mcp-config '<perm server>' --permission-prompt-tool mcp__perm__approve "Use the bash tool to run: touch made-by-bash.txt. Then tell me in one line whether it worked and quote any error."
+It did not work; the command was refused with the error: “The approver refused: no shell commands.”
+→ exit 0
+$ ls made-by-bash.txt
+ls: cannot access 'made-by-bash.txt': No such file or directory
+# what the approver received:
+{"input": {"command": "touch made-by-bash.txt"}, "tool_name": "Bash"}

@@ -350,6 +350,10 @@ Task metadata `mcp_config` (a JSON object of name → server config) adds MCP
 servers for the task, scope `dynamic`, replacing same-named ones;
 `strict_mcp_config: "true"` drops every configured server first.
 
+Task metadata `permission_prompt_tool` names an MCP tool that decides
+permission prompts for the task (Claude Code's contract: input
+`{"tool_name", "input"}`, answer `{"behavior": "allow"|"deny", "message"}`).
+
 Task metadata `bare: "true"` runs the task in minimal mode: no skills, no
 memory files or auto-memory, only `mcp_config` MCP servers, no settings
 permission rules, and no web tools unless metadata `tools` names one.

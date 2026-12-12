@@ -53,7 +53,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP, bare bool
 	var mcpConfigs stringList
 	var worktree optionalValue
-	var settingsArg, debugFile string
+	var settingsArg, debugFile, promptTool string
 	var debugFlag optionalValue
 	var maxCost float64
 	if command != "agents" && command != "attach" {
@@ -79,6 +79,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.Var(&debugFlag, "debug", "write API calls and events to ~/.onlybash/debug/; --debug=api,events or --debug='!events' filters")
 		fs.Var(&debugFlag, "d", "short for --debug")
 		fs.StringVar(&debugFile, "debug-file", "", "write the debug log to this file (turns --debug on)")
+		fs.StringVar(&promptTool, "permission-prompt-tool", "", "with --print: an MCP tool (mcp__server__tool) that answers permission prompts")
 		fs.StringVar(&settingsArg, "settings", "", "a settings file or JSON string for this conversation: model, provider and permissions (allow, deny, defaultMode, additionalDirectories)")
 		fs.Var(&worktree, "worktree", "work in a new git worktree (.onlybash/worktrees/NAME, branch worktree-NAME); NAME is optional")
 		fs.Var(&worktree, "w", "short for --worktree")
@@ -561,6 +562,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		DisableSlashCommands: noSlash,
 		MCPConfig:            mcpConfig,
 		Bare:                 bare,
+		PermissionPromptTool: promptTool,
 		StrictMCPConfig:      strictMCP,
 		NoPersistence:        noPersistence && printResult,
 		PartialMessages:      partialMessages,
