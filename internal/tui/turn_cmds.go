@@ -246,11 +246,21 @@ func (m *model) contextCommand() {
 // effect, from the settings files and this conversation's flags
 // (--allowed-tools, --disallowed-tools, --settings), as Claude Code's
 // /permissions lists them.
-func (m *model) permissionsCommand() {
-	var allow, ask, deny []string
-	if st, err := config.LoadSettings(); err == nil && st.Permissions != nil {
-		allow, ask, deny = st.Permissions.Allow, st.Permissions.Ask, st.Permissions.Deny
+func (m *model) permissionsCommand(args string) {
+	if strings.TrimSpace(args) != "" {
+		m.editPermission(args)
+		return
 	}
+	// The rules the daemon will apply to this project's tasks.
+	dir, _ := os.Getwd()
+	var sources []string
+	for _, s := range strings.Split(m.opts.SettingSources, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			sources = append(sources, s)
+		}
+	}
+	p := config.TaskPermissions(dir, sources)
+	allow, ask, deny := p.Allow, p.Ask, p.Deny
 	allow = append(append([]string{}, allow...), m.opts.AllowedTools...)
 	deny = append(append([]string{}, deny...), m.opts.DisallowedTools...)
 	list := func(rules []string) string {
@@ -261,10 +271,46 @@ func (m *model) permissionsCommand() {
 	}
 	mode, _ := permLabel(m.opts.Permission)
 	mode = strings.TrimSpace(strings.TrimLeft(mode, "⏵⏸ "))
-	text := fmt.Sprintf("Mode: %s\nAllow (runs without asking): %s\nAsk (always asks): %s\nDeny (refused): %s\nRules live in permissions.allow/ask/deny of ~/.onlybash/settings.json or ./.onlybash/settings.json.",
+	text := fmt.Sprintf("Mode: %s\nAllow (runs without asking): %s\nAsk (always asks): %s\nDeny (refused): %s\nChange: /permissions allow|ask|deny <rule> [--user] · /permissions remove <rule> [--user]",
 		mode, list(allow), list(ask), list(deny))
 	if len(m.opts.AddDirs) > 0 {
 		text += "\nWorking directories added: " + strings.Join(m.opts.AddDirs, ", ")
 	}
 	m.sessionReply("/permissions", text, false)
+}
+
+// editPermission runs /permissions allow|ask|deny|remove <rule> [--user]:
+// the rule is saved in the project's .onlybash/settings.local.json (with
+// --user, in the user settings) and applies from the next turn.
+func (m *model) editPermission(args string) {
+	command := strings.TrimSpace("/permissions " + args)
+	verb, rule, _ := strings.Cut(strings.TrimSpace(args), " ")
+	rule = strings.TrimSpace(rule)
+	user := false
+	if r, ok := strings.CutSuffix(rule, "--user"); ok {
+		rule, user = strings.TrimSpace(r), true
+	}
+	verb = strings.ToLower(verb)
+	if rule == "" || (verb != "allow" && verb != "ask" && verb != "deny" && verb != "remove") {
+		m.sessionReply(command, "Usage: /permissions allow|ask|deny <rule> [--user] · /permissions remove <rule> [--user] · e.g. /permissions allow Bash(git status)", true)
+		return
+	}
+	path, where := config.SettingsPath(), "user settings"
+	if !user {
+		dir, _ := os.Getwd()
+		path, where = config.LocalProjectSettingsPath(dir), ".onlybash/settings.local.json"
+	}
+	changed, err := config.EditPermissionRule(path, verb, rule, verb != "remove")
+	switch {
+	case err != nil:
+		m.sessionReply(command, err.Error(), true)
+	case verb == "remove" && !changed:
+		m.sessionReply(command, fmt.Sprintf("%s is not in %s.", rule, where), true)
+	case verb == "remove":
+		m.sessionReply(command, fmt.Sprintf("Removed %s from %s.", rule, where), false)
+	case !changed:
+		m.sessionReply(command, fmt.Sprintf("%s is already a %s rule in %s.", rule, verb, where), false)
+	default:
+		m.sessionReply(command, fmt.Sprintf("Added %s rule %s to %s. It applies from the next turn.", verb, rule, where), false)
+	}
 }

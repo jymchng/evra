@@ -103,7 +103,7 @@ Type `/` in the TUI to filter them; skills appear in the same menu as
 | `/rename [name]` | Rename the conversation; without a name, one from the first prompt |
 | `/export [file]` | Save the conversation as plain text in the current folder |
 | `/background` (`/bg`) | Keep the session in the agents hub and free the terminal |
-| `/permissions` | The permission mode and the allow, ask and deny rules in effect (settings files plus this conversation's flags) |
+| `/permissions [allow\|ask\|deny\|remove <rule> [--user]]` | The permission mode and the rules in effect; with a verb, add or remove a rule in `.onlybash/settings.local.json` (`--user`: user settings) |
 | `/btw <question>` | Ask aside: answered from a copy of the conversation without tools, and not added to it |
 | `/recap` | A one- or two-sentence recap of where the conversation stands (not added to it) |
 | `/theme [name]` | List the colour themes or switch (dark, light, dark-daltonized, light-daltonized, dark-ansi, light-ansi); saved as `theme` in user settings |

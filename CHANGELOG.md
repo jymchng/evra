@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `/permissions allow|ask|deny|remove <rule> [--user]` edits the rules.
 - `/context` splits the context by category; `context.usage` events carry `breakdown`.
 - Slash commands `/btw`, `/recap`, `/branch` (`/fork`), `/diff`, `/init`, `/resume`, `/rewind` and `/theme` (setting `theme`), as in Claude Code.
 - `--setting-sources` limits which settings files supply permissions.

@@ -803,3 +803,56 @@ func TaskPermissions(projectDir string, sources []string) *PermissionSettings {
 	full(read(ManagedSettingsPath()))
 	return out
 }
+
+// EditPermissionRule adds rule to permissions.<list> (allow, ask or deny)
+// of the settings file at path, or with add false removes it from all
+// three lists. It reports whether the file changed.
+func EditPermissionRule(path, list, rule string, add bool) (bool, error) {
+	changed := false
+	err := editSettingsAt(path, "permissions", func(raw map[string]any) {
+		perms, _ := raw["permissions"].(map[string]any)
+		if perms == nil {
+			perms = map[string]any{}
+		}
+		lists := []string{list}
+		if !add {
+			lists = []string{"allow", "ask", "deny"}
+		}
+		for _, l := range lists {
+			cur, _ := perms[l].([]any)
+			var out []any
+			found := false
+			for _, v := range cur {
+				if s, _ := v.(string); s == rule {
+					found = true
+					if !add {
+						changed = true
+						continue
+					}
+				}
+				out = append(out, v)
+			}
+			if add && !found {
+				out = append(out, rule)
+				changed = true
+			}
+			if len(out) == 0 {
+				delete(perms, l)
+			} else {
+				perms[l] = out
+			}
+		}
+		if len(perms) == 0 {
+			delete(raw, "permissions")
+		} else {
+			raw["permissions"] = perms
+		}
+	})
+	return changed, err
+}
+
+// LocalProjectSettingsPath is the project's uncommitted settings file.
+func LocalProjectSettingsPath(projectDir string) string {
+	_, local := projectSettingsPaths(projectDir)
+	return local
+}
