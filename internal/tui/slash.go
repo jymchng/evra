@@ -30,6 +30,7 @@ var slashCommands = []slashCommand{
 	{Name: "/config", Description: "Show the Effective Settings"},
 	{Name: "/autocompact", Description: "Set How Full the Context Gets Before Auto-Summarizing"},
 	{Name: "/mcp", Description: "Manage MCP Servers"},
+	{Name: "/memory", Description: "View and Edit Project and User Memory"},
 	{Name: "/skills", Description: "List Available Skills"},
 	{Name: "/clear", Description: "Clear the Visible Transcript"},
 	{Name: "/exit", Description: "Exit OnlyBash"},

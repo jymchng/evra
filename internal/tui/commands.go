@@ -47,6 +47,9 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 		return nil
 	case "/mcp":
 		return m.mcpCommand(args)
+	case "/memory":
+		m.openMemory()
+		return nil
 	case "/skills":
 		return m.loadSkills(true)
 	case "/clear":

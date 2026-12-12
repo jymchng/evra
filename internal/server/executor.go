@@ -223,6 +223,13 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		Approvals:         e.approvalGate(task),
 		Clock:             core.Now,
 	}
+	if s.ext != nil && s.ext.localProjects {
+		dir := s.ext.projectDir(task.Metadata[ProjectDirKey])
+		cfg.MemoryFiles, cfg.AutoMemory, err = config.ProjectMemory(dir)
+		if err != nil {
+			slog.Warn("load project memory settings", "task_id", task.ID, "err", err)
+		}
+	}
 	applyPermissionSettings(&cfg)
 
 	// Each run gets its own engine so a delegated child can execute while the

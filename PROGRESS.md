@@ -6,7 +6,7 @@ Requirement ids refer to [REQUIREMENTS.md](REQUIREMENTS.md).
 
 Work order: ~~SendMessage~~ → ~~permission modes~~ → ~~Claude Code
 settings and env-var parity, `config init`~~ → /background, /rename,
-/export → memory → system prompt, prompts, tool and parameter
+/export → ~~memory~~ → system prompt, prompts, tool and parameter
 descriptions.
 
 ## Tools
@@ -35,6 +35,7 @@ descriptions.
 | /exit | ✅ |
 | /skills | ✅ |
 | /mcp | ✅ |
+| /memory | ✅ view and edit instructions and learned project notes, toggle auto memory (P20) |
 | /usage | ✅ |
 | /goal | ✅ |
 | /background | ⏳ same as ← (T24) |
@@ -64,7 +65,15 @@ subagents inherit the parent's mode. Evidence: `evidence/64-*`, `65-*`.
 | Tool parameter descriptions | 🚧 | as above |
 | Compaction | ✅ | `/compact` |
 | Autocompaction | ✅ | `/autocompact`, threshold in settings |
-| Memory | ⏳ | P20: ONLYBASH.md / CLAUDE.md / AGENTS.md loaded into the prompt, `/memory`, auto memory |
+| Memory | ✅ | P20: user and project Markdown in the prompt, editable `/memory` panel, versioned project notes across sessions |
+
+P20 verification on 2026-12-12: `make lint test e2e` passed. The fake-provider
+integration test verifies instruction loading and note recall across distinct
+sessions, project isolation, and the disable switch. Unit tests cover stale
+versions, replay, cancellation, and plan-mode writes. A live tmux check with
+the fake-provider daemon opened and edited both `AGENTS.md` and `MEMORY.md`
+via `/memory` and saved the Auto-memory toggle. The reference interaction is
+recorded in [the Claude Code UX research](research/claude-code-agent-ux/README.md#memory-panel-2026-12-12).
 
 ## Configuration and providers (P23, P24, released in v0.8.37)
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/memory"
 	"github.com/jymchng/onlybash/internal/model"
 	"github.com/jymchng/onlybash/internal/sandbox"
 	"github.com/jymchng/onlybash/internal/skills"
@@ -70,6 +71,10 @@ type Config struct {
 	Prompt      string // the task input; "/<skill> args" invokes a skill
 	// Skills are the agent skills this run may load (see internal/skills).
 	Skills []skills.Skill
+	// MemoryFiles supply durable user and project instructions.
+	MemoryFiles []memory.File
+	// AutoMemory is the project notes document. Nil disables learned memory.
+	AutoMemory *memory.Notes
 	// ExternalTools are offered beside the built-in tools (MCP servers').
 	ExternalTools []ExternalTool
 	// Ask, when set, offers the ask_user_question tool: it asks the user

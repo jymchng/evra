@@ -66,7 +66,9 @@ spend past its budget. Those are enforced by the executor and the meter.
 **Memory is not operational state.** `transcript.json` is model-editable working
 memory. Task state, permissions, checkpoints and artifact references live in the
 store and are never derived from the transcript. A model may summarise away its
-history without breaking recovery.
+history without breaking recovery. User and project Markdown instructions
+are loaded separately. Learned project notes are scoped to a local checkout
+and carry across sessions independently of the transcript.
 
 **At-least-once, not exactly-once.** Messages carry an idempotency key; handlers
 claim it before applying side effects. Task state changes are compare-and-swap

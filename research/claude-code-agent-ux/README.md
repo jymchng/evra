@@ -32,6 +32,18 @@ Claude Code's subagent and agent-management experience in EVRA.
   `.ansi` files show exact SGR colours. "Screenshots" here are therefore
   textual. No image capture tool was available on the host.
 
+## Memory panel (2026-12-12)
+
+In the isolated Claude Code v2.1.345 tmux session, `/memory` replaced the
+prompt with a Memory panel. It showed an Auto-memory toggle, user and
+project instruction files with location labels, and an entry to open the
+auto-memory folder. Up and Down moved the selection, Enter acted on the
+selected row, and Escape returned to the prompt.
+
+OnlyBash follows the same selection and editor interaction. It lists the
+Markdown files it discovers and opens the learned notes document directly
+for editing.
+
 ## Blockers recorded honestly
 
 * **Agents hub (←), first attempt:** Claude Code refused to open it:

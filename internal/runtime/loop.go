@@ -17,6 +17,7 @@ import (
 
 	"github.com/jymchng/onlybash/internal/core"
 	"github.com/jymchng/onlybash/internal/envvar"
+	"github.com/jymchng/onlybash/internal/memory"
 	"github.com/jymchng/onlybash/internal/model"
 )
 
@@ -148,15 +149,16 @@ func (e *EngineImpl) waitIfPaused(ctx context.Context) error {
 
 // runState holds per-run collaborators so the engine itself stays stateless.
 type runState struct {
-	cfg       *Config
-	exec      core.ExecutionConfig
-	ws        *Workspace
-	tr        *Transcript
-	meter     *BudgetMeter
-	tools     *toolRegistry
-	callerCtx context.Context
-	turn      int
-	lastStep  string
+	cfg          *Config
+	exec         core.ExecutionConfig
+	ws           *Workspace
+	tr           *Transcript
+	meter        *BudgetMeter
+	tools        *toolRegistry
+	callerCtx    context.Context
+	turn         int
+	lastStep     string
+	instructions string
 	// contextTokens is the size of the last request plus its reply: the
 	// context the next turn starts from.
 	contextTokens int
@@ -213,6 +215,13 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		meter:     NewMeter(exec, startedAt),
 		tools:     e.buildTools(&cfg, ws, tr),
 		callerCtx: callerCtx,
+	}
+	if len(cfg.MemoryFiles) > 0 {
+		limit := memoryPromptLimit(exec, e.baseSystemPrompt(&cfg, st, now()))
+		if cfg.AutoMemory != nil {
+			limit -= min(limit/4, memory.MaxNotesBytes+256)
+		}
+		st.instructions = memoryInstructions(runCtx, cfg.MemoryFiles, limit)
 	}
 	e.transitionTask(&cfg, core.TaskRunning, "", "")
 	e.emit(&cfg, "task.started", map[string]any{"mode": string(exec.Mode)})
@@ -519,8 +528,8 @@ func (e *EngineImpl) openRun(cfg *Config, exec core.ExecutionConfig, now time.Ti
 	return ws, tr, nil
 }
 
-// systemPrompt builds the per-turn prompt from the remaining budget.
-func (e *EngineImpl) systemPrompt(cfg *Config, st *runState, now time.Time) string {
+// baseSystemPrompt describes the environment and remaining budget.
+func (e *EngineImpl) baseSystemPrompt(cfg *Config, st *runState, now time.Time) string {
 	prompt := BuildSystemPrompt(PromptContext{
 		Mode:           st.exec.Mode,
 		WorkspaceRoot:  st.ws.Workspace,
@@ -538,6 +547,17 @@ func (e *EngineImpl) systemPrompt(cfg *Config, st *runState, now time.Time) stri
 		prompt = cfg.Agent.SystemPrompt + "\n\n" + prompt
 	}
 	return prompt
+}
+
+func memoryPromptLimit(exec core.ExecutionConfig, prompt string) int {
+	return max(0, min(memory.MaxPromptBytes, effectiveMaxInputBytes(exec)/2, effectiveMaxInputBytes(exec)-len(prompt)))
+}
+
+func (e *EngineImpl) systemPrompt(cfg *Config, st *runState, now time.Time) string {
+	prompt := e.baseSystemPrompt(cfg, st, now)
+	limit := memoryPromptLimit(st.exec, prompt)
+	instructions := truncateBytes(st.instructions, limit)
+	return prompt + instructions + autoMemoryPrompt(cfg.AutoMemory, limit-len(instructions))
 }
 
 func executorName(cfg *Config) string {

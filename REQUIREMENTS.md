@@ -30,7 +30,7 @@ Newest additions are at the end of each section.
 | P19 | Agents work in the user's project directory (the TUI's folder), not an empty session workspace, so "study this repository" sees the repository. | ✅ (runs work in the TUI\'s folder; state stays in the session folder; evidence/61) |
 | P18 | Subagents can run in their own git worktrees (Claude Code's `isolation: "worktree"`), so parallel agents do not trample each other's changes. | ✅ (each subagent gets a git worktree on branch onlybash/agent-…; unchanged ones removed; evidence/62) |
 | D5 | Document how WebSearch (and WebFetch) are implemented. | ✅ (`docs/web-tools.md`) |
-| P20 | Agent memory like Claude Code's: project/user memory files (ONLYBASH.md / CLAUDE.md / AGENTS.md) loaded into the prompt, /memory to view and edit them, and auto memory the agent keeps across sessions. | ⏳ |
+| P20 | Agent memory like Claude Code's: project/user memory files (ONLYBASH.md / CLAUDE.md / AGENTS.md) loaded into the prompt, /memory to view and edit them, and auto memory the agent keeps across sessions. | ✅ (project-scoped `MEMORY.md`, `auto_memory`, `/memory`; verified in Go tests and tmux) |
 | T24 | /background (same as ←: send the running turn to the background), /rename (rename the session), /export (save the conversation as .txt), studied from Claude Code. | ⏳ |
 | P21 | Claude Code's logic is ported, not only its look: each permission mode enforces what Claude Code's does (manual asks before edits and commands, accept edits auto-approves file edits, plan is read-only until the plan is approved, auto approves safe actions, bypass never asks). | ✅ (runtime `permit()`, permission prompt, `exit_plan_mode`; evidence/64, 65) |
 | P11 | Claude Code's `/goal` in OnlyBash. | ✅ |
