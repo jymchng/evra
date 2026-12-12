@@ -45,6 +45,7 @@ const (
 
 // subagentEntry is one delegated child task as the TUI knows it.
 type subagentEntry struct {
+	Directory    string // originating project for a session opened from the hub
 	TaskID       string
 	ParentTaskID string
 	AgentID      string
@@ -76,7 +77,12 @@ type subagentEntry struct {
 	Dismissed  bool
 }
 
-func (e subagentEntry) live() bool { return !e.State.Terminal() || e.Resumed != "" }
+func (e subagentEntry) live() bool {
+	if e.TaskID == "" && e.SessionID != "" && e.State == "" {
+		return e.Resumed != ""
+	}
+	return !e.State.Terminal() || e.Resumed != ""
+}
 
 // activeTask is the task whose events describe the agent right now.
 func (e subagentEntry) activeTask() string {

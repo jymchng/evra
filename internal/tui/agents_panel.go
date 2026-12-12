@@ -482,7 +482,11 @@ func (m *model) stopAll() tea.Cmd {
 // sendToAgent continues the viewed agent's session with a follow-up, which
 // resumes it with its full history.
 func (m *model) sendToAgent(e subagentEntry, text string) tea.Cmd {
-	c, meta := m.opts.Client, taskMetadata(m.opts)
+	o := m.opts
+	if e.Directory != "" {
+		o.Workspace = e.Directory
+	}
+	c, meta := o.Client, taskMetadata(o)
 	if c == nil || e.AgentID == "" {
 		return nil
 	}

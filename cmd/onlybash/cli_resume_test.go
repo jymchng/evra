@@ -35,6 +35,10 @@ func TestConversationSelection(t *testing.T) {
 
 func TestAgentsJSON(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/sessions" {
+			fmt.Fprint(w, `{"sessions":[]}`)
+			return
+		}
 		if r.URL.Path != "/v1/tasks" {
 			t.Errorf("unexpected request %s", r.URL.Path)
 		}
@@ -80,5 +84,65 @@ func TestAttachSessionSelectors(t *testing.T) {
 		if code != tc.code || !strings.Contains(out+errOut, tc.message) {
 			t.Errorf("%s: %d %q %q", tc.query, code, out, errOut)
 		}
+	}
+}
+
+func TestBackgroundResumeCopiesRunningSession(t *testing.T) {
+	var copied, submitted bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/sessions/ses_old":
+			fmt.Fprint(w, `{"session_id":"ses_old","agent_id":"agt_1","workspace":"/project"}`)
+		case "GET /v1/sessions/ses_old/transcript":
+			fmt.Fprint(w, `{"entries":[{"role":"user","content":"previous"}]}`)
+		case "GET /v1/tasks":
+			fmt.Fprint(w, `{"tasks":[{"task_id":"tsk_running","session_id":"ses_old","state":"RUNNING"}]}`)
+		case "GET /v1/agents/agt_1":
+			fmt.Fprint(w, `{"id":"agt_1","model":"offline","execution":{"max_budget":0.5}}`)
+		case "POST /v1/agents/agt_1/sessions":
+			var body map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["workspace"] != "/project" {
+				t.Errorf("workspace %#v", body)
+			}
+			fmt.Fprint(w, `{"session_id":"ses_copy","agent_id":"agt_1"}`)
+		case "PATCH /v1/sessions/ses_copy":
+			var patch struct{ Background bool }
+			if err := json.NewDecoder(r.Body).Decode(&patch); err != nil || !patch.Background {
+				t.Errorf("background patch: %+v", patch)
+			}
+		case "PUT /v1/sessions/ses_copy/transcript":
+			var body struct{ Entries []struct{ Content string } }
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Entries) != 1 || body.Entries[0].Content != "previous" {
+				t.Errorf("copied transcript %+v", body)
+			}
+			copied = true
+		case "POST /v1/agents/agt_1/tasks":
+			var body struct {
+				SessionID string `json:"session_id"`
+				Input     string
+				Execution core.ExecutionConfig
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SessionID != "ses_copy" || body.Input != "follow up" || body.Execution.MaxBudgetUSD != 0.5 {
+				t.Errorf("task %+v", body)
+			}
+			submitted = true
+			fmt.Fprint(w, `{"task_id":"tsk_copy"}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	code, out, errOut := run("--server", srv.URL, "--bg", "--resume", "ses_old", "--json", "follow up")
+	var result map[string]string
+	if err := json.Unmarshal([]byte(out), &result); err != nil || code != 0 || !copied || !submitted || result["session_id"] != "ses_copy" || result["copied_from"] != "ses_old" {
+		t.Fatalf("exit %d, out %q, err %q", code, out, errOut)
+	}
+}
+
+func TestPrintAndBackgroundConflict(t *testing.T) {
+	code, _, errOut := run("-p", "--bg", "a task")
+	if code != exitError || !strings.Contains(errOut, "conflict") {
+		t.Fatalf("exit %d: %s", code, errOut)
 	}
 }

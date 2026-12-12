@@ -12,6 +12,7 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
+	"github.com/jymchng/onlybash/internal/client"
 	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/core"
 	"github.com/jymchng/onlybash/internal/tui"
@@ -37,10 +38,15 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&all, "all", false, "include completed sessions in JSON")
 		fs.StringVar(&cwd, "cwd", "", "list sessions under this path")
 	}
-	var latest, resume bool
+	var latest, resume, background bool
+	var name string
 	var printResult, allowBypass bool
 	var maxCost float64
 	if command != "agents" && command != "attach" {
+		fs.BoolVar(&background, "bg", false, "start the session in the background")
+		fs.BoolVar(&background, "background", false, "start the session in the background")
+		fs.StringVar(&name, "n", "", "session display name")
+		fs.StringVar(&name, "name", "", "session display name")
 		fs.BoolVar(&printResult, "p", false, "print the response and exit")
 		fs.BoolVar(&printResult, "print", false, "print the response and exit")
 		fs.BoolVar(&allowBypass, "allow-dangerously-skip-permissions", false, "offer bypass mode without selecting it")
@@ -89,7 +95,10 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	} else if (latest && resume) || len(rest) > 0 {
 		return usageError(stderr, "chat: unexpected arguments: %v", rest)
 	}
-	if command == "root" && !cf.json {
+	if background && printResult {
+		return fail(stderr, fmt.Errorf("--bg and --print conflict: pass the task as a positional prompt"))
+	}
+	if command == "root" && !cf.json && !background {
 		out, ok := stdout.(*os.File)
 		printResult = printResult || !ok || !terminalFile(out)
 	}
@@ -104,7 +113,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 			return usageError(stderr, "--max-budget-usd requires print mode and a positive finite amount")
 		}
 	}
-	if printResult {
+	if printResult || background {
 		if !terminalFile(os.Stdin) {
 			data, err := io.ReadAll(os.Stdin)
 			if err != nil {
@@ -117,7 +126,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 				prompt += string(data)
 			}
 		}
-		if strings.TrimSpace(prompt) == "" {
+		if printResult && strings.TrimSpace(prompt) == "" {
 			return fail(stderr, fmt.Errorf("input must be provided either through stdin or as a prompt argument when using --print"))
 		}
 	}
@@ -170,12 +179,30 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return fail(stderr, err)
 		}
-		rows := []agentSessionRow{}
-		for _, t := range conversationTasks(tasks, func(dir string) bool {
+		inScope := func(dir string) bool {
 			return cwd == "" || dir == cwd || strings.HasPrefix(dir, strings.TrimSuffix(cwd, string(filepath.Separator))+string(filepath.Separator))
-		}) {
-			if all || !t.State.Terminal() {
-				rows = append(rows, agentSessionRow{t.SessionID, t.AgentID, t.ID, t.State, t.Input})
+		}
+		sessions, err := c.ListSessions(ctx, nil)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		rows := []agentSessionRow{}
+		indexed := make(map[string]bool)
+		titles := make(map[string]string)
+		open := make(map[string]bool)
+		for _, s := range sessions {
+			titles[s.ID] = s.Title
+			open[s.ID] = s.Background
+		}
+		for _, t := range conversationTasks(tasks, inScope) {
+			indexed[t.SessionID] = true
+			if all || !t.State.Terminal() || open[t.SessionID] {
+				rows = append(rows, agentSessionRow{SessionID: t.SessionID, AgentID: t.AgentID, TaskID: t.ID, State: t.State, Input: t.Input, Name: titles[t.SessionID]})
+			}
+		}
+		for _, s := range sessions {
+			if !indexed[s.ID] && inScope(s.Workspace) && (s.Background || all && s.Workspace != "") {
+				rows = append(rows, agentSessionRow{SessionID: s.ID, AgentID: s.AgentID, Name: s.Title})
 			}
 		}
 		if err := json.NewEncoder(stdout).Encode(rows); err != nil {
@@ -221,19 +248,27 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 			return exitOK
 		}
 		sessionID, *agent = selected.ID, selected.AgentID
+		if background {
+			if name == "" {
+				name = selected.Title
+			}
+			if selected.Workspace != "" {
+				ws = selected.Workspace
+			}
+		}
 		tasks, err := c.ListTasks(ctx, map[string]string{"session_id": sessionID})
 		if err != nil {
 			return fail(stderr, err)
 		}
 		for _, t := range tasks {
-			if command == "attach" && t.ParentTaskID == "" && t.Metadata["project_dir"] != "" {
+			if (command == "attach" || background) && t.ParentTaskID == "" && t.Metadata["project_dir"] != "" {
 				ws = t.Metadata["project_dir"]
 			}
 			if t.ParentTaskID == "" && !t.State.Terminal() {
 				activeTask = t.ID
 			}
 		}
-		if activeTask != "" && (cf.json || printResult) {
+		if !background && activeTask != "" && (cf.json || printResult) {
 			return fail(stderr, fmt.Errorf("session %s has an active task", sessionID))
 		}
 	}
@@ -256,12 +291,80 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		}
 		effectiveModel = firstNonEmptyStr(ag.Model, effectiveModel)
 		effectiveProvider = firstNonEmptyStr(ag.Provider, effectiveProvider)
+	} else if background {
+		return fail(stderr, err)
+	}
+
+	if name != "" || background {
+		originalID := sessionID
+		copyActive := background && activeTask != ""
+		if sessionID == "" || copyActive {
+			created, createErr := c.CreateProjectSession(ctx, agentID, ws)
+			if createErr != nil {
+				return fail(stderr, createErr)
+			}
+			sessionID = created.ID
+			if copyActive && len(entries) > 0 {
+				if err := c.PutTranscript(ctx, sessionID, map[string]any{"entries": entries}); err != nil {
+					return fail(stderr, fmt.Errorf("copy transcript to %s: %w", sessionID, err))
+				}
+			}
+		}
+		if background {
+			if err := c.SetSessionBackground(ctx, sessionID, true, name); err != nil {
+				return fail(stderr, fmt.Errorf("background session %s: %w", sessionID, err))
+			}
+		} else if name != "" {
+			if err := c.RenameSession(ctx, sessionID, name); err != nil {
+				return fail(stderr, fmt.Errorf("name session %s: %w", sessionID, err))
+			}
+			attachedName = name
+		}
+		if background {
+			var taskID string
+			execution.Mode, execution.PermissionMode = autonomy, perm
+			if prompt != "" {
+				ref, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{SessionID: sessionID, Input: prompt, Execution: &execution, Metadata: map[string]string{"project_dir": ws, "interactive": "true"}}, "")
+				if err != nil {
+					return fail(stderr, fmt.Errorf("submit to %s: %w", sessionID, err))
+				}
+				taskID = ref.TaskID
+			}
+			if cf.json {
+				result := map[string]string{"session_id": sessionID}
+				if taskID != "" {
+					result["task_id"] = taskID
+				}
+				if name != "" {
+					result["name"] = name
+				}
+				if copyActive {
+					result["copied_from"] = originalID
+				}
+				if err := emitJSON(stdout, result); err != nil {
+					return fail(stderr, err)
+				}
+				return exitOK
+			}
+			if copyActive {
+				fmt.Fprintf(stdout, "Started a copy of the active session %s.\n", originalID)
+			}
+			fmt.Fprintf(stdout, "backgrounded · %s", sessionID)
+			if name != "" {
+				fmt.Fprintf(stdout, " · %s", name)
+			}
+			if prompt == "" {
+				fmt.Fprint(stdout, " (idle — send a prompt to start)")
+			}
+			fmt.Fprintf(stdout, "\n  onlybash attach %s    open in this terminal\n  onlybash agents             list sessions\n", sessionID)
+			return exitOK
+		}
 	}
 
 	opts := tui.Options{
 		ResumeTask:    activeTask,
 		Attached:      command == "attach",
-		AttachedTitle: attachedName,
+		SessionTitle:  attachedName,
 		InitialPrompt: prompt,
 		PrintResult:   printResult,
 		MaxCost:       maxCost,
@@ -299,6 +402,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 }
 
 type agentSessionRow struct {
+	Name      string         `json:"name,omitempty"`
 	SessionID string         `json:"session_id"`
 	AgentID   string         `json:"agent_id"`
 	TaskID    string         `json:"task_id"`

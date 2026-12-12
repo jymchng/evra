@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -228,7 +229,16 @@ func (m model) Init() tea.Cmd {
 	if m.animScheduled {
 		frame = m.animTick()
 	}
-	return tea.Batch(resume, frame, m.loadHub(true), m.loadMentionSources(),
+	var title tea.Cmd
+	if m.opts.SessionTitle != "" {
+		title = tea.SetWindowTitle(strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return -1
+			}
+			return r
+		}, stripANSI(m.opts.SessionTitle)))
+	}
+	return tea.Batch(title, resume, frame, m.loadHub(true), m.loadMentionSources(),
 		m.loadSkills(false), m.loadMCP(false, true), scheduleInbox())
 }
 
@@ -1382,7 +1392,7 @@ func (m model) layout() (string, []footerSpan) {
 		if !m.exitArmed.IsZero() {
 			fs.Hint = m.styles.yellow.Render("Press Ctrl-C again to exit")
 		}
-		title := m.opts.AttachedTitle
+		title := m.opts.SessionTitle
 		if viewed != nil {
 			title = viewed.Brief
 		}

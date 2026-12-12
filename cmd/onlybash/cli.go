@@ -117,6 +117,7 @@ func usage() string {
 
 Usage:
   onlybash [options] [prompt]   Start the TUI (runs a local server if none is reachable)
+  onlybash --bg [-n name] [prompt]  Launch a background session
   onlybash -p [prompt]          Print the response and exit (accepts piped input)
   onlybash --continue            Continue the latest conversation in this directory
   onlybash --resume [session]    Pick a conversation or resume its ID
