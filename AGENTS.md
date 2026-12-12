@@ -37,6 +37,10 @@ Before changing anything, read:
   (✅ / 🚧 / ⏳), as soon as it is given. Record what was done, its evidence
   and what is still open in `PROGRESS.md` whenever a piece of work is
   finished or its state changes. Both are committed with the work.
+* **Record every question and answer in `ANSWERS.md`.** When the project
+  owner asks a question, append it with the date, the question as asked and
+  the answer given (with the files or evidence it rests on), as soon as it is
+  answered. Commit it with the next piece of work.
 * **Respect budgets.** Every model call and tool call must update the resource
   meter and honour cancellation, deadline, token and cost limits.
 

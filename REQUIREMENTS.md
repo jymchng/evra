@@ -111,3 +111,5 @@ Newest additions are at the end of each section.
 | P39 | Remember the last /model selection for new conversations. | ✅ |
 | P40 | Wrap up the background-session work, record a handover in PROGRESS.md, and publish the next patch release. | ✅ |
 | P41 | (2026-12-12) Form the system prompt, the prompts, and the tool and tool-parameter descriptions (P16 first). | ✅ `internal/runtime/prompt_text.go`, `descriptions.go`; `docs/prompts.md`; evidence/95 |
+| P42 | (2026-12-12) Write an ANSWERS.md recording every question and its answer; add the rule to AGENTS.md and CLAUDE.md. | ✅ ANSWERS.md, AGENTS.md, CLAUDE.md |
+| P43 | (2026-12-12) Merge PR #1 (website and documentation). | ✅ merged into dev as `2ee9246` |
