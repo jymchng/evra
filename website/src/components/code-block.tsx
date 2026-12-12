@@ -51,7 +51,10 @@ export function CodeBlock({
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre className="scroll-thin w-full min-w-0 overflow-x-auto px-4 py-4 text-[13px] leading-6">
+      {/* Scrolls horizontally; the padding lives on the scrolling content, so
+          it is visible at both ends instead of only on the left. */}
+      <div className="scroll-thin overflow-x-auto">
+        <pre className="w-max min-w-full px-4 py-4 text-[13px] leading-6">
         <code className="font-mono">
           {code.split("\n").map((line, i) => (
             <span key={i} className="block">
@@ -69,7 +72,8 @@ export function CodeBlock({
             </span>
           ))}
         </code>
-      </pre>
+        </pre>
+      </div>
     </div>
   );
 }

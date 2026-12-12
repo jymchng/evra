@@ -230,9 +230,11 @@ function CodePanel({
           <span className="size-1.5 rounded-full bg-[#d2d2d7]" />
         </div>
       </div>
-      <pre className="scroll-thin w-full min-w-0 overflow-x-auto px-3 py-3 font-mono text-[11.5px] leading-5 text-foreground/85">
-        <code>{code}</code>
-      </pre>
+      <div className="scroll-thin overflow-x-auto">
+        <pre className="w-max min-w-full px-3 py-3 font-mono text-[11.5px] leading-5 text-foreground/85">
+          <code>{code}</code>
+        </pre>
+      </div>
     </div>
   );
 }
