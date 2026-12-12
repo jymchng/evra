@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,6 +56,29 @@ func TestAgentsJSON(t *testing.T) {
 		var rows []agentSessionRow
 		if err := json.Unmarshal(out.Bytes(), &rows); err != nil || len(rows) != tc.want {
 			t.Fatalf("agents returned %s (%v)", out.String(), err)
+		}
+	}
+}
+
+func TestAttachSessionSelectors(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/sessions", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"sessions":[{"session_id":"ses_aaa1","title":"Analysis alpha"},{"session_id":"ses_aaa2","title":"Analysis beta"},{"session_id":"ses_xyz","agent_id":"agt_xyz"}]}`)
+	})
+	mux.HandleFunc("/v1/agents", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"agents":[{"id":"agt_xyz","name":"runner"}]}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	for _, tc := range []struct {
+		query, message string
+		code           int
+	}{
+		{"ses_aaa2", "Session ses_aaa2 · Analysis beta", 0}, {"ALPHA", "Session ses_aaa1", 0}, {"ses_x", "Session ses_xyz", 0}, {"unner", "Session ses_xyz", 0}, {"aaa-no", "no session matching", 1}, {"Analysis", "2 sessions match", 1},
+	} {
+		code, out, errOut := run("--server", srv.URL, "attach", tc.query)
+		if code != tc.code || !strings.Contains(out+errOut, tc.message) {
+			t.Errorf("%s: %d %q %q", tc.query, code, out, errOut)
 		}
 	}
 }

@@ -31,11 +31,13 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 		}
 		return serverEntrypoint(rest)
 	default:
+		if cmd == "attach" && len(rest) == 1 && (rest[0] == "--help" || rest[0] == "-h") {
+			fmt.Fprintln(stdout, "usage: onlybash attach <id|name>\n\nOpen a session by ID or part of its name. Left opens the agents hub. Ctrl+Z detaches.")
+			return exitOK
+		}
 		if h, ok := simpleHelp[cmd]; ok && wantsHelp(rest) {
-			// These take no arguments; --help must not stop or restart
-			// the daemon.
 			fmt.Fprintf(stdout, "usage: onlybash %s\n\n%s\n", cmd, h)
-			return 0
+			return exitOK
 		}
 		if fn, ok := subcommands[cmd]; ok {
 			return fn(rest, stdout, stderr)
@@ -92,7 +94,7 @@ func hoistGlobalFlags(args []string) []string {
 	}
 	// Command words are the leading non-flag tokens (at most two).
 	maxWords := 2
-	if positional[0] == "stop" || positional[0] == "kill" {
+	if positional[0] == "stop" || positional[0] == "kill" || positional[0] == "attach" {
 		maxWords = 1
 	}
 	words := 0
@@ -125,6 +127,7 @@ Commands:
   run        Run a single task and print the result
   chat       Interactive terminal client
   agents     Open the agent hub or list sessions with --json
+  attach ID|NAME  Open a session by ID or part of its display name
   agent      Manage agents (create, list, get, delete)
   task       Manage tasks (submit, get, list, watch, cancel, result)
   session    Manage sessions (create, list, get, close, transcript)

@@ -81,6 +81,9 @@ func selectConversation(ctx context.Context, c *client.Client, ws string, latest
 		return nil, nil, err
 	}
 	tr, err := c.Transcript(ctx, id)
+	if client.IsNotFound(err) {
+		return session, nil, nil
+	} // An idle session has no transcript until its first turn.
 	if err != nil {
 		return nil, nil, err
 	}
@@ -169,4 +172,51 @@ func (p *conversationPicker) View() string {
 	}
 	b.WriteString("\n↑/↓ select · enter resume · esc cancel\n")
 	return b.String()
+}
+
+// resolveAttachment searches across projects, using the same display names as
+// the hub. An exact ID wins even if other sessions have similar names.
+func resolveAttachment(ctx context.Context, c *client.Client, query string) (*core.Session, error) {
+	sessions, err := c.ListSessions(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, session := range sessions {
+		if session.ID == query {
+			return session, nil
+		}
+	}
+	agents, err := c.ListAgents(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]string, len(agents))
+	for _, a := range agents {
+		names[a.ID] = a.Name
+	}
+	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].CreatedAt.After(sessions[j].CreatedAt) })
+	var matches []*core.Session
+	var labels []string
+	for _, s := range sessions {
+		label := firstNonEmptyStr(s.Title, names[s.AgentID], s.AgentID)
+		if strings.HasPrefix(s.ID, query) || strings.Contains(strings.ToLower(label), strings.ToLower(query)) {
+			matches = append(matches, s)
+			labels = append(labels, "  "+s.ID+"  "+label)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return nil, fmt.Errorf("no session matching %q. Run 'onlybash agents' to list sessions", query)
+	case 1:
+		return matches[0], nil
+	default:
+		return nil, fmt.Errorf("%d sessions match %q:\n%s\nUse more of the name, or the id.", len(matches), query, strings.Join(labels, "\n"))
+	}
+}
+
+func attachmentLabel(id, name string) string {
+	if name == "" {
+		return "Session " + id
+	}
+	return "Session " + id + " · " + name
 }

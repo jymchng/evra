@@ -70,9 +70,10 @@ func userShell() string {
 }
 
 // runShell runs command in the user's shell. ctx cancels it (esc, ctrl+c).
-func runShell(ctx context.Context, command string) tea.Cmd {
+func runShell(ctx context.Context, command, directory string) tea.Cmd {
 	return func() tea.Msg {
 		cmd := exec.CommandContext(ctx, userShell(), "-c", command)
+		cmd.Dir = directory
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		cmd.Stdin = nil
@@ -96,7 +97,11 @@ func (m *model) startShell(command string) tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.shellCancel = cancel
 	m.shellRunning = true
-	return runShell(ctx, command)
+	dir := ""
+	if m.opts.Attached && !m.opts.RemoteServer {
+		dir = projectDir(m.opts)
+	}
+	return runShell(ctx, command, dir)
 }
 
 // finishShell renders a command's output and, unless it was interrupted,
