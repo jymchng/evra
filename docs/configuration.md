@@ -307,7 +307,7 @@ Requests then go to `chatgpt.com/backend-api/codex/responses` with
 `store:false`. The access token refreshes itself; a dead refresh token asks you
 to sign in again.
 
-For ChatGPT subscriptions, `/model` uses the signed-in account’s live Codex catalog. It shows selectable models in provider priority order. A new conversation uses the highest-ranked visible model unless you set an explicit default. Two accounts can see different choices.
+For ChatGPT subscriptions, `/model` uses the signed-in account’s live Codex catalog. It shows selectable models in provider priority order. Before you choose a model, a new conversation uses the highest-ranked visible model unless you set an explicit default. Selecting a model in `/model` saves its provider and model together in your user settings for future conversations. Explicit launch flags and higher-priority settings still apply. Two accounts can see different choices.
 
 ## The per-user daemon
 
