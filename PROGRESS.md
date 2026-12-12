@@ -228,3 +228,8 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
   - done since: `--effort` (`evidence/110-effort.txt`, `TestEffortInRequests`).
   - local and portable, to do: `--settings`, `--setting-sources`, `--debug`, `--bare`, `--permission-prompt-tool`.
   - tied to Anthropic's account, cloud or apps, no OnlyBash counterpart: `--chrome`, `--cloud`, `--desktop`, `--teleport`, `--remote-control*`, `--ide`, `--betas`, `--allow-account-switch`, `--from-pr`, `--plugin-url`, `gateway`, `setup-token`, `ultrareview`, `accept-program`.
+
+### 2026-12-12 — v0.8.54 released and installed
+
+- main `0f231f0` → CI cut **v0.8.54**: `--tools`, `--include-partial-messages`, `--replay-user-messages`, `--fork-session`, `--no-session-persistence`, `--effort`, `--disable-slash-commands`, `--mcp-config`/`--strict-mcp-config`, `-w`/`--worktree`, `onlybash doctor`, `onlybash rm`. Every dev merge was green in CI.
+- Installed locally: `onlybash 0.8.54 (commit 0f231f0…)`; the daemon was not running. `onlybash doctor` on the user's home: "No installation issues found." (chatgpt provider, credentials from `onlybash auth login`).
