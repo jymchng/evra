@@ -53,6 +53,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP bool
 	var mcpConfigs stringList
 	var worktree worktreeFlag
+	var settingsArg string
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -74,6 +75,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&replayUser, "replay-user-messages", false, "with stream-json input and output: echo each user message back")
 		fs.BoolVar(&noPersistence, "no-session-persistence", false, "with --print: keep nothing to resume")
 		fs.BoolVar(&forkSession, "fork-session", false, "with --resume or --continue: continue in a new session, leaving the original as it was")
+		fs.StringVar(&settingsArg, "settings", "", "a settings file or JSON string for this conversation: model, provider and permissions (allow, deny, defaultMode, additionalDirectories)")
 		fs.Var(&worktree, "worktree", "work in a new git worktree (.onlybash/worktrees/NAME, branch worktree-NAME); NAME is optional")
 		fs.Var(&worktree, "w", "short for --worktree")
 		fs.Var(&mcpConfigs, "mcp-config", "MCP servers for this conversation: a JSON string or file with {\"mcpServers\": …} (repeatable)")
@@ -228,6 +230,37 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		}
 		if printResult && strings.TrimSpace(prompt) == "" {
 			return fail(stderr, fmt.Errorf("input must be provided either through stdin or as a prompt argument when using --print"))
+		}
+	}
+	if settingsArg != "" {
+		extra, err := config.ParseSettingsArg(settingsArg)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		// Flags win over --settings, as in Claude Code.
+		explicit := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+		if !explicit["model"] && extra.Model != "" {
+			*model = extra.Model
+		}
+		if !explicit["provider"] && extra.Provider != "" {
+			*provider = extra.Provider
+		}
+		if p := extra.Permissions; p != nil {
+			allowedTools = append(allowedTools, p.Allow...)
+			disallowedTools = append(disallowedTools, p.Deny...)
+			if !explicit["permission-mode"] && p.DefaultMode != "" {
+				*permMode = p.DefaultMode
+			}
+			home, _ := os.UserHomeDir()
+			for _, d := range p.AdditionalDirectories {
+				if rest, ok := strings.CutPrefix(d, "~/"); ok && home != "" {
+					d = filepath.Join(home, rest)
+				}
+				if err := addDirs.Set(d); err != nil {
+					return fail(stderr, fmt.Errorf("--settings additionalDirectories: %w", err))
+				}
+			}
 		}
 	}
 	autonomy, err := core.ParseAutonomyMode(*mode)
