@@ -359,3 +359,20 @@ func TestInputIsBottomAnchored(t *testing.T) {
 		t.Fatalf("input frame at line %d: not bottom-anchored enough", ruleIdx)
 	}
 }
+
+// On a narrow terminal the cycling hint goes before anything is cut, so the
+// "← for agents" affordance (a click target) stays whole.
+func TestFooterDropsCycleHintFirst(t *testing.T) {
+	fs := footerState{Running: true}
+	full := footerStatusText(fs)
+	if got := footerLine(fs, 200); got != full {
+		t.Fatalf("wide: %q", got)
+	}
+	got := footerLine(fs, 65)
+	if got != "  ⏵⏵ auto mode on · esc to interrupt · ← for agents" {
+		t.Fatalf("narrow: %q", got)
+	}
+	if col, end := footerAgentsSpan(fs, 65); col < 0 || got[len(got)-len("← for agents"):] != "← for agents" || end-col != 12 {
+		t.Fatalf("span %d-%d", col, end)
+	}
+}

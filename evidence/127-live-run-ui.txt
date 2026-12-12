@@ -1,0 +1,65 @@
+# Live run UI fixes (dev build, gpt-6-luna via localhost:4000, 65x30 tmux)
+
+## 1. /effort typed during a /goal turn runs at once (not queued); footer drops the cycle hint, keeps '← for agents'
+
+● Agent(List and count files)
+  ⎿  Done (2 tool uses · 12.2k tokens · 15s)
+
+❯ /effort
+  ⎿  Effort level: the provider's default. Usage: /effort
+     low|medium|high|xhigh|max
+
+Thought for 22s, ran 1 agent
+
+● The subagent found one file in the workspace root:
+
+  | File | Lines |
+  |---|---:|
+  | `main.go` | 2 |
+
+  It counted newline characters; `main.go` is UTF-8 text.
+
+✻ Brewed for 22s · 10.2k tokens
+
+❯ use more subagents
+
+✽ Herding…
+  ⎿  Tip: Press shift+tab to cycle autonomy modes
+                                            ◎ /goal active (27s)
+─────────────────────────────────────────────────────────────────
+❯
+─────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · esc to interrupt · ← for agents
+
+
+## 2. Focus moved down to the agent list: no reverse-video cursor in the input bar (count of ESC[7m in the styled capture):
+✽ Brewing…
+  ⎿  Tip: /loop runs a prompt on repeat, like checking a deploy o
+─────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+─────────────────────────────────────────────────────────────────
+  ↑/↓ to select
+❯ ● main
+  ◯ sleeper  Bash(sleep 60)                                  24s
+
+reverse-video cells: 0
+
+## 3. Back to the input (esc): cursor drawn again — reverse-video cells: 1
+
+## 4. Queued during a running turn: one block after a blank line, prompts together
+● Bash(sleep 20)
+     (ctrl+b twice to run in background)
+
+❯ /clear
+❯ use more subagents
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+· Simmering… (17s)
+  ⎿  Tip: Ask for a plan first in guided mode to steer smaller mo
+─────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+─────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · esc to interrupt · ← for agents · ↓ to mana…
+  ● main
+  ◯ sleeper  Bash(sleep 60)                                1m00s
+
