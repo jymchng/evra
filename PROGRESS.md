@@ -163,3 +163,4 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - Upgrade both the CLI and daemon for the new session field. An in-memory daemon loses its session index on restart.
 - Full Claude Code parity remains open under P36. The reference inventory is in `research/claude-code-cli/`. A concrete next issue is `onlybash logs <id|name>`, which currently returns the daemon log. Headless output formats, slash commands and animation timing still need comparison.
 - Release verification runs on dev before promotion to main. Main CI tags the patch and publishes the platform archives and checksums. The first dev run timed out in the shell and Docker tests.
+- Published v0.8.50 at main commit `f1d59fc` after dev and main CI passed. GitHub Release contains six platform archives and checksums. Verified the Linux amd64 archive against the published SHA-256 and repeated the named-session tmux test with the extracted binary.
