@@ -46,6 +46,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var systemPrompt, appendSystemPrompt, fallbackModel, jsonSchema string
 	var maxTurns int
 	var allowedTools, disallowedTools toolRuleList
+	var addDirs dirList
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -62,6 +63,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.IntVar(&maxTurns, "max-turns", 0, "with --print: the most model turns")
 		fs.StringVar(&jsonSchema, "json-schema", "", "with --print: a JSON Schema (an object) the result must match")
 		fs.StringVar(&fallbackModel, "fallback-model", "", "models to try, in order, when the model is rate limited or failing (comma separated)")
+		fs.Var(&addDirs, "add-dir", "another folder the file tools may use (repeatable)")
 		for _, n := range []string{"allowed-tools", "allowedTools"} {
 			fs.Var(&allowedTools, n, "permission rules allowed without asking, e.g. \"Bash(git *) Edit\"")
 		}
@@ -422,6 +424,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		MaxTurns:           maxTurns,
 		AllowedTools:       allowedTools,
 		FallbackModel:      fallbackModel,
+		AddDirs:            addDirs,
 		JSONSchema:         jsonSchema,
 		DisallowedTools:    disallowedTools,
 		MaxCost:            maxCost,
@@ -556,4 +559,21 @@ func splitToolRules(v string) []string {
 	}
 	flush()
 	return out
+}
+
+// dirList collects --add-dir values as absolute, existing folders.
+type dirList []string
+
+func (l *dirList) String() string { return strings.Join(*l, " ") }
+
+func (l *dirList) Set(v string) error {
+	abs, err := filepath.Abs(v)
+	if err != nil {
+		return err
+	}
+	if fi, err := os.Stat(abs); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%s is not a folder", v)
+	}
+	*l = append(*l, abs)
+	return nil
 }

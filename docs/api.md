@@ -339,6 +339,10 @@ the output is the compact JSON and `task.completed` carries
 `structured_output`. A text-only answer is sent back with a reminder, at most
 twice.
 
+Task metadata `add_dirs` (absolute folders, one per line) adds folders the
+file tools may use for that task, like `permissions.additionalDirectories`;
+the system prompt names them.
+
 Task metadata `fallback_model` (comma separated) lists models the runtime
 tries, in order, when a turn's model call is rate limited or fails with a
 server error; each switch emits `model.fallback` (`from`, `to`, `error`,

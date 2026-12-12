@@ -46,6 +46,9 @@ type PromptContext struct {
 	GitRepo bool
 	// Now is the turn's time; its date is stated ("zero" omits it).
 	Now time.Time
+	// ExtraDirs are absolute folders outside the workspace the file tools
+	// may use (--add-dir, permissions.additionalDirectories).
+	ExtraDirs []string
 }
 
 // BuildSystemPrompt renders the system prompt. Its sections follow the
@@ -73,7 +76,11 @@ func BuildSystemPrompt(p PromptContext) string {
 
 	b.WriteString("\n## Environment\n")
 	fmt.Fprintf(&b, "Workspace root: %s\n", p.WorkspaceRoot)
-	b.WriteString("Every path passed to a file tool is relative to this root; absolute paths outside it are rejected.\n")
+	if len(p.ExtraDirs) > 0 {
+		fmt.Fprintf(&b, "Paths passed to a file tool are relative to this root, or absolute inside these additional folders: %s. Other absolute paths are rejected.\n", strings.Join(p.ExtraDirs, ", "))
+	} else {
+		b.WriteString("Every path passed to a file tool is relative to this root; absolute paths outside it are rejected.\n")
+	}
 	if p.GitRepo {
 		b.WriteString("The workspace is a git repository.\n")
 	}

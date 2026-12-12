@@ -35,8 +35,9 @@ type Options struct {
 	// AllowedTools and DisallowedTools are permission rules for this
 	// conversation (Claude Code's --allowedTools / --disallowedTools).
 	AllowedTools, DisallowedTools []string
-	FallbackModel                 string // comma-separated models for a failing turn
-	JSONSchema                    string // with PrintResult: the result's JSON Schema (--json-schema)
+	FallbackModel                 string   // comma-separated models for a failing turn
+	AddDirs                       []string // more folders for the file tools (--add-dir)
+	JSONSchema                    string   // with PrintResult: the result's JSON Schema (--json-schema)
 	MaxCost                       float64
 	Attached                      bool // opened with onlybash attach; Ctrl+Z detaches the client
 	SessionTitle                  string

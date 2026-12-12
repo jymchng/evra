@@ -577,6 +577,7 @@ func (e *EngineImpl) baseSystemPrompt(cfg *Config, st *runState, now time.Time) 
 		Model:          agentModel(cfg),
 		GitRepo:        inGitRepo(st.ws.Workspace),
 		Now:            now,
+		ExtraDirs:      cfg.ExtraDirs,
 	})
 	if cfg.Task != nil {
 		// Claude Code's --system-prompt replaces the built prompt and

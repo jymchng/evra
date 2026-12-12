@@ -58,6 +58,9 @@ func taskMetadata(o Options) map[string]string {
 	if o.JSONSchema != "" {
 		md["json_schema"] = o.JSONSchema
 	}
+	if len(o.AddDirs) > 0 {
+		md["add_dirs"] = strings.Join(o.AddDirs, "\n")
+	}
 	if o.FallbackModel != "" {
 		md["fallback_model"] = o.FallbackModel
 	}
