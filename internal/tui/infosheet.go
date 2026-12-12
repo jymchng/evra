@@ -73,7 +73,12 @@ func (m model) renderInfoSheet(width int) string {
 	var b strings.Builder
 	b.WriteString(st.dim.Render(strings.Repeat("▔", max(1, width))) + "\n")
 	if len(s.tabs) == 1 {
-		b.WriteString("  " + st.bold.Render(s.tabs[0]) + "\n\n")
+		title := s.tabs[0]
+		if title == "Goal" && m.goal != nil {
+			b.WriteString("  " + st.bold.Render("Goal "+m.goal.status()) + "\n")
+		} else {
+			b.WriteString("  " + st.bold.Render(title) + "\n\n")
+		}
 	} else {
 		bar := "  " + st.bold.Render("Settings") + "  "
 		for i, t := range s.tabs {
@@ -84,7 +89,7 @@ func (m model) renderInfoSheet(width int) string {
 	var lines []string
 	switch s.tabs[s.tab] {
 	case "Goal":
-		lines = m.goalTab()
+		lines = m.goalTab(width)
 	case "Status":
 		lines = m.statusTab()
 	case "Config":

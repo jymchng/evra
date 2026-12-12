@@ -432,7 +432,7 @@ func TestHubTypingAndShortcuts(t *testing.T) {
 	if m.overlay.input != "fix" || !strings.Contains(m.View(), "❯ fix") {
 		t.Fatalf("typing should fill the new-session prompt, got %q", m.overlay.input)
 	}
-	m = update(t, m, keyMsg("esc"))
+	m = update(t, m, keyMsg("esc"), keyMsg("esc"))
 	if m.overlay == nil || m.overlay.input != "" {
 		t.Fatal("esc should first clear the prompt")
 	}
@@ -627,5 +627,58 @@ func TestHubOpenSurvivesRefresh(t *testing.T) {
 		if m.overlay != nil || m.viewKey != "tsk_selected" || !strings.Contains(m.View(), "selected transcript") {
 			t.Fatalf("%v did not keep the selected session open", key)
 		}
+	}
+}
+
+func TestHubExitAndDraftRecovery(t *testing.T) {
+	m := agentModel()
+	m.overlay = &overlayState{input: "draft"}
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyCtrlJ}, keyMsg("two"))
+	if m.overlay.input != "draft\ntwo" {
+		t.Fatal(m.overlay.input)
+	}
+	m = update(t, m, keyMsg("esc"))
+	if m.overlay.input == "" || !strings.Contains(m.View(), "esc again") {
+		t.Fatal(m.View())
+	}
+	m = update(t, m, keyMsg("esc"), tea.KeyMsg{Type: tea.KeyCtrlY})
+	if m.overlay.input != "draft\ntwo" {
+		t.Fatal("draft not restored")
+	}
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyCtrlC})
+	if m.overlay.input != "" || !strings.Contains(m.View(), "Press Ctrl-C again to exit") {
+		t.Fatal(m.View())
+	}
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatal("second Ctrl+C should exit")
+	}
+	m = update(t, m, exitDisarmMsg{at: m.exitArmed}, tea.KeyMsg{Type: tea.KeyCtrlC})
+	if !strings.Contains(m.View(), "Press Ctrl-C again to exit") {
+		t.Fatal("expired confirmation should rearm")
+	}
+}
+
+func TestHubFindPinGroupAndRemove(t *testing.T) {
+	rows := []hubSession{{SessionID: "one", Directory: "/a", Name: "alpha", State: core.TaskRunning}, {SessionID: "two", Directory: "/b", Name: "beta", State: core.TaskCompleted}}
+	m := update(t, agentModel(), agentHubLoadedMsg{sessions: rows}, tea.KeyMsg{Type: tea.KeyCtrlF}, keyMsg("beta"))
+	if flat := m.overlay.flat(); len(flat) != 1 || flat[0] != 1 {
+		t.Fatal(flat)
+	}
+	m = update(t, m, keyMsg("esc"), tea.KeyMsg{Type: tea.KeyDown, Alt: true}, tea.KeyMsg{Type: tea.KeyCtrlT})
+	if !m.overlay.pinned["two"] || m.overlay.flat()[0] != 1 {
+		t.Fatal("pin or group jump failed")
+	}
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyCtrlS}, agentHubLoadedMsg{sessions: rows, refresh: true})
+	if m.overlay.sel != 0 || !strings.Contains(m.View(), "/a") {
+		t.Fatal(m.View())
+	}
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyCtrlX})
+	if len(m.overlay.flat()) != 2 || !strings.Contains(m.View(), "again to remove") {
+		t.Fatal(m.View())
+	}
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyCtrlX}, agentHubLoadedMsg{sessions: rows, refresh: true})
+	if len(m.overlay.flat()) != 1 {
+		t.Fatal("removed row came back on refresh")
 	}
 }

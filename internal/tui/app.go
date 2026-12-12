@@ -80,13 +80,14 @@ type model struct {
 	showHelp   bool
 
 	// Slash command menu state.
-	menuOpen    bool
-	menuSel     int
-	mentionOpen bool
-	mentionSel  int
-	knownAgents []agentSummary
-	subagents   []subagentEntry
-	overlay     *overlayState // agent hub
+	menuOpen       bool
+	menuSel        int
+	mentionOpen    bool
+	mentionSel     int
+	knownAgents    []agentSummary
+	subagents      []subagentEntry
+	overlay        *overlayState // agent hub
+	hubPreferences hubPreferences
 
 	// Agent UX state (see subagentview.go).
 	rootTasks   []string          // main-conversation task ids, oldest first
@@ -200,7 +201,7 @@ func newModel(o Options) model {
 		m.rootTasks = append(m.rootTasks, o.ResumeTask)
 	}
 	if o.AgentHub {
-		m.overlay = &overlayState{}
+		m.overlay = &overlayState{hubPreferences: m.hubPreferences}
 	}
 	return m
 }
@@ -353,12 +354,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			// As in Claude Code: the first ctrl+c arms exit and says so in
 			// the footer; a second one within exitWindow quits.
-			if !m.exitArmed.IsZero() && time.Since(m.exitArmed) < exitWindow {
-				return m, tea.Quit
-			}
-			m.exitArmed = time.Now()
-			armed := m.exitArmed
-			return m, tea.Tick(exitWindow, func(time.Time) tea.Msg { return exitDisarmMsg{at: armed} })
+			return m, m.confirmExit()
 		case "ctrl+d":
 			if m.input.Value() == "" {
 				return m, tea.Quit
@@ -519,7 +515,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						return m, nil
 					}
 					m.input.Reset()
-					if m.running || m.compacting {
+					if (m.running || m.compacting) && cmd.Name != "/goal" {
 						m.enqueue(cmd.Name)
 						return m, nil
 					}
@@ -529,6 +525,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			text := m.composedInput()
+			if !m.shellMode && m.viewKey == "" && text == "/goal" {
+				m.input.Reset()
+				m.pasteHead = nil
+				return m, m.goalCommand("")
+			}
 			if (m.running || m.compacting) && m.viewKey == "" && text != "" {
 				if m.shellMode {
 					text = "!" + text
@@ -709,11 +710,18 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil // a background count refresh
 		}
 		if m.overlay == nil {
-			m.overlay = &overlayState{}
+			m.overlay = &overlayState{hubPreferences: m.hubPreferences}
 		}
-		m.overlay.sessions, m.overlay.err = msg.sessions, msg.err
-		if n := len(m.overlay.flat()); m.overlay.sel >= n {
-			m.overlay.sel = max(0, n-1)
+		o := m.overlay
+		o.err = msg.err
+		if msg.err == nil {
+			var selected string
+			flat := o.flat()
+			if o.sel < len(flat) {
+				selected = o.sessions[flat[o.sel]].SessionID
+			}
+			o.sessions = msg.sessions
+			o.selectSession(selected)
 		}
 		return m, m.ensurePolling()
 
@@ -792,11 +800,13 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.running {
+			m.pauseGoal()
 			m.finishTurn(nil, nil, msg.err)
 		}
 		return m, nil
 
 	case turnErrMsg:
+		m.pauseGoal()
 		m.running = false
 		m.err = msg.err
 		m.history = append(m.history, m.errorLine(msg.err.Error()))
@@ -839,6 +849,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // startTurn resets per-turn counters.
 func (m *model) startTurn() {
 	m.running = true
+	if m.goal != nil {
+		m.goal.checking = false
+	}
 	m.sendNow = false
 	m.cancelRequested = false
 	m.started = time.Now()
@@ -869,9 +882,7 @@ func (m *model) interrupt() {
 	m.cancel = nil
 	m.running = false
 	m.interrupts++
-	if m.goal != nil {
-		m.goal.paused = true // esc pauses a goal; a message resumes it
-	}
+	m.pauseGoal()
 	m.history = append(m.history, m.styles.yellow.Render("■ interrupted")+"\n\n")
 }
 
@@ -1118,6 +1129,7 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		m.flushNotices()
 		return m, m.fetchResult(ev)
 	case "task.failed":
+		m.pauseGoal()
 		m.flushNotices()
 		msg, _ := ev.Data["error"].(string)
 		m.running = false
@@ -1125,6 +1137,7 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 		m.history = append(m.history, m.errorLine(msg))
 		return m, m.readEvent()
 	case "task.cancelled":
+		m.pauseGoal()
 		m.flushNotices()
 		m.running = false
 		m.closeStream()
@@ -1638,4 +1651,13 @@ func (m *model) flushNotices() {
 	m.openTool = ""
 	m.history = append(m.history, m.heldNotices...)
 	m.heldNotices = nil
+}
+
+func (m *model) confirmExit() tea.Cmd {
+	if !m.exitArmed.IsZero() && time.Since(m.exitArmed) < exitWindow {
+		return tea.Quit
+	}
+	m.exitArmed = time.Now()
+	armed := m.exitArmed
+	return tea.Tick(exitWindow, func(time.Time) tea.Msg { return exitDisarmMsg{at: armed} })
 }

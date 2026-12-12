@@ -1,0 +1,34 @@
+┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬   OnlyBash v0.1.0-dev
+│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤  New sessions: codex-auto-review · /root/python_projects/agt
+└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴   0 awaiting input
+
+  Enter/→ to open · type a task to start a session · esc to exit
+
+  Completed
+❯ ✗ onlybash-cli  please use subagents to study this repository                                     7m41s
+  ✗ agt onlybash  Work toward this goal and stop when it is met: use subagents to give me a thoro… 15m08s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────
+⌕ n:subagents
+─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  enter to open · esc to clear
