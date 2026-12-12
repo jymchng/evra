@@ -1,7 +1,13 @@
 package main
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -57,5 +63,57 @@ func TestInputFormatFlags(t *testing.T) {
 	errb.Reset()
 	if code := launchChat("chat", []string{"-p", "--input-format", "xml", "x"}, &out, &errb); code != exitUsage {
 		t.Fatalf("code %d, stderr %q", code, errb.String())
+	}
+}
+
+func TestDoctorReportsBrokenSettings(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ONLYBASH_HOME", home)
+	t.Setenv("ONLYBASH_PROVIDER", "")
+	if err := os.WriteFile(filepath.Join(home, "settings.json"), []byte(`{"provider":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb strings.Builder
+	if code := runDoctor(nil, &out, &errb); code != exitError {
+		t.Fatalf("exit %d", code)
+	}
+	if got := out.String(); !strings.Contains(got, "settings.json: invalid") || strings.Count(got, "unexpected end of JSON input") != 2 {
+		t.Fatalf("output:\n%s", got)
+	}
+}
+
+func TestRmRefusesWorkingAndRemovesFinished(t *testing.T) {
+	t.Parallel()
+	var state, patched = "RUNNING", ""
+	var mu sync.Mutex
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/sessions", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"sessions":[{"session_id":"ses_9","agent_id":"agt_1","status":"running","background":true,"title":"study"}]}`))
+	})
+	mux.HandleFunc("/v1/tasks", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		_, _ = w.Write([]byte(`{"tasks":[{"task_id":"tsk_9","session_id":"ses_9","agent_id":"agt_1","state":"` + state + `"}]}`))
+	})
+	mux.HandleFunc("/v1/sessions/ses_9", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		patched = r.Method + " " + string(b)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	code, _, errOut := run("rm", "ses_9", "--server", srv.URL)
+	if code != exitError || !strings.Contains(errOut, "still working") {
+		t.Fatalf("working: code %d err %q", code, errOut)
+	}
+	mu.Lock()
+	state = "COMPLETED"
+	mu.Unlock()
+	code, out, errOut := run("rm", "ses_9", "--server", srv.URL)
+	if code != exitOK || !strings.Contains(out, "Removed ses_9") || !strings.Contains(patched, `"background":false`) {
+		t.Fatalf("finished: code %d out %q err %q patched %q", code, out, errOut, patched)
 	}
 }

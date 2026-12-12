@@ -700,3 +700,10 @@ func (c *Comment) UnmarshalJSON(b []byte) error {
 	*c = many
 	return nil
 }
+
+// CheckSettings reports whether data is a valid settings document
+// (`onlybash doctor`).
+func CheckSettings(data []byte) error {
+	var s Settings
+	return decodeSettings(data, &s)
+}

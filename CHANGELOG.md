@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `onlybash doctor` checks the installation, and `onlybash rm` takes a finished background session off the list, as in Claude Code.
+- Global flags after a session id (`onlybash logs ID --server URL`) are read correctly for `rm` and `logs`.
+
 - `--mcp-config` and `--strict-mcp-config` give a conversation its own MCP servers.
 
 - `--disable-slash-commands` turns off the command menu, slash commands and skills.
