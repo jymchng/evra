@@ -1,0 +1,25 @@
+===== /resume
+● Done.
+✻ Brewed for 0s · 12 tokens
+❯ /resume
+  ⎿  Conversations in this project (resume one with /resume <n>):
+      1. first conversation about apples · just now · ses_mxkah2woaf3adeb494e79716
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+===== /resume 1
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+                ── THE BASH-POWERED WORKSPACE ──
+OnlyBash v0.1.0-dev · stub-model
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/resproj
+❯ first conversation about apples
+● Done.
+❯ /resume
+  ⎿  Resumed "first conversation about apples" (ses_mxkah2woaf3adeb494e79716).
+────────────────────────────────────────────────────────────────── first conversation about apples ─
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents

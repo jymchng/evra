@@ -40,6 +40,7 @@ var slashCommands = []slashCommand{
 	{Name: "/context", Description: "Show How Much of the Context Is in Use"},
 	{Name: "/btw", Description: "Ask a Side Question Without Adding It to the Conversation"},
 	{Name: "/recap", Description: "Recap Where This Conversation Stands"},
+	{Name: "/resume", Description: "Resume Another Conversation From This Project"},
 	{Name: "/branch", Description: "Branch the Conversation Into a New Session and Continue There"},
 	{Name: "/diff", Description: "Show the Uncommitted Changes"},
 	{Name: "/init", Description: "Write an AGENTS.md That Describes This Project"},

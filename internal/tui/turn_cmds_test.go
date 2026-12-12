@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestEffortAddDirCopyCommands(t *testing.T) {
@@ -113,5 +114,21 @@ func TestDiffCommand(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestResumedSwitchesConversation(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width = 100
+	m.sessionID, m.answers = "ses_old", []string{"old answer"}
+	m.history = append(m.history, "old turn\n")
+	if got := resumeListText([]resumeRow{{id: "ses_b", title: "Fix the parser", when: time.Now().Add(-5 * time.Minute)}}); !strings.Contains(got, " 1. Fix the parser · 5 minutes ago · ses_b") {
+		t.Fatalf("list: %q", got)
+	}
+	next, _ := m.Update(resumedMsg{command: "/resume 1", id: "ses_b", title: "Fix the parser", entries: []map[string]any{{"role": "user", "content": "parse this"}}})
+	m = next.(model)
+	out := stripANSI(strings.Join(m.history, ""))
+	if m.sessionID != "ses_b" || len(m.answers) != 0 || strings.Contains(out, "old turn") || !strings.Contains(out, `Resumed "Fix the parser"`) {
+		t.Fatalf("session %s, history:\n%s", m.sessionID, out)
 	}
 }
