@@ -237,3 +237,9 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 
 - main `0f231f0` → CI cut **v0.8.54**: `--tools`, `--include-partial-messages`, `--replay-user-messages`, `--fork-session`, `--no-session-persistence`, `--effort`, `--disable-slash-commands`, `--mcp-config`/`--strict-mcp-config`, `-w`/`--worktree`, `onlybash doctor`, `onlybash rm`. Every dev merge was green in CI.
 - Installed locally: `onlybash 0.8.54 (commit 0f231f0…)`; the daemon was not running. `onlybash doctor` on the user's home: "No installation issues found." (chatgpt provider, credentials from `onlybash auth login`).
+
+### 2026-12-12 — v0.8.55 released and installed
+
+- main `afc7284` → CI cut **v0.8.55**: `--settings`, `-d`/`--debug`/`--debug-file`, `--bare`, `--permission-prompt-tool`. All dev merges green in CI.
+- Installed locally (daemon not running): `onlybash 0.8.55`, `onlybash doctor` → "No installation issues found."
+- P36 CLI status: every Claude Code 2.1.346 flag and command that has a local meaning is implemented except `--setting-sources` (open, see above). The rest belong to Anthropic's account, cloud or apps.
