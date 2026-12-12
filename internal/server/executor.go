@@ -231,6 +231,13 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		}
 	}
 	applyPermissionSettings(&cfg)
+	// Claude Code's --add-dir: more folders for this task (absolute paths,
+	// one per line in the metadata add_dirs).
+	for _, d := range strings.Split(task.Metadata["add_dirs"], "\n") {
+		if d = strings.TrimSpace(d); filepath.IsAbs(d) {
+			cfg.ExtraDirs = append(cfg.ExtraDirs, filepath.Clean(d))
+		}
+	}
 
 	// Each run gets its own engine so a delegated child can execute while the
 	// parent is still inside engine.Run: a single shared engine would deadlock

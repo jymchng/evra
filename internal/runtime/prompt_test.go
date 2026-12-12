@@ -259,3 +259,12 @@ func TestPromptSections(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptListsExtraDirs(t *testing.T) {
+	t.Parallel()
+	ctx := promptContext(core.ModeAdaptive)
+	ctx.ExtraDirs = []string{"/srv/shared"}
+	if p := runtime.BuildSystemPrompt(ctx); !strings.Contains(p, "additional folders: /srv/shared") {
+		t.Fatal("extra folder not stated")
+	}
+}

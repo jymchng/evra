@@ -1,0 +1,8 @@
+# --add-dir (P36), gpt-6-luna via localhost:4000, 2026-12-12
+$ onlybash -p "Use the read tool (not bash) on <tmp>/extra/note.txt and tell me the secret word. If the read tool refuses, say REFUSED and quote the error."
+REFUSED — `cannot read "<tmp>/extra/note.txt": path "<tmp>/extra/note.txt" must be relative to the workspace`
+→ exit 0
+$ onlybash -p --add-dir <tmp>/extra "Use the read tool (not bash) on <tmp>/extra/note.txt and tell me the secret word. If the read tool refuses, say REFUSED and quote the error."
+The secret word is **lantern**.
+→ exit 0
+(usage listing follows; exit 2)

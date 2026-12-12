@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--add-dir DIR` lets the file tools use another folder for the conversation, and the system prompt names the folders.
+
 - `onlybash -p --input-format stream-json --output-format stream-json --verbose` reads user messages from stdin, one per line, and runs each as a turn of the same session.
 
 - `onlybash -p --json-schema SCHEMA` returns a result matching the schema, delivered through a `structured_output` tool; JSON output carries `structured_output`, as in Claude Code.

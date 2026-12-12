@@ -209,5 +209,6 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - `--fallback-model` followed: on a rate limit or server error the turn retries on each listed model and emits `model.fallback` (`TestRunFallbackModel`; not shown live: the gateway cannot be made to rate-limit on demand).
 - `--json-schema` followed: a `structured_output` tool with the schema as parameters, a basic schema check, up to two reminders after a text answer; JSON output carries `structured_output` like the reference (`evidence/104-json-schema.txt`, `TestRunStructuredOutput`).
 - `--input-format stream-json` followed: one turn per stdin line in one session, `system`/`init` once, a `result` per turn; requires `--output-format stream-json` like the reference (`evidence/105-input-stream-json.txt`; the reference merged two queued lines into one result, OnlyBash answers each).
-- The headless flags in the handover are done. P36 stays open for the rest of the Claude Code surface: its ~80 slash commands (many are plugins, account or cloud features with no OnlyBash counterpart), `--session-id`, `--add-dir`, animation timing.
+- The headless flags in the handover are done. P36 stays open for the rest of the Claude Code surface: its ~80 slash commands (many are plugins, account or cloud features with no OnlyBash counterpart), `--session-id`, animation timing.
+- `--add-dir` followed: the read is refused without it and works with it; the system prompt names the extra folders (`evidence/106-add-dir.txt`).
 
