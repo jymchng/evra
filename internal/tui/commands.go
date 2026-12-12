@@ -86,6 +86,9 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 			return nil
 		}
 		return m.sideQuestion("/recap", recapPrompt)
+	case "/theme":
+		m.themeCommand(args)
+		return nil
 	case "/rewind", "/checkpoint", "/undo":
 		return m.rewindCommand(args)
 	case "/resume", "/continue":

@@ -1,0 +1,88 @@
+package tui
+
+import (
+	"fmt"
+	"github.com/jymchng/onlybash/internal/config"
+	"strings"
+	"sync/atomic"
+
+	"github.com/charmbracelet/lipgloss"
+)
+
+// palette is a theme's colours for the styles newStyles builds.
+type palette struct{ goal, accent, dim, cyan, green, yellow, red string }
+
+// themes are /theme's choices, named as Claude Code names its own.
+// Daltonized themes swap red and green for orange and blue; ANSI themes
+// use the terminal's own 16 colours.
+var themes = []struct {
+	name, label string
+	p           palette
+}{
+	{"dark", "Dark mode", palette{"12", "205", "241", "37", "42", "214", "203"}},
+	{"light", "Light mode", palette{"25", "162", "244", "30", "28", "130", "160"}},
+	{"dark-daltonized", "Dark mode (colorblind-friendly)", palette{"12", "205", "241", "37", "39", "220", "208"}},
+	{"light-daltonized", "Light mode (colorblind-friendly)", palette{"25", "162", "244", "30", "25", "136", "166"}},
+	{"dark-ansi", "Dark mode (ANSI colors only)", palette{"12", "13", "8", "6", "2", "3", "1"}},
+	{"light-ansi", "Light mode (ANSI colors only)", palette{"4", "5", "8", "6", "2", "3", "1"}},
+}
+
+var activeTheme atomic.Int32 // index into themes
+
+// SetTheme makes name the theme of styles built from now on. It reports
+// whether name is a theme.
+func SetTheme(name string) bool {
+	for i, t := range themes {
+		if t.name == name {
+			activeTheme.Store(int32(i))
+			return true
+		}
+	}
+	return false
+}
+
+// themeName is the active theme's name.
+func themeName() string { return themes[activeTheme.Load()].name }
+
+func themedStyles() styles {
+	p := themes[activeTheme.Load()].p
+	fg := func(c string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(c)) }
+	return styles{
+		goal: fg(p.goal), accent: fg(p.accent), dim: fg(p.dim), body: lipgloss.NewStyle(),
+		cyan: fg(p.cyan), green: fg(p.green), yellow: fg(p.yellow), red: fg(p.red),
+		bold: lipgloss.NewStyle().Bold(true),
+	}
+}
+
+// themeCommand runs /theme [name]: it lists the themes, marking the one in
+// use, or switches to one and saves it as "theme" in the user settings.
+func (m *model) themeCommand(args string) {
+	name := strings.ToLower(strings.TrimSpace(args))
+	command := strings.TrimSpace("/theme " + args)
+	if name == "" {
+		var b strings.Builder
+		b.WriteString("Themes (choose one with /theme <name>):")
+		for _, t := range themes {
+			mark := "  "
+			if t.name == themeName() {
+				mark = "✔ "
+			}
+			fmt.Fprintf(&b, "\n%s%-17s %s", mark, t.name, t.label)
+		}
+		m.sessionReply(command, b.String(), false)
+		return
+	}
+	if !SetTheme(name) {
+		m.sessionReply(command, fmt.Sprintf("Unknown theme %q. /theme lists them.", name), true)
+		return
+	}
+	m.styles = newStyles(m.opts.Plain)
+	text := "Theme set to " + name + "."
+	if err := saveTheme(name); err != nil {
+		text += " Not saved: " + err.Error()
+	}
+	m.sessionReply(command, text, false)
+}
+
+// saveTheme keeps the theme for later sessions.
+var saveTheme = func(name string) error { return config.SetSetting("theme", name) }

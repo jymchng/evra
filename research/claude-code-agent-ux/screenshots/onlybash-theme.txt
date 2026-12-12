@@ -1,0 +1,16 @@
+===== /theme
+❯ /theme
+  ⎿  Themes (choose one with /theme <name>):
+     ✔ dark              Dark mode
+       light             Light mode
+       dark-daltonized   Dark mode (colorblind-friendly)
+       light-daltonized  Light mode (colorblind-friendly)
+       dark-ansi         Dark mode (ANSI colors only)
+       light-ansi        Light mode (ANSI colors only)
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+===== /theme dark-ansi (escape codes of the reply line)
+^[[90m  M-bM-^NM-?  Theme set to dark-ansi.^[[39m
+===== settings.json theme: "theme": "dark-ansi"

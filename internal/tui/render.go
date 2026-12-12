@@ -113,17 +113,7 @@ func newStyles(plain bool) styles {
 		return styles{plain: true, accent: noop, dim: noop, body: noop, cyan: noop,
 			green: noop, yellow: noop, red: noop, bold: noop}
 	}
-	return styles{
-		goal:   lipgloss.NewStyle().Foreground(lipgloss.Color("12")),
-		accent: lipgloss.NewStyle().Foreground(lipgloss.Color("205")),
-		dim:    lipgloss.NewStyle().Foreground(lipgloss.Color("241")),
-		body:   lipgloss.NewStyle(),
-		cyan:   lipgloss.NewStyle().Foreground(lipgloss.Color("37")),
-		green:  lipgloss.NewStyle().Foreground(lipgloss.Color("42")),
-		yellow: lipgloss.NewStyle().Foreground(lipgloss.Color("214")),
-		red:    lipgloss.NewStyle().Foreground(lipgloss.Color("203")),
-		bold:   lipgloss.NewStyle().Bold(true),
-	}
+	return themedStyles()
 }
 
 // logoLines is the "onlyBash" wordmark: box-drawing letters, the capital B
