@@ -124,3 +124,5 @@ the turn summary line (the info sheet shows four decimals).
 - The model sometimes backgrounds subagents it was told to wait for, then
   spawns another agent to fetch their results; to be fixed with the prompt
   work (P16).
+
+Memory integration: promoting the tested feature commit `e5ef3fd` through dev and main (R12).
