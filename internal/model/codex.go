@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 )
 
@@ -308,7 +309,7 @@ func codexModels(ctx context.Context, cfg ProviderConfig) ([]string, error) {
 		return nil, errors.New("not signed in")
 	}
 	c := &Codex{cfg: cfg}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/models?client_version=0.99.0", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/models?client_version=0.177.3", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -325,8 +326,10 @@ func codexModels(ctx context.Context, cfg ProviderConfig) ([]string, error) {
 	}
 	var body struct {
 		Models []struct {
-			Slug string `json:"slug"`
-			ID   string `json:"id"`
+			Visibility string `json:"visibility"`
+			Priority   *int   `json:"priority"`
+			Slug       string `json:"slug"`
+			ID         string `json:"id"`
 		} `json:"models"`
 		Data []struct {
 			ID string `json:"id"`
@@ -335,17 +338,30 @@ func codexModels(ctx context.Context, cfg ProviderConfig) ([]string, error) {
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&body); err != nil {
 		return nil, err
 	}
+	// Lower priorities lead the Codex picker. Retain the response order for
+	// ties and for older catalogues that carry no priorities.
+	sort.SliceStable(body.Models, func(i, j int) bool {
+		a, b := body.Models[i].Priority, body.Models[j].Priority
+		return a != nil && (b == nil || *a < *b)
+	})
 	var ids []string
+	seen := make(map[string]bool)
 	for _, m := range body.Models {
-		if id := firstNonEmptyStr(m.Slug, m.ID); id != "" {
+		id := firstNonEmptyStr(m.Slug, m.ID)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if m.Visibility == "" || m.Visibility == "list" {
 			ids = append(ids, id)
 		}
 	}
 	for _, d := range body.Data {
-		ids = append(ids, d.ID)
+		if d.ID != "" && !seen[d.ID] {
+			ids = append(ids, d.ID)
+			seen[d.ID] = true
+		}
 	}
-	// Keep the backend's order: it is the account's own ranking, and the
-	// first entry becomes the default when none is configured.
 	return ids, nil
 }
 

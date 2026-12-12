@@ -85,3 +85,17 @@ func TestCodexHTTPErrorNamesTheCause(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestCodexPickerVisibilityAndPriority(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" || r.URL.Query().Get("client_version") != "0.177.3" {
+			t.Errorf("unexpected catalogue URL %s", r.URL)
+		}
+		_, _ = io.WriteString(w, `{"models":[{"slug":"internal","visibility":"hide","priority":0},{"id":"legacy"},{"slug":"second","visibility":"list","priority":4},{"slug":"first","visibility":"list","priority":1},{"slug":"tied","priority":4}],"data":[{"id":"internal"},{"id":"first"},{"id":"extra"}]}`)
+	}))
+	defer srv.Close()
+	ids, err := ListModels(context.Background(), ProviderConfig{Name: "chatgpt", Wire: WireCodex, BaseURL: srv.URL, TokenSource: func(context.Context) (string, string, error) { return "token", "account", nil }})
+	if err != nil || strings.Join(ids, ",") != "first,second,tied,legacy,extra" {
+		t.Fatalf("ids %v, err %v", ids, err)
+	}
+}
