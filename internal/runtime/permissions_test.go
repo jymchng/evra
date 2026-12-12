@@ -2,6 +2,7 @@ package runtime_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -205,5 +206,44 @@ func TestPermissionRulesAndDontAsk(t *testing.T) {
 	}
 	if _, n := run(core.PermAcceptEdits, &runtime.PermissionRules{Ask: []string{"Bash(touch *)"}}); n != 1 {
 		t.Fatalf("ask rule: prompts %d", n)
+	}
+}
+
+func TestPermissionPromptTool(t *testing.T) {
+	tr := newTestRun(t,
+		toolTurn(
+			call("c1", "write", map[string]any{"path": "a.txt", "content": "x"}),
+			call("c2", "bash", map[string]any{"command": "touch b.txt && echo made"}),
+		),
+		textTurn("done", model.Usage{InputTokens: 1, OutputTokens: 1}),
+	)
+	tr.cfg.Execution.PermissionMode = core.PermManual
+	tr.cfg.Session = &core.Session{ID: "ses_ppt"}
+	tr.cfg.Modes = runtime.NewModes()
+	tr.cfg.Ask = func(context.Context, []core.Question) (map[string]string, error) {
+		t.Fatal("the user was asked; the prompt tool should answer")
+		return nil, nil
+	}
+	var seen []string
+	tr.cfg.ExternalTools = []runtime.ExternalTool{{
+		Schema: model.ToolSchema{Name: "mcp__perm__approve", Parameters: map[string]any{"type": "object"}},
+		Call: func(_ context.Context, args json.RawMessage) (string, bool, error) {
+			seen = append(seen, string(args))
+			if strings.Contains(string(args), `"tool_name":"Write"`) {
+				return `{"behavior":"allow"}`, false, nil
+			}
+			return `{"behavior":"deny","message":"No shell commands today."}`, false, nil
+		},
+	}}
+	tr.cfg.Task.Metadata = map[string]string{"permission_prompt_tool": "mcp__perm__approve"}
+	if _, err := tr.engine.Run(context.Background(), tr.cfg); err != nil {
+		t.Fatal(err)
+	}
+	results := toolResults(tr.script.requests[1])
+	if len(seen) != 2 || !strings.Contains(seen[1], `"command":"touch b.txt && echo made"`) {
+		t.Fatalf("prompt tool calls: %v", seen)
+	}
+	if !exists(tr, "a.txt") || exists(tr, "b.txt") || !strings.Contains(results[1], "No shell commands today.") {
+		t.Fatalf("results %v", results)
 	}
 }

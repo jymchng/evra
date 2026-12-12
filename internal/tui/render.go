@@ -46,6 +46,7 @@ type Options struct {
 	MCPConfig                     string   // --mcp-config: JSON object of extra MCP servers
 	StrictMCPConfig               bool     // --strict-mcp-config: only the MCPConfig servers
 	Bare                          bool     // --bare: minimal mode
+	PermissionPromptTool          string   // --permission-prompt-tool: MCP tool answering permission prompts
 	ReplayUserMessages            bool     // stream-json input: echo each user line (--replay-user-messages)
 	replay                        map[string]any
 	JSONSchema                    string // with PrintResult: the result's JSON Schema (--json-schema)
