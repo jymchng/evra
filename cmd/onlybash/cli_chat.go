@@ -43,7 +43,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var name string
 	var printResult, allowBypass, verbose bool
 	outputFormat := "text"
-	var systemPrompt, appendSystemPrompt string
+	var systemPrompt, appendSystemPrompt, fallbackModel string
 	var maxTurns int
 	var allowedTools, disallowedTools toolRuleList
 	var maxCost float64
@@ -59,6 +59,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&systemPrompt, "system-prompt", "", "replace OnlyBash's system prompt for this conversation")
 		fs.StringVar(&appendSystemPrompt, "append-system-prompt", "", "add text to the end of the system prompt")
 		fs.IntVar(&maxTurns, "max-turns", 0, "with --print: the most model turns")
+		fs.StringVar(&fallbackModel, "fallback-model", "", "models to try, in order, when the model is rate limited or failing (comma separated)")
 		for _, n := range []string{"allowed-tools", "allowedTools"} {
 			fs.Var(&allowedTools, n, "permission rules allowed without asking, e.g. \"Bash(git *) Edit\"")
 		}
@@ -402,6 +403,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		AppendSystemPrompt: appendSystemPrompt,
 		MaxTurns:           maxTurns,
 		AllowedTools:       allowedTools,
+		FallbackModel:      fallbackModel,
 		DisallowedTools:    disallowedTools,
 		MaxCost:            maxCost,
 		Execution:          execution,

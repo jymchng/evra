@@ -34,6 +34,7 @@ type Options struct {
 	// AllowedTools and DisallowedTools are permission rules for this
 	// conversation (Claude Code's --allowedTools / --disallowedTools).
 	AllowedTools, DisallowedTools []string
+	FallbackModel                 string // comma-separated models for a failing turn
 	MaxCost                       float64
 	Attached                      bool // opened with onlybash attach; Ctrl+Z detaches the client
 	SessionTitle                  string

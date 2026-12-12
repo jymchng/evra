@@ -332,6 +332,20 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 				resp, err = completeCapped(runCtx, cfg.Provider, &req)
 			}
 		}
+		if err != nil && runCtx.Err() == nil && !errors.Is(err, model.ErrInvalidRequest) && !errors.Is(err, model.ErrContextOverflow) {
+			// Claude Code's --fallback-model: when the model is rate limited
+			// or failing, try the next one for this turn.
+			for _, fb := range fallbackModels(&cfg) {
+				if fb == req.Model {
+					continue
+				}
+				e.emit(&cfg, "model.fallback", map[string]any{"from": req.Model, "to": fb, "error": err.Error(), "turn": st.turn})
+				req.Model = fb
+				if resp, err = completeCapped(runCtx, cfg.Provider, &req); err == nil || runCtx.Err() != nil {
+					break
+				}
+			}
+		}
 		if err != nil {
 			if berr := e.interruption(runCtx, st); berr != nil {
 				return finalize(berr)
@@ -561,6 +575,21 @@ func (e *EngineImpl) baseSystemPrompt(cfg *Config, st *runState, now time.Time) 
 		prompt = cfg.Agent.SystemPrompt + "\n\n" + prompt
 	}
 	return prompt
+}
+
+// fallbackModels are the task's fallback models (metadata fallback_model,
+// comma separated: Claude Code's --fallback-model).
+func fallbackModels(cfg *Config) []string {
+	if cfg.Task == nil {
+		return nil
+	}
+	var out []string
+	for _, m := range strings.Split(cfg.Task.Metadata["fallback_model"], ",") {
+		if m = strings.TrimSpace(m); m != "" {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // inGitRepo reports whether dir is inside a git work tree.
