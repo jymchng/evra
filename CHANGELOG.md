@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- A subagent worktree that cannot be created no longer leaves a stray branch behind or reports "branch already exists" instead of the real error.
+
 - `onlybash logs <id|name>` prints that session's recent conversation as plain text, as `claude logs` does; with no session it still prints the daemon log.
 
 - `/rename [name]`, `/export [file]` and `/background` work as Claude Code's: rename the conversation (a name is made from the first prompt when none is given), save it as plain text in the current folder, or send the session to the background and free the terminal.

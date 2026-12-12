@@ -121,9 +121,7 @@ the turn summary line (the info sheet shows four decimals).
 
 - Bing results follow the server's location; set `BRAVE_API_KEY` for good
   search results.
-- The model sometimes backgrounds subagents it was told to wait for, then
-  spawns another agent to fetch their results; to be fixed with the prompt
-  work (P16).
+- ~~The model sometimes backgrounds subagents it was told to wait for~~: with the P16 prompt, a live gpt-6-luna run through localhost:4000 called `task` with `wait: true` and a self-contained input and used the answer (`evidence/100-live-subagent-wait.txt`). One run, so keep watching.
 
 Memory integration: promoting the tested feature commit `e5ef3fd` through dev and main (R12).
 
@@ -189,4 +187,9 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - Claude Code 2.1.346: `claude logs <id|name>` prints a background session's recent terminal output; part of the name works; a missing one says "No session matching 'x'. Run 'claude agents' to list running sessions."
 - OnlyBash sessions have no terminal of their own, so `onlybash logs <id|name>` prints the session's recent conversation as the TUI draws it, without colour (last 16 KiB, whole lines). Selection is the same as `attach` (id, or part of the name; ambiguous names list the matches). With no argument it prints the daemon log, as before.
 - Evidence: `evidence/99-logs-session.txt` (a named background session, a missing name, the daemon log). Unit tests for the tail and the argument check.
+
+## Subagent worktree retry fix
+
+- Found in the live run above: when `git worktree add -b` created the branch but could not create the folder (`.onlybash/worktrees` not writable), every retry failed with "branch already exists", which hid the real error and left a stray `onlybash/agent-*` branch. A failed attempt now prunes and deletes the branch it created, an existing branch is reported up front, and the first error is returned. Regression test `TestWorktreeFailureLeavesNoBranch` fails on the old code and passes now.
+- In this checkout `.onlybash/worktrees` belongs to root, so subagents started by a non-root user work without a worktree (they fall back, as before).
 
