@@ -1,0 +1,377 @@
+# P45: subagent screen vs foreground transcript, gpt-6-luna via localhost:4000, 2026-12-12 (tmux 120x60)
+# Same work for both: ls, wc -l main.go, sleep 30, reply DONE.
+
+## BEFORE (v0.8.58)
+### main agent, finished
+❯ Run these three bash commands, one tool call each: 'ls', then 'wc -l main.go', then 'sleep 30'. Then reply with the
+  single word DONE.
+● Bash(ls)
+  ⎿  main.go
+● Bash(wc -l main.go)
+  ⎿  2 main.go
+● Bash(sleep 30)
+  ⎿  (No output)
+Thought for 38s, listed 1 directory, ran 2 shell commands
+● DONE
+✻ Brewed for 38s · 20.2k tokens
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+### subagent screen, running
+› From main
+❯ Run these three bash commands, one tool call each: 'ls', then 'wc -l main.go', then 'sleep 30'. Then reply with the
+  single word DONE.
+● Bash(ls)
+  ⎿  main.go
+● Bash(wc -l main.go)
+  ⎿  2 main.go
+· Working… (16s)
+  ⎿  Bash(sleep 30)
+### subagent screen, finished
+› From main
+❯ Run these three bash commands, one tool call each: 'ls', then 'wc -l main.go', then 'sleep 30'. Then reply with the
+  single word DONE.
+● Bash(ls)
+  ⎿  main.go
+● Bash(wc -l main.go)
+  ⎿  2 main.go
+● Bash(sleep 30)
+  ⎿  (No output)
+● DONE
+### main agent, running (for comparison)
+❯ Run these three bash commands, one tool call each: 'ls', then 'wc -l main.go', then 'sleep 30'. Then reply with the
+  single word DONE.
+
+● Bash(ls)
+  ⎿  main.go
+
+● Bash(wc -l main.go)
+  ⎿  2 main.go
+
+● Bash(sleep 30)
+     (ctrl+b twice to run in background)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+· Boondoggling… (17s)
+  ⎿  Tip: Press shift+tab to cycle autonomy modes
+
+## AFTER (dev build)
+### main
+❯ Run these three bash commands, one tool call each: 'ls', then 'wc -l main.go', then 'sleep 30'. Then reply with the
+  single word DONE.
+
+● Bash(ls)
+  ⎿  main.go
+
+● Bash(wc -l main.go)
+  ⎿  2 main.go
+
+● Bash(sleep 30)
+  ⎿  (No output)
+Thought for 37s, listed 1 directory, ran 2 shell commands
+
+● DONE
+
+✻ Brewed for 37s · 14.6k tokens
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+### running
+› From main
+
+❯ Run these three bash commands, one tool call each: 'ls', then 'wc -l main.go', then 'sleep 30'. Then reply with the
+  single word DONE.
+
+● Bash(ls)
+  ⎿  main.go
+
+● Bash(wc -l main.go)
+  ⎿  2 main.go
+
+● Bash(sleep 30)
+     (ctrl+b twice to run in background)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✶ Marinating… (16s)
+  ⎿  Tip: Say "fan out subagents" to run work in parallel
+───────────────────────────────────────────────────────────────────────────────────────── Run three requested commands ─
+❯ Message @command-runner…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to stop · ← for agents · ↓ to manage
+  ◯ main
+  ● command-runner  Bash(sleep 30)                                                                                  16s
+### finished
+› From main
+
+❯ Run these three bash commands, one tool call each: 'ls', then 'wc -l main.go', then 'sleep 30'. Then reply with the
+  single word DONE.
+
+● Bash(ls)
+  ⎿  main.go
+
+● Bash(wc -l main.go)
+  ⎿  2 main.go
+
+● Bash(sleep 30)
+  ⎿  (No output)
+Thought for 38s, listed 1 directory, ran 2 shell commands
+
+● DONE
+
+✻ Brewed for 38s · 16.0k tokens
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────── Run three requested commands ─
+❯ Message @command-runner…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents · ↓ to manage
+  ◯ main
+  ● command-runner  Run three requested commands                                                                    38s
+### ctrlb-before
+› From main
+
+❯ Run the bash command 'sleep 60' in the foreground (not in the background), then reply with the single word SLEPT.
+
+● Bash(sleep 60)
+     (ctrl+b twice to run in background)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+* Simmering… (18s)
+  ⎿  Tip: Ask for a plan first in guided mode to steer smaller models
+───────────────────────────────────────────────────────────────────────────────────────── Run foreground sleep command ─
+❯ Message @sleeper…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to stop · ← for agents · ↓ to manage
+  ◯ main
+  ● sleeper  Bash(sleep 60)                                                                                         18s
+### ctrlb-after
+› From main
+
+❯ Run the bash command 'sleep 60' in the foreground (not in the background), then reply with the single word SLEPT.
+
+● Bash(sleep 60)
+  ⎿  Running in the background (↓ to manage)
+Thought for 20s, ran 1 shell command
+
+● I can’t truthfully say SLEPT: the command was backgrounded instead of run in the foreground.
+
+✻ Brewed for 20s · 9.1k tokens
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────── Run foreground sleep command ─
+❯ Message @sleeper…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents · ↓ to manage
+  ◯ main
+  ● sleeper  Run foreground sleep command                                                                           20s
+
+## Byte comparison with ANSI (cat -A diff): finished transcript identical; running transcript identical after normalising the spinner glyph, verb and tip, which rotate.
