@@ -237,3 +237,14 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 
 - main `0f231f0` → CI cut **v0.8.54**: `--tools`, `--include-partial-messages`, `--replay-user-messages`, `--fork-session`, `--no-session-persistence`, `--effort`, `--disable-slash-commands`, `--mcp-config`/`--strict-mcp-config`, `-w`/`--worktree`, `onlybash doctor`, `onlybash rm`. Every dev merge was green in CI.
 - Installed locally: `onlybash 0.8.54 (commit 0f231f0…)`; the daemon was not running. `onlybash doctor` on the user's home: "No installation issues found." (chatgpt provider, credentials from `onlybash auth login`).
+
+### 2026-12-12 — v0.8.55 released and installed
+
+- main `afc7284` → CI cut **v0.8.55**: `--settings`, `-d`/`--debug`/`--debug-file`, `--bare`, `--permission-prompt-tool`. All dev merges green in CI.
+- Installed locally (daemon not running): `onlybash 0.8.55`, `onlybash doctor` → "No installation issues found."
+- P36 CLI status: every Claude Code 2.1.346 flag and command that has a local meaning is implemented except `--setting-sources` (open, see above). The rest belong to Anthropic's account, cloud or apps.
+- Slash commands: `/effort`, `/add-dir`, `/copy` added (reference: `research/claude-code-agent-ux/screenshots/slash-effort-adddir-plan.txt`; OnlyBash: `research/claude-code-agent-ux/screenshots/onlybash-effort-adddir-copy.txt`, `TestEffortAddDirCopyCommands`). Claude Code asks a trust question before `/add-dir` and saves `/effort` as the default for new sessions; OnlyBash adds the folder for the session without asking (it has no folder trust yet, see the open question above) and keeps the effort for the session.
+- Claude Code commands with no OnlyBash counterpart (skills, plugins, account, cloud or app features): /advisor, /artifact-diagramming, /claude-api, /claude-approvals, /code-review, /dataviz, /deep-research, /design*, /fast, /feedback, /ide, /login, /logout, /mobile, /plugin*, /powerup, /radio, /release-notes, /remote-*, /ship-local, /steward, /stickers, /team-onboarding, /ultrareview and similar.
+- `/context` added: a 10×20 grid of the context in use against the autocompact threshold (reference: `research/claude-code-agent-ux/screenshots/slash-context-permissions-doctor.txt`; OnlyBash: `research/claude-code-agent-ux/screenshots/onlybash-context.txt`, `TestContextCommand`). Claude Code also splits the total by category (system prompt, tools, MCP, memory, skills, messages); the TUI only receives the total, so that split is open.
+- `/permissions` added: the mode and the allow/ask/deny rules from the settings files plus this conversation's flags (`TestPermissionsCommand`). Claude Code's is an editable tabbed sheet (Recently blocked, Allow, Ask, Deny, Auto mode, Workspace); OnlyBash prints the rules, and editing stays in the settings files.
+

@@ -1,0 +1,25 @@
+===== typed /eff
+✻ Brewed for 0s · 12 tokens
+❯ /effort  Set the Model's Effort Level
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /eff
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+===== after /effort high, /add-dir /tmp, /copy, /copy 5
+❯ say hi
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+❯ /effort high
+  ⎿  Set effort level to high for this session: careful work on harder problems
+❯ /add-dir /tmp
+  ⎿  Added /tmp as a working directory for this session.
+❯ /copy
+  ⎿  Copied 5 characters to the clipboard.
+❯ /copy 5
+  ⎿  There are only 1 responses.
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+===== next request: reasoning_effort = high · /tmp in system prompt: True

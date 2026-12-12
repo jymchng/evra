@@ -147,6 +147,9 @@ type model struct {
 	pasteHead       []string           // completed lines of a multi-line paste
 	sessionID       string             // conversation session, reused across turns
 	pendingTitle    string             // /rename before the session existed
+	answers         []string           // each turn's final answer, for /copy
+	ctxUsed         int                // context tokens of the last model call, for /context
+	ctxLimit        int                // the autocompact threshold it is measured against
 	backgrounded    *BackgroundedError // set by /background; Run returns it
 	skillList       []skills.Skill     // this project's skills (extensions.go)
 	skillCmds       []slashCommand     // their slash-menu rows
@@ -1211,6 +1214,12 @@ func (m *model) readContext(ev *core.Event) {
 		used, ok = ev.Data["tokens_after"].(float64)
 	}
 	limit, _ := ev.Data["autocompact_tokens"].(float64)
+	if ok {
+		m.ctxUsed = int(used)
+	}
+	if limit > 0 {
+		m.ctxLimit = int(limit)
+	}
 	if ok && limit > 0 {
 		m.ctxPercent = min(100, int(used*100/limit))
 	}
@@ -1253,6 +1262,8 @@ func (m *model) finishTurn(final *core.Event, res *client.TaskResult, err error)
 	}
 	if output == "" {
 		output = "task completed"
+	} else {
+		m.answers = append(m.answers, output) // for /copy
 	}
 	m.sessTurns++
 	m.sessCost += m.cost
