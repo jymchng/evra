@@ -140,3 +140,25 @@ func TestParseCacheStyle(t *testing.T) {
 		t.Error("bogus accepted")
 	}
 }
+
+func TestEffortInRequests(t *testing.T) {
+	t.Parallel()
+	a := &Anthropic{cfg: ProviderConfig{}}
+	raw, _ := json.Marshal(a.buildRequest(Request{Messages: conversation(), Effort: "xhigh"}))
+	if !strings.Contains(string(raw), `"output_config":{"effort":"xhigh"}`) {
+		t.Fatalf("anthropic: %s", raw)
+	}
+	raw, _ = json.Marshal(a.buildRequest(Request{Messages: conversation()}))
+	if strings.Contains(string(raw), "output_config") {
+		t.Fatalf("anthropic without effort: %s", raw)
+	}
+	o := &OpenAI{cfg: ProviderConfig{}}
+	raw, _ = json.Marshal(o.buildRequest(Request{Messages: conversation(), Effort: "max"}))
+	if !strings.Contains(string(raw), `"reasoning_effort":"high"`) {
+		t.Fatalf("openai: %s", raw)
+	}
+	raw, _ = json.Marshal(o.buildRequest(Request{Messages: conversation(), Effort: "low"}))
+	if !strings.Contains(string(raw), `"reasoning_effort":"low"`) {
+		t.Fatalf("openai low: %s", raw)
+	}
+}

@@ -42,6 +42,8 @@ type anthropicRequest struct {
 	Temperature float64            `json:"temperature,omitempty"`
 	StopSeqs    []string           `json:"stop_sequences,omitempty"`
 	Stream      bool               `json:"stream,omitempty"`
+	// OutputConfig carries effort (output_config.effort).
+	OutputConfig map[string]any `json:"output_config,omitempty"`
 }
 
 // anthropicSystem is one system prompt block. Marking the final block with
@@ -186,6 +188,9 @@ func (a *Anthropic) buildRequest(req Request) anthropicRequest {
 		MaxTokens:   maxTokens,
 		Temperature: req.Temperature,
 		StopSeqs:    req.Stop,
+	}
+	if req.Effort != "" {
+		out.OutputConfig = map[string]any{"effort": req.Effort}
 	}
 	// Breakpoints follow Claude Code: the system prompt and the tool block
 	// are stable for a conversation, and the newest messages move the

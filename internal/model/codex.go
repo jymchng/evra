@@ -98,6 +98,9 @@ func (c *Codex) Complete(ctx context.Context, req Request) (*Response, error) {
 		"tool_choice":         "auto",
 		"parallel_tool_calls": false,
 	}
+	if e := OpenAIEffort(req.Effort); e != "" {
+		body["reasoning"] = map[string]any{"effort": e}
+	}
 	if k := req.Cache.Key; k != "" && !req.Cache.Disabled && c.cfg.PromptCache != CacheOff {
 		// As the Codex CLI does: one key per conversation keeps its turns on
 		// the same prompt cache.

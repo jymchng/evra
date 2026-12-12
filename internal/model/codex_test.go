@@ -31,7 +31,7 @@ func TestCodexStreamWithoutContentType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := p.Complete(context.Background(), Request{System: "be brief",
+	resp, err := p.Complete(context.Background(), Request{System: "be brief", Effort: "medium",
 		Messages: []Message{{Role: RoleUser, Content: "hi"}},
 		Tools:    []ToolSchema{{Name: "bash", Parameters: map[string]any{"type": "object"}}}})
 	if err != nil {
@@ -40,6 +40,9 @@ func TestCodexStreamWithoutContentType(t *testing.T) {
 	if resp.Message.Content != "Hello" || len(resp.Message.ToolCalls) != 1 || resp.Message.ToolCalls[0].ID != "c1" ||
 		resp.Usage.InputTokens != 7 || resp.StopReason != "tool_use" {
 		t.Fatalf("resp = %+v", resp)
+	}
+	if r, _ := got["reasoning"].(map[string]any); r["effort"] != "medium" {
+		t.Fatalf("reasoning = %v", got["reasoning"])
 	}
 	if got["store"] != false || got["stream"] != true || got["instructions"] != "be brief" {
 		t.Fatalf("body = %v", got)
