@@ -5,8 +5,8 @@ permission modes and prompts. ✅ done · 🚧 in progress · ⏳ queued.
 Requirement ids refer to [REQUIREMENTS.md](REQUIREMENTS.md).
 
 Work order: ~~SendMessage~~ → ~~permission modes~~ → ~~Claude Code
-settings and env-var parity, `config init`~~ → /background, /rename,
-/export → ~~memory~~ → ~~system prompt, prompts, tool and parameter
+settings and env-var parity, `config init`~~ → ~~/background, /rename,
+/export~~ → ~~memory~~ → ~~system prompt, prompts, tool and parameter
 descriptions~~.
 
 ## Tools
@@ -38,9 +38,9 @@ descriptions~~.
 | /memory | ✅ view and edit instructions and learned project notes, toggle auto memory (P20) |
 | /usage | ✅ |
 | /goal | ✅ |
-| /background | ⏳ same as ← (T24) |
-| /rename | ⏳ renames the session (T24) |
-| /export | ⏳ conversation as .txt (T24) |
+| /background | ✅ keeps the session in the hub and frees the terminal; `onlybash attach <id>` reopens it (T24) |
+| /rename | ✅ `/rename [name]`; a name from the first prompt when none is given (T24) |
+| /export | ✅ `/export [file]`: plain text in the current folder (T24) |
 
 ## Permission modes (shift+tab cycles) — P14
 
@@ -171,4 +171,11 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - The model is told the permission mode in force (plan mode says to present changes with `exit_plan_mode`), the platform, date, model and whether the workspace is a git repository.
 - Every tool and parameter description was rewritten in Claude Code style (`internal/runtime/descriptions.go` and the tool files). The `task` description and the tool-use section say to wait for a subagent whose answer is needed and never to start another agent to fetch a background one's result: the known issue below, not yet confirmed with a live model.
 - Evidence: `evidence/95-system-prompt.txt`, the system prompt (1,330 words) and 12 tool schemas captured from a headless `onlybash -p` run against a local request-recording stub. Runtime tests (including the no-workflow phrase ban) pass; `docs/prompts.md` documents every prompt.
+
+## /rename, /export, /background (T24)
+
+- Studied in Claude Code 2.1.346 in tmux (`research/claude-code-agent-ux/screenshots/rename-export.txt`): `/rename` with no conversation says "Couldn't generate a name: no conversation yet. Usage: /rename <name>"; a renamed session shows its name on the input rule; `/export` offers clipboard or file and saves `conversation-<date>-<time>.txt` in the current folder, or the named file directly; `/background` with no conversation says "Nothing to background yet. Send a message first." and otherwise hands the session to the background service and frees the terminal. The same run returned a model response through the localhost:4000 gateway (P27).
+- OnlyBash (`internal/tui/session_cmds.go`): the same messages and layout. `/rename` without a name uses the first prompt instead of asking a model; a name given before the session exists is saved when it starts. `/export` writes the file directly (no clipboard choice). `/background` marks the session as background and exits; the CLI prints how to reattach.
+- Evidence: `evidence/96-rename-export.txt` and `evidence/97-background.txt` (tmux with a stub provider in an isolated home: rename, export, background, reattach from another folder by id, background again). Race tests for the TUI and CLI pass.
+- Open: the export dialog's clipboard option; a model-generated name for `/rename`.
 
