@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 
@@ -1486,7 +1485,7 @@ func (m model) liveView() string {
 }
 
 // Run starts the interactive client. It returns when the user exits or the
-// context ends. When output is not a TTY (or NO_COLOR is set) it falls back to
+// context ends. When output is not a TTY it falls back to
 // the plain line renderer and reads one task from stdin.
 func Run(ctx context.Context, opts Options) error {
 	if opts.Out == nil {
@@ -1497,11 +1496,10 @@ func Run(ctx context.Context, opts Options) error {
 	}
 
 	if opts.AgentHub {
-		out, ok := opts.Out.(*os.File)
-		if !ok || !isTTY(out) {
+		if !isTTY(opts.Out) {
 			return fmt.Errorf("onlybash agents needs a terminal; use --json for scripting")
 		}
-	} else if opts.PrintResult || opts.Plain || plainForced(opts.Out) {
+	} else if opts.PrintResult || opts.Plain || !isTTY(opts.Out) {
 		return runPlain(ctx, opts)
 	}
 

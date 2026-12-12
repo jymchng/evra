@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/term"
 
 	"github.com/jymchng/onlybash/internal/client"
 	"github.com/jymchng/onlybash/internal/core"
@@ -54,23 +55,14 @@ type Options struct {
 }
 
 // isTTY reports whether f is a terminal.
-func isTTY(f *os.File) bool {
-	fi, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return fi.Mode()&os.ModeCharDevice != 0
+func isTTY(out io.Writer) bool {
+	file, ok := out.(*os.File)
+	return ok && file != nil && term.IsTerminal(file.Fd())
 }
 
-// plainForced decides the plain-text mode from the environment.
+// plainForced controls styling independently of interactive input.
 func plainForced(out io.Writer) bool {
-	if os.Getenv("NO_COLOR") != "" {
-		return true
-	}
-	if f, ok := out.(*os.File); ok {
-		return !isTTY(f)
-	}
-	return false
+	return os.Getenv("NO_COLOR") != "" || !isTTY(out)
 }
 
 // styles holds the colour palette from docs/tui.md.
