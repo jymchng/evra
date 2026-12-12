@@ -61,6 +61,7 @@ type hubSession struct {
 	Current    bool
 	Tasks      int
 	Title      string // the session's own name (ctrl+r)
+	Error      string // why the newest task failed
 }
 
 func (h hubSession) group() string {
@@ -106,7 +107,7 @@ func fetchHubSessions(ctx context.Context, c *client.Client, current string, nam
 		h.Tasks++
 		h.Directory = t.Metadata["project_dir"]
 		// ListTasks is oldest-first, so the last task seen is the newest.
-		h.TaskID, h.State, h.Brief = t.ID, t.State, previewOneLine(t.Input)
+		h.TaskID, h.State, h.Brief, h.Error = t.ID, t.State, previewOneLine(t.Input), t.Error
 		h.Started = t.CreatedAt
 		if t.StartedAt != nil {
 			h.Started = *t.StartedAt
@@ -467,7 +468,7 @@ func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		e := subagentEntry{
 			Directory: h.Directory, TaskID: h.TaskID, AgentID: h.AgentID, Name: hubDisplayName(h), SessionID: h.SessionID,
-			Brief: h.Brief, State: h.State, Started: h.Started, Finished: h.Finished,
+			Brief: h.Brief, State: h.State, Started: h.Started, Finished: h.Finished, Error: h.Error,
 		}
 		if e.Name == "" {
 			e.Name = h.AgentID
@@ -511,12 +512,12 @@ func (m *model) startHubSession(text string) tea.Cmd {
 	if c == nil || m.opts.AgentID == "" {
 		return nil
 	}
-	agentID, mode, meta := m.opts.AgentID, m.opts.Mode, taskMetadata(m.opts)
+	agentID, execution, meta := m.opts.AgentID, m.opts.turnExecution(), taskMetadata(m.opts)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if _, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
-			Input: text, Execution: &core.ExecutionConfig{Mode: mode, PermissionMode: m.opts.Permission}, Metadata: meta,
+			Input: text, Execution: &execution, Metadata: meta,
 		}, ""); err != nil {
 			return agentActionMsg{what: "start", err: err}
 		}
@@ -854,12 +855,12 @@ func (m *model) replyToSession(h hubSession, text string) tea.Cmd {
 	if h.Directory != "" {
 		o.Workspace = h.Directory
 	}
-	mode, meta := o.Mode, taskMetadata(o)
+	execution, meta := o.turnExecution(), taskMetadata(o)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if _, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
-			Input: text, SessionID: h.SessionID, Execution: &core.ExecutionConfig{Mode: mode, PermissionMode: m.opts.Permission}, Metadata: meta,
+			Input: text, SessionID: h.SessionID, Execution: &execution, Metadata: meta,
 		}, ""); err != nil {
 			return agentActionMsg{key: h.SessionID, what: "reply", err: err}
 		}

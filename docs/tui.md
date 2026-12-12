@@ -22,6 +22,11 @@ continues in a copy of the conversation and names the original to resume.
 as JSON on stdin (`session_id`, `cwd`, `model`, `workspace`, `version`,
 `cost`, `context_window`, `permission_mode`) and the first line it prints
 shows under the footer, refreshed at start and after each turn.
+`/plan` turns on plan mode (text after it is sent as a prompt in plan mode)
+and, when already on, shows the latest plan the agent proposed. `/color`
+colours the prompt bar for this session. `/tasks` lists background shells
+and subagents. `/reload-skills` refetches skills. `/doctor` runs
+`onlybash doctor` and prints its report under the command.
 `/keybindings` creates `~/.onlybash/keybindings.json` (`{"bindings":
 {"ctrl+g": "submit", "ctrl+l": "none"}}`) and reloads it. A binding maps a
 key to an action (submit, interrupt, cycle-mode, help, exit, expand,

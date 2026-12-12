@@ -49,6 +49,7 @@ type Options struct {
 	PermissionPromptTool          string   // --permission-prompt-tool: MCP tool answering permission prompts
 	SettingSources                string   // --setting-sources: user,project,local
 	StatusLineCommand             string   // statusLine setting: its output shows under the footer
+	PromptColor                   string   // /color: the prompt bar's ANSI colour ("" dim)
 	ReplayUserMessages            bool     // stream-json input: echo each user line (--replay-user-messages)
 	replay                        map[string]any
 	JSONSchema                    string // with PrintResult: the result's JSON Schema (--json-schema)
@@ -542,7 +543,8 @@ func renderInputFrame(o Options, lines []string, width int, fs footerState, titl
 		lines = []string{""}
 	}
 	rule := titledRule(o, width, "")
-	b.WriteString(st.dim.Render(titledRule(o, width, title)) + "\n")
+	rs := promptRuleStyle(o, st)
+	b.WriteString(rs.Render(titledRule(o, width, title)) + "\n")
 	for i, line := range lines {
 		if o.Plain {
 			line = stripANSI(line)
@@ -553,7 +555,7 @@ func renderInputFrame(o Options, lines []string, width int, fs footerState, titl
 		}
 		b.WriteString(line + "\n")
 	}
-	b.WriteString(st.dim.Render(rule) + "\n")
+	b.WriteString(rs.Render(rule) + "\n")
 	if fs.Shortcuts != "" {
 		b.WriteString(fs.Shortcuts)
 	} else {

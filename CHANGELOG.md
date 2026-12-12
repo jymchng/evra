@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `/plan`, `/color`, `/tasks`, `/reload-skills` and `/doctor`, as in Claude Code.
+- Fixed: a task started from the agents hub (or a reply sent there) ran without the conversation's execution settings (model, effort, budgets); a failed hub session showed "✗ Failed:" with no reason.
 - `/keybindings` and `~/.onlybash/keybindings.json`: rebind TUI keys to actions or other keys, or disable them with `"none"`.
 - **Website (`website/`).** A Next.js marketing site for OnlyBash: landing
   page, docs, contact (Telegram), terms and privacy, with light/dark themes,

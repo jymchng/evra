@@ -104,7 +104,11 @@ func (m model) agentViewBody(width int) string {
 			b.WriteString(st.dim.Render("  ⎿  "+e.Activity) + "\n")
 		}
 	} else if e.State == core.TaskFailed {
-		b.WriteString("\n" + st.red.Render("✗ Failed: "+previewOneLine(e.Error)) + "\n")
+		reason := previewOneLine(e.Error)
+		if reason == "" {
+			reason = "no reason recorded (onlybash logs " + firstNonEmptyStr(e.SessionID, e.TaskID) + ")"
+		}
+		b.WriteString("\n" + st.red.Render("✗ Failed: "+reason) + "\n")
 	} else if e.State == core.TaskCancelled {
 		b.WriteString("\n" + st.yellow.Render("■ Stopped") + "\n")
 	}

@@ -50,3 +50,16 @@ only), and `mcp__<server>__<tool>` for connected MCP servers.
 Source: `internal/tui/slash.go`, `docs/reference.md` ("Slash commands",
 "Tools"). Being added next: `/plan`, `/color`, `/doctor`, `/reload-skills`,
 `/tasks`.
+
+## 2026-12-12 — "Why typing a task in agents hub then entering the newly created session shows this" (✗ Failed: with no reason)
+
+Two bugs. The hub started (and replied to) sessions with only the autonomy
+mode and permission mode, dropping the rest of the conversation's execution
+settings (model, effort, budgets) that a normal prompt sends, so the task
+could run with the daemon's defaults and fail where a normal prompt works.
+And the hub's session record did not carry the task's error, so the opened
+view printed "✗ Failed:" with nothing after it. Both are fixed on dev
+(`internal/tui/agents_hub.go`, `TestHubFailedSessionShowsReason`); a failure
+now shows its reason. The exact error from your run could not be read
+(the daemon runs as root), so if it still fails after updating, the message
+will now say why.

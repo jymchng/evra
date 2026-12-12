@@ -106,6 +106,11 @@ Type `/` in the TUI to filter them; skills appear in the same menu as
 | `/permissions [allow\|ask\|deny\|remove <rule> [--user]]` | The permission mode and the rules in effect; with a verb, add or remove a rule in `.onlybash/settings.local.json` (`--user`: user settings) |
 | `/btw <question>` | Ask aside: answered from a copy of the conversation without tools, and not added to it |
 | `/recap` | A one- or two-sentence recap of where the conversation stands (not added to it) |
+| `/plan [prompt]` | Turn on plan mode (and send the prompt in it), or show the agent's latest plan |
+| `/tasks` | This session's background shells and subagents, running and earlier |
+| `/reload-skills` | Fetch the skills again and say which were added or removed |
+| `/doctor` | Run `onlybash doctor` and show its report |
+| `/color [name\|default]` | The prompt bar's colour for this session (red, blue, green, yellow, purple, orange, pink, cyan; none: random) |
 | `/keybindings` | Create `~/.onlybash/keybindings.json` if missing, reload it and list the bindings and actions |
 | `/statusline [command\|off]` | Show, set or remove the status line command (setting `statusLine`) |
 | `/theme [name]` | List the colour themes or switch (dark, light, dark-daltonized, light-daltonized, dark-ansi, light-ansi); saved as `theme` in user settings |
