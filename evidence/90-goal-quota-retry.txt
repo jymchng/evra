@@ -1,0 +1,27 @@
+┌─┐┌┐┌┬  ┬ ┬╔╗ ┌─┐┌─┐┬ ┬   OnlyBash v0.1.0-dev
+│ ││││││  └┬┘╠╩╗├─┤└─┐├─┤  codex-auto-review
+└─┘┘└┘┴─┘ ┴ ╚═╝┴ ┴└─┘┴ ┴   /root/python_projects/agt
+
+❯ /goal please use subagents to study this repo
+  ⎿  Goal set: please use subagents to study this repo
+
+✗ runtime: model turn 1: chatgpt: HTTP 429 usage_limit_reached:
+  The usage limit has been reached
+
+❯ hi
+
+✗ runtime: model turn 1: chatgpt: HTTP 429 usage_limit_reached:
+  The usage limit has been reached
+
+
+
+
+
+
+
+
+                                                  ◎ /goal paused
+─────────────────────────────────────────────────────────────────
+❯ Send a message to resume
+─────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
