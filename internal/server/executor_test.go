@@ -239,3 +239,31 @@ func (blockingProvider) Complete(ctx context.Context, req model.Request) (*model
 }
 
 var _ = runtime.ErrCancelled
+
+// TestExecutorNoSessionPersistence deletes the session and its folder after
+// the run (--no-session-persistence).
+func TestExecutorNoSessionPersistence(t *testing.T) {
+	srv, exec := executorHarness(t, []model.FakeTurn{{Text: "ok"}})
+	_, task := seedAgentAndTask(t, srv, "throwaway")
+	task.Metadata = map[string]string{"no_session_persistence": "true"}
+	task.Version++
+	if err := srv.Store.UpdateTask(context.Background(), task, task.Version-1); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Run(context.Background(), task.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := waitTask(t, srv, task.ID)
+	dataDir, _ := srv.DataDir()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		_, err := srv.Store.GetSession(context.Background(), got.SessionID)
+		if err != nil && !fileExists(filepath.Join(dataDir, "sessions", got.SessionID)) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("session %s kept (err %v)", got.SessionID, err)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}

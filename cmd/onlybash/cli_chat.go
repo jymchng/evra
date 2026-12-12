@@ -49,7 +49,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var allowedTools, disallowedTools toolRuleList
 	var addDirs dirList
 	var toolsFlag optionalString
-	var partialMessages, replayUser bool
+	var partialMessages, replayUser, noPersistence, forkSession bool
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -69,6 +69,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&newSessionID, "session-id", "", "use this UUID as the new conversation's session id")
 		fs.BoolVar(&partialMessages, "include-partial-messages", false, "with --print --output-format=stream-json: also print text as it arrives")
 		fs.BoolVar(&replayUser, "replay-user-messages", false, "with stream-json input and output: echo each user message back")
+		fs.BoolVar(&noPersistence, "no-session-persistence", false, "with --print: keep nothing to resume")
+		fs.BoolVar(&forkSession, "fork-session", false, "with --resume or --continue: continue in a new session, leaving the original as it was")
 		fs.Var(&toolsFlag, "tools", `built-in tools to offer: "" for none, "default" for all, or names (e.g. "Bash,Edit,Read")`)
 		fs.Var(&addDirs, "add-dir", "another folder the file tools may use (repeatable)")
 		for _, n := range []string{"allowed-tools", "allowedTools"} {
@@ -370,6 +372,18 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		}
 		sessionID = newSessionID
 	}
+	if forkSession && sessionID != "" && command != "attach" {
+		created, err := c.CreateProjectSession(ctx, agentID, ws)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		if len(entries) > 0 {
+			if err := c.PutTranscript(ctx, created.ID, map[string]any{"entries": entries}); err != nil {
+				return fail(stderr, fmt.Errorf("fork %s: %w", sessionID, err))
+			}
+		}
+		sessionID, activeTask = created.ID, ""
+	}
 	if name != "" || background {
 		originalID := sessionID
 		copyActive := background && activeTask != ""
@@ -451,6 +465,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		FallbackModel:      fallbackModel,
 		AddDirs:            addDirs,
 		Tools:              toolsFlag.metadata(),
+		NoPersistence:      noPersistence && printResult,
 		PartialMessages:    partialMessages,
 		ReplayUserMessages: replayUser,
 		NewSession:         newSessionID != "",

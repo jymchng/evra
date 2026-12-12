@@ -59,6 +59,8 @@ Accepted by `onlybash` and `onlybash chat`:
 | `--tools LIST` | Built-in tools to offer: `""` for none, `default` for all, or names (`Bash,Edit,Read`); MCP tools stay |
 | `--include-partial-messages` | With `-p --output-format stream-json`: also print text as `stream_event` objects (`message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_stop`) |
 | `--replay-user-messages` | With stream-json input and output: echo each user line back with `isReplay: true` |
+| `--fork-session` | With `--resume`/`--continue`: continue in a new session with a copy of the conversation; the original is left as it was |
+| `--no-session-persistence` | With `-p`: the daemon deletes the session and its folder after the run, so it can't be resumed |
 | `--session-id UUID` | Start the conversation under this session id (a UUID not in use) |
 | `--add-dir DIR` | Another folder the file tools may use (repeatable), as `permissions.additionalDirectories` |
 | `--fallback-model MODELS` | Models to try in order (comma separated) when a turn's model is rate limited or failing |

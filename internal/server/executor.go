@@ -149,6 +149,10 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 		return
 	}
 
+	if depth == 0 && task.Metadata["no_session_persistence"] == "true" {
+		// Claude Code's --no-session-persistence: nothing is kept to resume.
+		defer e.forgetSession(ctx, session)
+	}
 	if err := e.transition(ctx, task, core.TaskRunning); err != nil {
 		e.fail(ctx, task, err)
 		e.report(out, "", err)
@@ -484,6 +488,18 @@ func (e *Executor) releaseSession(ctx context.Context, sess *core.Session) {
 	ctx = context.WithoutCancel(ctx)
 	if e.srv.Fabric != nil {
 		_ = e.srv.Fabric.Registry().Unregister(ctx, sess.ID)
+	}
+}
+
+// forgetSession deletes a session record and its folder (transcript,
+// scratch workspace, memory), so it can't be listed or resumed.
+func (e *Executor) forgetSession(ctx context.Context, sess *core.Session) {
+	ctx = context.WithoutCancel(ctx)
+	if err := e.srv.Store.DeleteSession(ctx, sess.ID); err != nil {
+		slog.Warn("forget session", "session_id", sess.ID, "err", err)
+	}
+	if root, err := e.srv.DataDir(); err == nil && sess.ID != "" {
+		_ = os.RemoveAll(filepath.Join(root, "sessions", sess.ID))
 	}
 }
 
