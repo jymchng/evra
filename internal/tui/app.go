@@ -373,7 +373,12 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.bgFocus = false
 			}
 		}
-		if msg.String() == "ctrl+b" && m.running && m.fgShell != "" {
+		if msg.String() == "ctrl+b" && m.viewKey != "" {
+			// The screen shows the viewed agent: ctrl+b acts on its shell.
+			if e := m.viewedEntry(); e != nil && e.live() && e.openFg {
+				return m, m.backgroundAgentShell(*e)
+			}
+		} else if msg.String() == "ctrl+b" && m.running && m.fgShell != "" {
 			return m, m.backgroundNow()
 		}
 		if m.panelFocus {
@@ -719,7 +724,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.loadHub(true)
 		}
 		cmds := []tea.Cmd{agentPollTick(), m.loadSubagents(), m.loadHub(true)}
-		if e := m.viewedEntry(); e != nil && (e.live() || m.view == nil || m.view.loading) {
+		if e := m.viewedEntry(); e != nil && (e.live() || m.view == nil || m.view.loading || m.view.stale()) {
 			cmds = append(cmds, m.loadView())
 		}
 		return m, tea.Batch(cmds...)
@@ -733,6 +738,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.view.err = msg.err
 			if msg.err == nil {
 				m.view.entries = msg.entries
+				m.view.turns = msg.turns
 				if e := m.viewEntry; msg.done != nil && e != nil && e.Resumed == msg.resumed {
 					e.Resumed = ""
 					e.State, e.Error = msg.done.State, msg.done.Error
@@ -1536,6 +1542,10 @@ func (m model) layout() (string, []footerSpan) {
 	}
 	if m.viewKey == "" && m.animationVisible() {
 		status := m.liveView()
+		spans = shiftSpans(spans, strings.Count(status, "\n"))
+		return m.layoutBottom(status+bottom.String(), spans)
+	}
+	if status := m.agentLiveStatus(); m.viewKey != "" && status != "" {
 		spans = shiftSpans(spans, strings.Count(status, "\n"))
 		return m.layoutBottom(status+bottom.String(), spans)
 	}

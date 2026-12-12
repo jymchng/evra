@@ -253,11 +253,17 @@ and specification live in `research/claude-code-agent-ux/`.
   agent on screen. Finished agents leave the panel; failed/stopped rows linger
   30s. More than six agents scroll with the selection (`… +N more`). The
   footer adds `↓ to manage` while the panel shows.
-* **Agent view.** Enter swaps the transcript for the agent's session:
-  `› From main`, its prompt, tool lines and answer, a live spinner with the
-  current activity, the description in the prompt's upper rule and the
-  placeholder `Message @<name>…`. Text typed there continues that agent's
-  session (it is "resumed by the user").
+* **Agent view.** Enter swaps the transcript for the agent's session, drawn
+  exactly as the main conversation draws its own: `› From main`, then each
+  turn's prompt, tool lines with their `⎿` results, and, once a turn has
+  ended, `Thought for Ns, <summary>` above the answer and
+  `✻ <verb> for Ns · N tokens` under it (from the task's `task.completed`
+  event). While the agent works, the call in flight shows as `● Bash(…)`
+  with `(ctrl+b to run in background)` for a foreground shell (ctrl+b
+  backgrounds the agent's shell), and the spinner and tip sit above the
+  composer as in main. The description is in the prompt's upper rule and
+  the placeholder is `Message @<name>…`. Text typed there continues that
+  agent's session (it is "resumed by the user").
 * **Notices.** Background agents announce themselves in the main transcript:
   `● Agent "<description>" finished · 21s` (failed / was stopped variants).
 * **Hub.** `← N agents` counts other sessions at work or awaiting input

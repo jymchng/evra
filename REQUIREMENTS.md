@@ -114,3 +114,4 @@ Newest additions are at the end of each section.
 | P42 | (2026-12-12) Write an ANSWERS.md recording every question and its answer; add the rule to AGENTS.md and CLAUDE.md. | ✅ ANSWERS.md, AGENTS.md, CLAUDE.md |
 | P43 | (2026-12-12) Merge PR #1 (website and documentation). | ✅ merged into dev as `2ee9246` |
 | P44 | (2026-12-12) Study the previous session transcript (`onlybash-2243-12-12-2026.txt`) and test OnlyBash live with `localhost:4000` / `gpt-6-luna`. | ✅ `evidence/122-live-gpt-6-luna.txt`; two bugs found and fixed (print-mode stdin hang, hub-session follow-up not shown) |
+| P45 | (2026-12-12) Verify the subagent screen displays the transcript exactly as the foreground agent displays it. | ✅ verified byte for byte with ANSI after fixing three gaps (`evidence/123-subagent-view-matches-main.txt`) |
