@@ -15,3 +15,5 @@ Quick reminders:
 * Update `docs/api.md`, `docs/protocol.md` and `CHANGELOG.md` with your change.
 * Always log the owner's instructions in `REQUIREMENTS.md` (with status) and
   save progress (what was done, evidence, what is open) in `PROGRESS.md`.
+* Record every question the owner asks, and the answer given, in
+  `ANSWERS.md`.
