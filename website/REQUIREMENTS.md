@@ -50,14 +50,22 @@ the owner states a new instruction** — it is the record of what the site must 
 
 - `/` — landing page with CTAs, ordered Hero → Install → Tools → Providers → API → CTA.
 - `/docs` — CLI, environment, HTTP API, AMP protocol, configuration.
+- `/guides` — task-focused guides, each also at `/guides/<slug>` and as
+  Markdown at `/api/markdown/guides-<slug>`:
+  - **configuration management** (settings files, layers, CLI editing)
+  - **adding a local provider** (Ollama, LM Studio, vLLM, llama.cpp)
+  - **adding a new provider** (openai / anthropic / codex entries, keys,
+    discovery, pricing, overriding built-ins)
+  - **connecting Anthropic, OpenAI and the rest** (auth login, keys,
+    ChatGPT sign-in, gateways, Azure)
 - `/contact` — form: **name, email, subject, message**; sends a **Telegram
   message** on submit (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`).
 - `/terms` — Terms of Service that **disclaim all liability** to the maximum
   extent permitted by law.
 - `/privacy` — Privacy Policy.
 - **Every page is copyable as Markdown**: `/api/markdown/{home,docs,contact,
-  terms,privacy}` serve `text/markdown`, and each page has a “Copy as Markdown”
-  control (plus a raw `.md` link).
+  terms,privacy}` and `/api/markdown/guides-<slug>` serve `text/markdown`, and
+  each page has a “Copy as Markdown” control (plus a raw `.md` link).
 - **Open Graph / Twitter tags on every page**, with a generated OG image.
 
 ## Engineering

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { CodeBlock } from "@/components/code-block";
 import { SectionHeading } from "@/components/section-heading";
 import { LiquidGlassCard } from "@/components/ui/liquid-glass-card";
@@ -186,14 +187,24 @@ export default function DocsPage() {
                   ["#api", "HTTP API"],
                   ["#amp", "AMP protocol"],
                   ["#config", "Configuration"],
+                  ["/guides", "Guides ↗"],
                 ].map(([href, label]) => (
                   <li key={href}>
-                    <a
-                      href={href}
-                      className="block rounded-lg px-3 py-1.5 text-muted transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
-                    >
-                      {label}
-                    </a>
+                    {href.startsWith("/") ? (
+                      <Link
+                        href={href}
+                        className="block rounded-lg px-3 py-1.5 text-muted transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
+                      >
+                        {label}
+                      </Link>
+                    ) : (
+                      <a
+                        href={href}
+                        className="block rounded-lg px-3 py-1.5 text-muted transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
+                      >
+                        {label}
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -453,6 +464,27 @@ onlybash run "Summarise README.md in three bullets"`}
                 <code className="font-mono text-foreground font-semibold">baseUrl</code> and its key —
                 add or override them in settings.json.
               </p>
+              <LiquidGlassCard className="mt-4 p-4" sheen={false}>
+                <p className="text-[13px] leading-6 text-muted">
+                  Step-by-step:{" "}
+                  <Link href="/guides/configuration" className="text-foreground underline decoration-foreground/30 underline-offset-2">
+                    configuration management
+                  </Link>
+                  ,{" "}
+                  <Link href="/guides/local-provider" className="text-foreground underline decoration-foreground/30 underline-offset-2">
+                    adding a local provider
+                  </Link>
+                  ,{" "}
+                  <Link href="/guides/new-provider" className="text-foreground underline decoration-foreground/30 underline-offset-2">
+                    adding a new provider
+                  </Link>
+                  ,{" "}
+                  <Link href="/guides/connect-provider" className="text-foreground underline decoration-foreground/30 underline-offset-2">
+                    connecting Anthropic, OpenAI and the rest
+                  </Link>
+                  .
+                </p>
+              </LiquidGlassCard>
               <div className="mt-5">
                 <CodeBlock
                   label="settings.json"
