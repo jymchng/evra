@@ -2,6 +2,8 @@
 
 Recipes for the common setups. [configuration.md](configuration.md) is the
 reference for every key; this page is the shortest way to get each job done.
+Answers to specific questions are in
+[guides/questions-answered.md](guides/questions-answered.md).
 
 * [First setup](#first-setup)
 * [A local or company gateway (e.g. `localhost:4000`)](#a-local-or-company-gateway)

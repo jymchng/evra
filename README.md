@@ -49,7 +49,7 @@ onlybash auth login chatgpt
 onlybash "Explain how this project starts"
 ```
 
-Bare `onlybash` opens an empty prompt. The per-user daemon starts on demand and keeps conversations available when you close the client. To choose another model, use `/model`. For API-key providers or a local gateway, see the [configuration guide](docs/configuration.md).
+Bare `onlybash` opens an empty prompt. The per-user daemon starts on demand and keeps conversations available when you close the client. To choose another model, use `/model`. For API-key providers or a local gateway, see the [configuration guide](docs/config-guide.md) and the [questions answered](docs/guides/questions-answered.md).
 
 | What you want to do | Command |
 | --- | --- |

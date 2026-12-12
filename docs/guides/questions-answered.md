@@ -1,0 +1,130 @@
+# Questions answered
+
+How-to answers to questions asked about OnlyBash, kept current. Each answer
+says what to do with the version it names; the dated record of every
+question is in [ANSWERS.md](../../ANSWERS.md). For every setting see
+[configuration.md](../configuration.md); for setup recipes see
+[config-guide.md](../config-guide.md).
+
+* [How do I run OnlyBash against a gateway on `localhost:4000`?](#localhost-4000)
+* [How do I manage configuration without editing JSON by hand?](#config-management)
+* [Can I resume an Anthropic conversation while signed in to ChatGPT?](#several-providers)
+* [Do my conversations survive `onlybash restart`?](#restarts)
+* [Does a subagent's screen show the same transcript as the main agent?](#subagent-view)
+
+<a id="localhost-4000"></a>
+## How do I run OnlyBash against a gateway on `localhost:4000`?
+
+*As of v0.8.61.* The gateway speaks the Anthropic Messages API and serves
+`gpt-6-luna`. Save it as a provider once:
+
+```sh
+onlybash config add-provider gw --api anthropic --base-url http://localhost:4000 \
+  --auth none --model gpt-6-luna --use
+#  added provider gw to ~/.onlybash/settings.json
+#  gw is now the active provider
+#  ✓ models: gpt-6-luna, openai/gpt-6-luna
+onlybash restart      # only if a daemon is already running
+onlybash -p "say hello in one word"
+#  Hello
+```
+
+* `--auth none`: the gateway needs no key, so none is sent. If yours needs
+  one, drop `--auth` and give `--key-env VAR` (the variable that holds it).
+* Leave out `--model` to get the first model the gateway lists. `/model`
+  shows them all.
+* `onlybash config check` tells you whether the provider is ready.
+
+**For one shell only**, environment variables work as they do with Claude
+Code:
+
+```sh
+ONLYBASH_PROVIDER=anthropic ANTHROPIC_BASE_URL=http://localhost:4000 \
+ANTHROPIC_MODEL=gpt-6-luna ANTHROPIC_AUTH_TOKEN=x onlybash restart
+```
+
+The daemon only reads them when it starts, so pass them to `onlybash
+restart`. A conversation started this way can only be resumed while the
+daemon runs with the same variables, so save a provider if you want to keep
+it.
+
+Before v0.8.61, `"auth": "none"` was ignored for `anthropic` providers and
+every task failed with "no model provider configured". Update, or use a
+placeholder key.
+
+<a id="config-management"></a>
+## How do I manage configuration without editing JSON by hand?
+
+*As of v0.8.61.*
+
+| To | Run |
+|---|---|
+| Get a starter file with comments | `onlybash config init` (if you already have one, it writes `~/.onlybash/settings.example.json` instead) |
+| Add a provider and test it | `onlybash config add-provider NAME --api anthropic\|openai --base-url URL [--auth none] [--key-env VAR] [--model ID] [--use]` |
+| Set or remove a value | `onlybash config set KEY VALUE` / `onlybash config unset KEY` (dotted keys, e.g. `providers.gw.baseUrl`) |
+| Change project settings | add `--project` (`.onlybash/settings.json`, shared) or `--local` (`.onlybash/settings.local.json`, yours only) |
+| See a value and where it comes from | `onlybash config get KEY`: the value, its file, and what it overrides (keys hidden) |
+| Check everything | `onlybash config check` (every file, plus whether the provider is ready); `onlybash doctor` also calls the provider |
+| See all providers | `onlybash config providers` |
+| Apply changes | `onlybash restart` (`config set` reminds you when the daemon is running) |
+
+`config set` refuses a value it knows is wrong and writes nothing:
+
+```text
+$ onlybash config set permissions.defaultMode yolo
+onlybash: permissions.defaultMode: "yolo" is not valid (want auto, default, acceptEdits, plan, dontAsk or bypassPermissions) (nothing written)
+```
+
+<a id="several-providers"></a>
+## Can I resume an Anthropic conversation while signed in to ChatGPT?
+
+*Yes, as of v0.8.61.* `"provider"` only sets the default for **new**
+conversations. Each conversation keeps the provider and model it started
+with, and resuming it (`onlybash --resume ID`, `--continue`, `/resume`) uses
+those:
+
+```sh
+onlybash config set provider gw            # an Anthropic-API gateway
+onlybash -p "Remember the word PELICAN."   # conversation A, on gw
+onlybash auth login chatgpt
+onlybash config set provider chatgpt && onlybash restart
+onlybash -p --resume <A's id> "Which word?"
+#  PELICAN                                 # still answered by gw
+```
+
+* `--provider NAME` runs a single conversation on another provider, e.g.
+  `onlybash --provider chatgpt -p "…"`, while the default stays as it is.
+* All you need is for the conversation's provider to still be usable: a
+  saved provider with its key, or the ChatGPT sign-in. If a conversation
+  started on a provider that only environment variables set up, resuming it
+  fails with `this conversation runs on provider "anthropic", which the
+  daemon cannot use…`, and the message gives the `config add-provider`
+  command that saves it.
+
+<a id="restarts"></a>
+## Do my conversations survive `onlybash restart`?
+
+*Yes, as of v0.8.61.* The daemon saves conversations to
+`~/.onlybash/daemon/state.json`: agents with their provider and model,
+sessions, tasks and events. It saves within seconds of a change and again
+on exit. They survive `onlybash restart`, `onlybash update` and the idle
+exit.
+
+* **A turn running when the daemon stopped** comes back failed, with the
+  reason. Resume the conversation to carry on.
+* **A damaged state file** is moved aside, and the daemon starts empty.
+
+Before v0.8.61 the daemon kept everything in memory, so a restart lost every
+conversation and `--resume` answered "not found".
+
+<a id="subagent-view"></a>
+## Does a subagent's screen show the same transcript as the main agent?
+
+*Yes, as of v0.8.60.* The agent view doesn't have its own renderer. It feeds
+the subagent's recorded events through the same code that draws the main
+conversation. That covers tool rows, results, the `Thought for …` and
+`✻ … for … · tokens` lines, the call in flight with its ctrl+b hint, and the
+spinner above the prompt. A change to how main draws a transcript therefore
+shows up in subagent views too. `TestAgentViewMatchesMain` checks that both
+produce identical output. ctrl+b in the agent view moves the subagent's
+running shell to the background.

@@ -311,3 +311,7 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - Tests: `TestAnthropicKeyOptional`, `TestKeylessProviderIsKeyOptional`, `TestNoProviderNamesCause`, `TestOtherProviderHint`, `TestCLIConfigSetGetScopes`, `TestCLIConfigCheck`, `TestCLIConfigAddProvider`, `TestCLIConfigInitAndEnv` (updated), `TestMemoryFileRoundTrip`, `TestMemoryFileSavesOnChange`, `TestMemoryFileDamaged`.
 - Open: the ChatGPT account used for testing is at its usage limit, so a ChatGPT turn itself could not be completed live; the provider routing was verified (the request reached ChatGPT and returned its 429).
 - Released as **v0.8.61** (main `e8a92c2`, CI green); installed for ai-slave3 and re-checked with the released binary: `config add-provider gw … --auth none --use`, a session remembering OTTER, `onlybash restart`, `-r <session>` → `OTTER`.
+
+### 2026-12-12 — P50: answers noted down in a guide
+
+- `docs/guides/questions-answered.md`: a how-to section for each question answered this session (localhost:4000, config management, resuming across providers, restarts, subagent view), written for v0.8.61, linked from README and `docs/config-guide.md`. `ANSWERS.md` has the dated entries (with an update to the localhost:4000 answer). New rule in `AGENTS.md` and `CLAUDE.md`: every answer also goes into a guide and is kept current.

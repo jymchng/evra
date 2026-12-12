@@ -85,3 +85,45 @@ Found while checking: `"auth": "none"` (documented for keyless local
 servers) does not work with `"api": "anthropic"`. The daemon logs
 "anthropic: api key is required", and tasks fail with only "no model
 provider configured". Use a placeholder key until that is fixed.
+
+**Update (v0.8.61):** `"auth": "none"` now works for `anthropic` providers,
+and `onlybash config add-provider gw --api anthropic --base-url
+http://localhost:4000 --auth none --use` does option 2 in one step (verified:
+"Hello"). Guide: `docs/guides/questions-answered.md#localhost-4000`.
+
+## 2026-12-12 — "Subagent screen displays the transcript exactly like how the foreground agent displays it. Verify this."
+
+Not quite, in v0.8.58. Tool lines, results, prompt, answer, colours and
+spacing matched. A finished turn lacked the `Thought for …` and `✻ … for …
+· tokens` lines, and a running one lacked the call in flight and showed the
+spinner in the wrong place (`evidence/123`). v0.8.59 fixed that. v0.8.60
+(P46) then made the match structural: the agent view replays the agent's
+recorded events through main's own code, and `TestAgentViewMatchesMain`
+requires byte-equal output (`evidence/124`). Guide:
+`docs/guides/questions-answered.md#subagent-view`.
+
+## 2026-12-12 — "Study also how onlybash can make configuration management easier, e.g. with onlybash config set ..."
+
+What got in the way when I tried it: `config set` wrote invalid values (`api
+opnai`, `defaultMode yolo`), there was no `config get`, no project scopes
+and no restart hint, `config init` refused an existing file, and a gateway
+took four or five commands. v0.8.61 adds `config add-provider`, `config
+get`, `--project`/`--local`, `config check`, validation in `config set`, a
+restart reminder, `settings.example.json` from `config init`, and
+`docs/config-guide.md` (`evidence/125`). Guide:
+`docs/guides/questions-answered.md#config-management`.
+
+## 2026-12-12 — "Study also how different sessions of different providers can be managed, so that an anthropic session can be resumed while the user is also logged into chatgpt oauth."
+
+Every conversation's agent records its own provider and model, and the
+daemon builds that provider for it. So resuming already used the
+conversation's provider, not the default. The gap was that the daemon kept
+everything in memory. Switching the default needs `onlybash restart`, which
+lost every conversation (`--resume` → 404). v0.8.61 saves them to
+`~/.onlybash/daemon/state.json`. Verified: a conversation on the gateway,
+then `provider chatgpt` and a restart, then `--resume` → "PELICAN"
+(`evidence/126`). A conversation whose provider came only from environment
+variables now fails with a message naming the `config add-provider` fix.
+ChatGPT itself answered HTTP 429 (the plan's usage limit), so only the
+routing to it was verified. Guide:
+`docs/guides/questions-answered.md#several-providers`.
