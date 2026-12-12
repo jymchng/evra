@@ -23,7 +23,9 @@ continues in a copy of the conversation and names the original to resume.
 before prompt n, putting it back in the input; files are not restored.
 `/resume` lists the project's other conversations and `/resume <n>` switches
 to one. `/diff` shows the uncommitted changes; `/init` asks for an AGENTS.md.
-`/permissions` lists the mode and the allow, ask and deny rules in effect.
+`/permissions` lists the mode and the allow, ask and deny rules in effect;
+`/permissions allow|ask|deny <rule>` saves a rule to the project's
+`settings.local.json` (`--user` for user settings) and `remove` deletes one.
 `/context` draws the context in use against the autocompact threshold, by
 category (estimated from sizes, scaled to the provider's total).
 `/effort [level]` sets the reasoning effort of the next turns (`--effort`),

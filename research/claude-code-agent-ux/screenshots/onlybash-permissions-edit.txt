@@ -1,0 +1,32 @@
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+                ── THE BASH-POWERED WORKSPACE ──
+OnlyBash v0.1.0-dev · gpt-6-luna
+<tmp>/permproj
+❯ /permissions deny Bash
+  ⎿  Added deny rule Bash to .onlybash/settings.local.json. It applies from the next turn.
+❯ /permissions
+  ⎿  Mode: auto mode on
+     Allow (runs without asking): none
+     Ask (always asks): none
+     Deny (refused): Bash
+     Change: /permissions allow|ask|deny <rule> [--user] · /permissions remove <rule> [--user]
+❯ Use the bash tool to run: echo hello. Reply with its output, or quote the error.
+● BashOutput
+  ⎿  Error: no shell "n/a" in this session
+Thought for 7s, used 1 tool · 1 failed
+● I can’t run `echo hello`: no bash tool is available in this session.
+✻ Brewed for 7s · 9.0k tokens
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+===== .onlybash/settings.local.json
+{
+  "permissions": {
+    "deny": [
+      "Bash"
+    ]
+  }
+}

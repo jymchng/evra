@@ -107,7 +107,7 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 		m.startTurn()
 		return m.submit(initPrompt)
 	case "/permissions", "/allowed-tools":
-		m.permissionsCommand()
+		m.permissionsCommand(args)
 		return nil
 	case "/quit", "/exit":
 		return tea.Quit

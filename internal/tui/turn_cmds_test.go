@@ -65,7 +65,7 @@ func TestPermissionsCommand(t *testing.T) {
 	o.DisallowedTools = []string{"WebSearch"}
 	m := newModel(o)
 	m.width = 120
-	m.permissionsCommand()
+	m.permissionsCommand("")
 	out := stripANSI(strings.Join(m.history, ""))
 	for _, want := range []string{"Allow (runs without asking): Bash(git *)", "Ask (always asks): Write", "Deny (refused): WebSearch"} {
 		if !strings.Contains(out, want) {
@@ -189,5 +189,30 @@ func TestContextCommandCategories(t *testing.T) {
 	}
 	if strings.Contains(out, "MCP tools") {
 		t.Fatal("empty category listed")
+	}
+}
+
+func TestPermissionsEdit(t *testing.T) {
+	home, proj := t.TempDir(), t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	t.Setenv("HOME", home)
+	t.Chdir(proj)
+	m := newModel(plainOpts())
+	m.width = 120
+	m.permissionsCommand("allow Bash(git status)")
+	m.permissionsCommand("deny WebFetch --user")
+	local, _ := os.ReadFile(filepath.Join(proj, ".onlybash", "settings.local.json"))
+	user, _ := os.ReadFile(filepath.Join(home, "settings.json"))
+	if !strings.Contains(string(local), `"Bash(git status)"`) || !strings.Contains(string(user), `"WebFetch"`) {
+		t.Fatalf("local %s user %s", local, user)
+	}
+	m.permissionsCommand("remove Bash(git status)")
+	local, _ = os.ReadFile(filepath.Join(proj, ".onlybash", "settings.local.json"))
+	if strings.Contains(string(local), "git status") {
+		t.Fatalf("not removed: %s", local)
+	}
+	m.permissionsCommand("grant X")
+	if !strings.Contains(stripANSI(strings.Join(m.history, "")), "Usage: /permissions") {
+		t.Fatal("bad verb accepted")
 	}
 }
