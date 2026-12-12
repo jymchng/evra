@@ -107,3 +107,4 @@ Newest additions are at the end of each section.
 | P35 | Match goal confirmation spacing and wrapping, and show the goal state and resume action after model failures. | ✅ |
 | P36 | Complete parity with Claude Code TUI animations, behavior, CLI commands and arguments. | 🚧 |
 | P37 | Enhance the README and documentation for everyday CLI and terminal use. | ✅ |
+| P38 | Update Codex model selection in OnlyBash. | ✅ |

@@ -1,0 +1,7 @@
+OnlyBash v0.1.0-dev · gpt-6-luna
+Select model  current: chatgpt · gpt-6-luna
+ChatGPT subscription (default)  chatgpt  ● ready · 2 models
+❯ gpt-6-luna ✔
+gpt-5.6-luna
+OnlyBash v0.1.0-dev · gpt-5.6-luna
+⎿  Set model to gpt-5.6-luna (chatgpt)
