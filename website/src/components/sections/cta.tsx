@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, MessageCircle } from "lucide-react";
+import { ArrowRight, BookOpen, MessageCircle } from "lucide-react";
 import { LiquidGlassCard } from "@/components/ui/liquid-glass-card";
 import { LiquidGlassButton } from "@/components/ui/liquid-glass-button";
 import { Reveal } from "@/components/reveal";
@@ -33,6 +33,11 @@ export function CtaSection() {
               <Link href="/#install">
                 <LiquidGlassButton size="lg" tone="accent">
                   Install OnlyBash <ArrowRight className="size-4" />
+                </LiquidGlassButton>
+              </Link>
+              <Link href="/guides">
+                <LiquidGlassButton size="lg">
+                  <BookOpen className="size-4" /> Read the guides
                 </LiquidGlassButton>
               </Link>
               <Link href="/contact">
