@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `/help` opens a tabbed sheet with shortcuts, built-in commands and discovered skills. Pressing `?` on an empty prompt shows shortcuts beneath the composer.
+
 - Choosing a model with `/model` saves the provider and model for future conversations.
 
 - `onlybash stop <session_id>` and `onlybash kill <session_id>` stop work in that session and retain its transcript for resume.

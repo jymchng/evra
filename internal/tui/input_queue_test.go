@@ -38,6 +38,11 @@ func TestQueuedCommandAndMessage(t *testing.T) {
 	if m.sessionID != "ses_original" || m.running || len(m.queued) != 1 {
 		t.Fatalf("first queued command was not dispatched, pending %q", m.queued)
 	}
+	if m.info == nil {
+		t.Fatal("queued help did not open")
+	}
+	next, _ = m.Update(keyMsg("esc"))
+	m = next.(model)
 	next, _ = m.Update(advanceQueue{})
 	m = next.(model)
 	if !m.running || len(m.queued) != 0 || !strings.Contains(strings.Join(m.history, ""), "follow up") {

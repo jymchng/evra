@@ -294,6 +294,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyMsg:
 		key := msg.String()
+		if m.showHelp && key != "?" && key != "esc" {
+			m.showHelp = false
+		}
 		if key != "ctrl+k" && key != "ctrl+s" && key != "ctrl+x" {
 			m.chordX = false
 		}
@@ -429,7 +432,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.opts.Permission = nextPerm(m.opts.Permission, m.opts.AllowBypass)
 			return m, m.pushPermission()
 		case "?":
-			if m.input.Value() == "" {
+			if m.input.Value() == "" && len(m.pasteHead) == 0 {
 				m.showHelp = !m.showHelp
 				return m, nil
 			}
@@ -1287,9 +1290,6 @@ func (m model) layout() (string, []footerSpan) {
 	if m.overlay != nil {
 		return m.renderAgentHub(width, m.height-1), nil
 	}
-	if m.showHelp {
-		return m.helpView(), nil
-	}
 	var bottom strings.Builder
 	if m.mentionOpen {
 		if menu := mentionMenu(m.mentionTargets(activeToken(m.input.Value())), m.mentionSel, width, m.styles); menu != "" {
@@ -1383,11 +1383,14 @@ func (m model) layout() (string, []footerSpan) {
 		if viewed != nil {
 			title = viewed.Brief
 		}
+		if m.showHelp {
+			fs.Shortcuts = m.shortcutGuide(width)
+		}
 		frame := renderInputFrame(m.opts, inputRows, width, fs, title)
 		frameStart := strings.Count(bottom.String(), "\n")
 		bottom.WriteString(frame)
 		statusLine := frameStart + strings.Count(frame, "\n") - 1
-		if col, end := footerAgentsSpan(fs); col >= 0 {
+		if col, end := footerAgentsSpan(fs); col >= 0 && !m.showHelp {
 			spans = append(spans, footerSpan{Line: statusLine, Col: col, End: end, Index: -1})
 		}
 		spans = append(spans, shiftSpans(panelSpans, statusLine+1)...)
@@ -1480,28 +1483,6 @@ func (m model) liveView() string {
 	}
 
 	return b.String()
-}
-
-func (m model) helpView() string {
-	return `OnlyBash shortcuts
-
-  enter        submit or queue while working
-  ctrl+s        stash or restore the current draft
-  ctrl+x ctrl+s interrupt the current task and send queued input
-  shift+tab    cycle mode (guided → adaptive → autonomous)
-  ctrl+c       interrupt the running turn (twice to exit)
-  ctrl+d       exit when the input is empty
-  ctrl+l       clear the visible transcript
-  ↑ / ↓        scroll history
-  ↓            on an empty prompt: focus the agent panel
-               (↑/↓ select · enter view · x stop/dismiss · esc back)
-  ←            on an empty prompt: open the agent hub
-  ctrl+o       view the latest subagent
-  ctrl+x ctrl+k  stop all agents
-  /compact     summarise the conversation to free context
-  esc          interrupt the turn · stop the viewed agent · close help
-  ?            toggle this help
-`
 }
 
 // Run starts the interactive client. It returns when the user exits or the

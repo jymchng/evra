@@ -543,13 +543,18 @@ func renderInputFrame(o Options, lines []string, width int, fs footerState, titl
 		b.WriteString(line + "\n")
 	}
 	b.WriteString(st.dim.Render(rule) + "\n")
-	b.WriteString(renderFooter(o, fs, width))
+	if fs.Shortcuts != "" {
+		b.WriteString(fs.Shortcuts)
+	} else {
+		b.WriteString(renderFooter(o, fs, width))
+	}
 	return b.String()
 }
 
 // footerState is everything the two footer lines depend on.
 type footerState struct {
-	Mode core.AutonomyMode
+	Shortcuts string // expanded guide under the input rule
+	Mode      core.AutonomyMode
 	// Perm is the permission mode the footer names.
 	Perm       core.PermissionMode
 	CtxPercent int

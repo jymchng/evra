@@ -26,6 +26,7 @@ import (
 var settingsTabs = []string{"Status", "Config", "Usage", "Stats"}
 
 type infoSheet struct {
+	help   bool
 	tabs   []string
 	tab    int
 	scroll int
@@ -50,7 +51,11 @@ func (m *model) openInfo(tab string) {
 func (m *model) handleInfoKey(msg tea.KeyMsg) tea.Cmd {
 	s := m.info
 	switch msg.String() {
-	case "esc", "ctrl+c", "q":
+	case "q":
+		if !s.help {
+			m.info = nil
+		}
+	case "esc", "ctrl+c":
 		m.info = nil
 	case "left", "shift+tab":
 		s.tab = (s.tab + len(s.tabs) - 1) % len(s.tabs)
@@ -59,7 +64,11 @@ func (m *model) handleInfoKey(msg tea.KeyMsg) tea.Cmd {
 		s.tab = (s.tab + 1) % len(s.tabs)
 		s.scroll = 0
 	case "down":
-		s.scroll++
+		if s.help {
+			s.scroll = min(s.scroll+1, max(0, len(m.helpCommands())-1))
+		} else {
+			s.scroll++
+		}
 	case "up":
 		if s.scroll > 0 {
 			s.scroll--
@@ -70,6 +79,9 @@ func (m *model) handleInfoKey(msg tea.KeyMsg) tea.Cmd {
 
 func (m model) renderInfoSheet(width int) string {
 	s, st := m.info, m.styles
+	if s.help {
+		return m.renderHelpSheet(width)
+	}
 	var b strings.Builder
 	b.WriteString(st.dim.Render(strings.Repeat("▔", max(1, width))) + "\n")
 	if len(s.tabs) == 1 {
