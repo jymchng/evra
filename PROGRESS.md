@@ -221,13 +221,14 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - P36 gap audit (`claude --help` 2.1.346 vs `onlybash chat -h`), flags still missing:
   - done since: `--tools`, `--include-partial-messages`, `--replay-user-messages` (`evidence/108-partial-replay-tools.txt`, `TestToolsMetadataLimitsBuiltins`, `TestPrintJSONPartialAndReplay`).
   - done since: `--fork-session`, `--no-session-persistence` (`evidence/109-fork-no-persistence.txt`, `TestExecutorNoSessionPersistence`).
+  - done since: `--debug`/`--debug-file` (`evidence/117-debug.txt`, `TestDebugFilterAndLog`).
   - done since: `--settings` for the per-conversation keys (model, provider, permissions) (`evidence/116-settings.txt`, `TestParseSettingsArg`).
   - done since: `-w`/`--worktree` (`evidence/115-worktree.txt`, `TestCreateWorktree`).
   - done since: commands `doctor` and `rm` (`evidence/113-doctor.txt`, `evidence/114-rm.txt`, `TestDoctorReportsBrokenSettings`, `TestRmRefusesWorkingAndRemovesFinished`).
   - done since: `--mcp-config`/`--strict-mcp-config` (`evidence/112-mcp-config.txt`, `TestRunEntriesMCPConfig`, `TestParseConfigArg`).
   - done since: `--disable-slash-commands` (`evidence/111-disable-slash-commands.txt`, `TestDisableSlashCommands`, `TestDisableSkillsRemovesSkillTool`).
   - done since: `--effort` (`evidence/110-effort.txt`, `TestEffortInRequests`).
-  - local and portable, to do: `--setting-sources`, `--debug`, `--bare`, `--permission-prompt-tool`.
+  - local and portable, to do: `--setting-sources`, `--bare`, `--permission-prompt-tool`.
   - tied to Anthropic's account, cloud or apps, no OnlyBash counterpart: `--chrome`, `--cloud`, `--desktop`, `--teleport`, `--remote-control*`, `--ide`, `--betas`, `--allow-account-switch`, `--from-pr`, `--plugin-url`, `gateway`, `setup-token`, `ultrareview`, `accept-program`.
 
 ### 2026-12-12 — v0.8.54 released and installed

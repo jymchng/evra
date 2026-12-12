@@ -136,6 +136,7 @@ func (s *EventStream) pump() {
 			s.Errs <- fmt.Errorf("decode event: %w", err)
 			return
 		}
+		debugf("events", "%s", payload)
 		s.Events <- &ev
 	}
 	if err := sc.Err(); err != nil && !strings.Contains(err.Error(), "context canceled") {

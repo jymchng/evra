@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--debug[=FILTER]` and `--debug-file PATH` log API calls and events, as in Claude Code.
+
 - `--settings FILE|JSON` applies a model, provider and permission rules to one conversation.
 
 - `-w`/`--worktree [NAME]` starts the conversation in its own git worktree, as in Claude Code.
