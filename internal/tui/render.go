@@ -37,6 +37,7 @@ type Options struct {
 	AllowedTools, DisallowedTools []string
 	FallbackModel                 string   // comma-separated models for a failing turn
 	AddDirs                       []string // more folders for the file tools (--add-dir)
+	NewSession                    bool     // SessionID names a session to create (--session-id)
 	JSONSchema                    string   // with PrintResult: the result's JSON Schema (--json-schema)
 	MaxCost                       float64
 	Attached                      bool // opened with onlybash attach; Ctrl+Z detaches the client

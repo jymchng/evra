@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -432,8 +433,12 @@ func (e *Executor) ensureSession(ctx context.Context, task *core.Task, agent *co
 		}
 	}
 	now := core.Now()
+	id := core.NewID(core.PrefixSession)
+	if task.SessionID != "" && task.Metadata["new_session_id"] == "true" && validSessionID(task.SessionID) {
+		id = task.SessionID // Claude Code's --session-id: the caller's UUID
+	}
 	sess := &core.Session{
-		ID:        core.NewID(core.PrefixSession),
+		ID:        id,
 		AgentID:   agent.ID,
 		MachineID: e.srv.Config.MachineID,
 		Runtime:   core.RuntimeFreehand,
@@ -779,3 +784,11 @@ func applyPermissionSettings(cfg *runtime.Config) {
 	}
 	cfg.NoAuto = p.DisableAutoMode == "disable"
 }
+
+// validSessionID accepts a caller-chosen session id: a canonical UUID, so it
+// is safe as a folder name and cannot pose as another kind of id.
+func validSessionID(id string) bool {
+	return uuidRE.MatchString(id)
+}
+
+var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
