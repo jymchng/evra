@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Fixed: `onlybash -p` hung forever when stdin was a pipe nobody wrote to (a harness, `sleep | onlybash -p …`). As in Claude Code, it now waits 3 s for the first byte, then warns and runs the prompt without stdin.
+- Fixed: a follow-up typed into a session opened from the agents hub ran, but the view never showed the prompt or the reply; it now refreshes until the follow-up ends, and the follow-up uses the conversation's execution settings.
 - `/plan`, `/color`, `/tasks`, `/reload-skills` and `/doctor`, as in Claude Code.
 - Fixed: a task started from the agents hub (or a reply sent there) ran without the conversation's execution settings (model, effort, budgets); a failed hub session showed "✗ Failed:" with no reason.
 - `/keybindings` and `~/.onlybash/keybindings.json`: rebind TUI keys to actions or other keys, or disable them with `"none"`.

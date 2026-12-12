@@ -31,6 +31,11 @@ type agentViewMsg struct {
 	key     string
 	entries []map[string]any
 	err     error
+	// resumed is a follow-up task of a hub-opened session (not a subagent
+	// row, so no snapshot reports it) that had ended when the transcript
+	// was read; done carries its final state.
+	resumed string
+	done    *core.Task
 }
 
 // loadView fetches the viewed agent's session transcript.
@@ -41,9 +46,21 @@ func (m model) loadView() tea.Cmd {
 		return nil
 	}
 	key, sessionID, taskID := m.viewKey, e.SessionID, e.TaskID
+	resumed := ""
+	if m.findEntry(m.viewKey) < 0 {
+		resumed = e.Resumed
+	}
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
+		// Read the follow-up's state before the transcript, so a transcript
+		// read after it ended holds the whole reply.
+		var done *core.Task
+		if resumed != "" {
+			if t, err := c.GetTask(ctx, resumed); err == nil && t.State.Terminal() {
+				done = t
+			}
+		}
 		if sessionID == "" && taskID != "" {
 			if t, err := c.GetTask(ctx, taskID); err == nil {
 				sessionID = t.SessionID
@@ -66,7 +83,7 @@ func (m model) loadView() tea.Cmd {
 				entries = append(entries, mm)
 			}
 		}
-		return agentViewMsg{key: key, entries: entries}
+		return agentViewMsg{key: key, entries: entries, resumed: resumed, done: done}
 	}
 }
 

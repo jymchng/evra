@@ -733,6 +733,14 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.view.err = msg.err
 			if msg.err == nil {
 				m.view.entries = msg.entries
+				if e := m.viewEntry; msg.done != nil && e != nil && e.Resumed == msg.resumed {
+					e.Resumed = ""
+					e.State, e.Error = msg.done.State, msg.done.Error
+					e.Finished = time.Now()
+					if msg.done.FinishedAt != nil {
+						e.Finished = *msg.done.FinishedAt
+					}
+				}
 			}
 		}
 		return m, nil
