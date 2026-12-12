@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--allowedTools` / `--disallowedTools` (also `--allowed-tools` / `--disallowed-tools`) add permission rules for a conversation. A deny rule naming a whole tool, from the flag or from settings, removes that tool from the model's list.
+
 - `--system-prompt`, `--append-system-prompt` and `--max-turns` work as Claude Code's; a run that hits the turn limit reports `error_max_turns` in JSON output.
 
 - `onlybash -p --output-format json|stream-json` (with `--verbose` for `stream-json`) prints Claude Code's result object or its event stream; a failed task prints an `is_error` result and exits 1. `task.completed` events now carry `input_tokens` and `output_tokens`.

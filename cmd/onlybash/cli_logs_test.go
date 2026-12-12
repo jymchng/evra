@@ -40,3 +40,11 @@ func TestOutputFormatFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitToolRules(t *testing.T) {
+	got := splitToolRules("Bash(git log *), Edit  WebFetch(domain:x.com),Read")
+	want := []string{"Bash(git log *)", "Edit", "WebFetch(domain:x.com)", "Read"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("got %q", got)
+	}
+}
