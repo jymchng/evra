@@ -82,7 +82,7 @@ export function GuideBody({ blocks }: { blocks: GuideBlock[] }) {
           case "table":
             return (
               <LiquidGlassCard key={i} className="overflow-hidden p-0" sheen={false}>
-                <div className="overflow-x-auto scroll-thin">
+                <div className="scroll-thin overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
                       <tr className="border-b border-[var(--glass-border-2)] text-[11px] uppercase tracking-[0.12em] text-muted">
