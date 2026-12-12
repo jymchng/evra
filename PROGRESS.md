@@ -193,3 +193,9 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - Found in the live run above: when `git worktree add -b` created the branch but could not create the folder (`.onlybash/worktrees` not writable), every retry failed with "branch already exists", which hid the real error and left a stray `onlybash/agent-*` branch. A failed attempt now prunes and deletes the branch it created, an existing branch is reported up front, and the first error is returned. Regression test `TestWorktreeFailureLeavesNoBranch` fails on the old code and passes now.
 - In this checkout `.onlybash/worktrees` belongs to root, so subagents started by a non-root user work without a worktree (they fall back, as before).
 
+## Releases on 2026-12-12 (afternoon)
+
+- v0.8.51 (main `b09bcd2`): Claude Code-style system prompt and tool descriptions (P16/P41), /rename, /export, /background (T24), `onlybash logs <id|name>`, docs/reference.md (D3), slash-command pass (R10). Dev and main CI passed; the release CI published it.
+- v0.8.52: the subagent worktree retry fix, promoted after dev CI passed.
+- Still open: P36 (full Claude Code parity: headless output formats, the rest of the slash-command surface, animation timing); /export's clipboard option and a model-generated /rename name.
+
