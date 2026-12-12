@@ -53,7 +53,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP, bare bool
 	var mcpConfigs stringList
 	var worktree optionalValue
-	var settingsArg, debugFile, promptTool string
+	var settingsArg, debugFile, promptTool, settingSources string
 	var debugFlag optionalValue
 	var maxCost float64
 	if command != "agents" && command != "attach" {
@@ -80,6 +80,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.Var(&debugFlag, "d", "short for --debug")
 		fs.StringVar(&debugFile, "debug-file", "", "write the debug log to this file (turns --debug on)")
 		fs.StringVar(&promptTool, "permission-prompt-tool", "", "with --print: an MCP tool (mcp__server__tool) that answers permission prompts")
+		fs.StringVar(&settingSources, "setting-sources", "", "comma-separated settings files to use for permissions: user, project, local (managed settings always apply)")
 		fs.StringVar(&settingsArg, "settings", "", "a settings file or JSON string for this conversation: model, provider and permissions (allow, deny, defaultMode, additionalDirectories)")
 		fs.Var(&worktree, "worktree", "work in a new git worktree (.onlybash/worktrees/NAME, branch worktree-NAME); NAME is optional")
 		fs.Var(&worktree, "w", "short for --worktree")
@@ -115,6 +116,15 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	mode := fs.String("mode", defMode, "initial autonomy mode: guided|adaptive|autonomous")
 	workspace := fs.String("workspace", "", "workspace path shown in the header")
 	defPerm, noBypass := "auto", false
+	statusLine := ""
+	if st, err := config.LoadSettings(); err == nil {
+		if st.Theme != "" {
+			tui.SetTheme(st.Theme)
+		}
+		if st.StatusLine != nil && (st.StatusLine.Type == "" || st.StatusLine.Type == "command") {
+			statusLine = st.StatusLine.Command
+		}
+	}
 	if st, err := config.LoadSettings(); err == nil && st.Permissions != nil {
 		// permissions.defaultMode and disableBypassPermissionsMode, as Claude Code.
 		if m, ok := core.ParsePermissionMode(st.Permissions.DefaultMode); ok && m != "" {
@@ -246,6 +256,15 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		}
 		defer closeLog()
 		fmt.Fprintf(stderr, "Debug log: %s\n", path)
+	}
+	if settingSources != "" {
+		for _, s := range strings.Split(settingSources, ",") {
+			switch strings.TrimSpace(s) {
+			case "user", "project", "local", "":
+			default:
+				return fail(stderr, fmt.Errorf("error processing --setting-sources: invalid setting source: %s. Valid options are: user, project, local", strings.TrimSpace(s)))
+			}
+		}
 	}
 	if settingsArg != "" {
 		extra, err := config.ParseSettingsArg(settingsArg)
@@ -563,6 +582,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		MCPConfig:            mcpConfig,
 		Bare:                 bare,
 		PermissionPromptTool: promptTool,
+		SettingSources:       settingSources,
+		StatusLineCommand:    statusLine,
 		StrictMCPConfig:      strictMCP,
 		NoPersistence:        noPersistence && printResult,
 		PartialMessages:      partialMessages,

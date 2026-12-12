@@ -1,0 +1,41 @@
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+                ── THE BASH-POWERED WORKSPACE ──
+OnlyBash v0.1.0-dev · gpt-6-luna
+<tmp>/sideproj
+❯ Remember the word PELICAN. Reply just: noted
+Thought for 2s
+● noted
+✻ Brewed for 2s · 4.9k tokens
+❯ /btw which word did I ask you to remember?
+  ⎿  PELICAN
+❯ /recap
+  ⎿  The task was to remember the word PELICAN; it was acknowledged.
+❯ /diff
+  ⎿  Uncommitted changes (git diff HEAD):
+      a.txt | 1 +
+      1 file changed, 1 insertion(+)
+     diff --git a/a.txt b/a.txt
+     index 7898192..422c2b7 100644
+     --- a/a.txt
+     +++ b/a.txt
+     @@ -1 +1,2 @@
+      a
+     +b
+❯ /branch
+  ⎿  Branched conversation. You're now in the new one (ses_mxkacjvg170afc07a314491a). Back to the
+     original: onlybash --resume ses_mxkaaonh4c8d4652dc937b7c in a new terminal.
+──────────────────────────────────────────────────────────────────────────── Conversation (Branch) ─
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+===== after a turn in the branch
+❯ What word? Reply with the word only.
+Thought for 1s
+● PELICAN
+✻ Pondered for 1s · 4.9k tokens
+──────────────────────────────────────────────────────────────────────────── Conversation (Branch) ─
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents

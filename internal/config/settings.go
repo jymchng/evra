@@ -87,6 +87,12 @@ type Settings struct {
 	// AutoCompactTokens is the context size that triggers auto-compaction
 	// (default 400000).
 	AutoCompactTokens int `json:"autoCompactTokens,omitempty"`
+	// Theme is the TUI's colour theme (/theme): dark, light,
+	// dark-daltonized, light-daltonized, dark-ansi or light-ansi.
+	Theme string `json:"theme,omitempty"`
+	// StatusLine runs a command whose first output line shows under the
+	// TUI's footer, as Claude Code's statusLine does (/statusline).
+	StatusLine *StatusLine `json:"statusLine,omitempty"`
 	// AutoMemoryEnabled controls loading and saving learned project notes.
 	AutoMemoryEnabled *bool `json:"autoMemoryEnabled,omitempty"`
 	// AutoMemoryDirectory is the parent for per-project memory directories.
@@ -349,6 +355,7 @@ func (s *Settings) merge(o *Settings) {
 		}
 	}
 	str(&s.Provider, o.Provider)
+	str(&s.Theme, o.Theme)
 	str(&s.Model, o.Model)
 	str(&s.Mode, o.Mode)
 	str(&s.Server, o.Server)
@@ -382,6 +389,9 @@ func (s *Settings) merge(o *Settings) {
 	}
 	if o.AutoCompactTokens != 0 {
 		s.AutoCompactTokens = o.AutoCompactTokens
+	}
+	if o.StatusLine != nil {
+		s.StatusLine = o.StatusLine
 	}
 	if o.AutoMemoryEnabled != nil {
 		s.AutoMemoryEnabled = o.AutoMemoryEnabled
@@ -724,4 +734,139 @@ func ParseSettingsArg(arg string) (*Settings, error) {
 		return nil, fmt.Errorf("invalid --settings: %w", err)
 	}
 	return &s, nil
+}
+
+// Setting sources, as Claude Code's --setting-sources names them.
+const (
+	SourceUser    = "user"
+	SourceProject = "project"
+	SourceLocal   = "local"
+)
+
+// TaskPermissions merges the permission settings that apply to a task in
+// projectDir, from the given sources (all when empty): the user's settings,
+// the project's committed .onlybash/settings.json and its uncommitted
+// settings.local.json, then managed settings, which always apply.
+//
+// A committed project file can come from anyone who can push to the
+// repository, and OnlyBash has no folder-trust prompt, so it only narrows:
+// its deny and ask rules apply, its allow rules, defaultMode and
+// additionalDirectories do not. settings.local.json is the user's own and
+// applies in full.
+func TaskPermissions(projectDir string, sources []string) *PermissionSettings {
+	use := func(s string) bool {
+		if len(sources) == 0 {
+			return true
+		}
+		for _, x := range sources {
+			if x == s {
+				return true
+			}
+		}
+		return false
+	}
+	out := &PermissionSettings{}
+	full := func(p *PermissionSettings) {
+		if p == nil {
+			return
+		}
+		out.Allow = appendNew(out.Allow, p.Allow...)
+		out.Ask = appendNew(out.Ask, p.Ask...)
+		out.Deny = appendNew(out.Deny, p.Deny...)
+		out.AdditionalDirectories = appendNew(out.AdditionalDirectories, p.AdditionalDirectories...)
+		if p.DefaultMode != "" {
+			out.DefaultMode = p.DefaultMode
+		}
+		if p.DisableBypassPermissionsMode != "" {
+			out.DisableBypassPermissionsMode = p.DisableBypassPermissionsMode
+		}
+		if p.DisableAutoMode != "" {
+			out.DisableAutoMode = p.DisableAutoMode
+		}
+	}
+	read := func(path string) *PermissionSettings {
+		s, err := readSettings(path)
+		if err != nil || s == nil {
+			return nil
+		}
+		return s.Permissions
+	}
+	if use(SourceUser) {
+		full(read(SettingsPath()))
+	}
+	if projectDir != "" {
+		dir := filepath.Join(projectDir, ProjectDir)
+		if use(SourceProject) && !samePath(filepath.Join(dir, SettingsFile), SettingsPath()) {
+			if p := read(filepath.Join(dir, SettingsFile)); p != nil {
+				out.Ask = appendNew(out.Ask, p.Ask...)
+				out.Deny = appendNew(out.Deny, p.Deny...)
+			}
+		}
+		if use(SourceLocal) {
+			full(read(filepath.Join(dir, LocalSettingsFile)))
+		}
+	}
+	full(read(ManagedSettingsPath()))
+	return out
+}
+
+// EditPermissionRule adds rule to permissions.<list> (allow, ask or deny)
+// of the settings file at path, or with add false removes it from all
+// three lists. It reports whether the file changed.
+func EditPermissionRule(path, list, rule string, add bool) (bool, error) {
+	changed := false
+	err := editSettingsAt(path, "permissions", func(raw map[string]any) {
+		perms, _ := raw["permissions"].(map[string]any)
+		if perms == nil {
+			perms = map[string]any{}
+		}
+		lists := []string{list}
+		if !add {
+			lists = []string{"allow", "ask", "deny"}
+		}
+		for _, l := range lists {
+			cur, _ := perms[l].([]any)
+			var out []any
+			found := false
+			for _, v := range cur {
+				if s, _ := v.(string); s == rule {
+					found = true
+					if !add {
+						changed = true
+						continue
+					}
+				}
+				out = append(out, v)
+			}
+			if add && !found {
+				out = append(out, rule)
+				changed = true
+			}
+			if len(out) == 0 {
+				delete(perms, l)
+			} else {
+				perms[l] = out
+			}
+		}
+		if len(perms) == 0 {
+			delete(raw, "permissions")
+		} else {
+			raw["permissions"] = perms
+		}
+	})
+	return changed, err
+}
+
+// LocalProjectSettingsPath is the project's uncommitted settings file.
+func LocalProjectSettingsPath(projectDir string) string {
+	_, local := projectSettingsPaths(projectDir)
+	return local
+}
+
+// StatusLine is the statusLine setting: {"type": "command", "command": …}.
+// The command gets the session as JSON on stdin.
+type StatusLine struct {
+	Type    string `json:"type,omitempty"`
+	Command string `json:"command"`
+	Padding int    `json:"padding,omitempty"`
 }

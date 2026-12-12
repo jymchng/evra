@@ -64,6 +64,7 @@ Accepted by `onlybash` and `onlybash chat`:
 | `-w`, `--worktree [NAME]` | Work in a git worktree at `.onlybash/worktrees/NAME` on branch `worktree-NAME` (created from HEAD, or reused); NAME is generated when left out |
 | `--mcp-config JSON\|FILE` | MCP servers for this conversation, `{"mcpServers": {…}}` as a JSON string or file (repeatable); they win over same-named configured servers |
 | `--strict-mcp-config` | Use only the `--mcp-config` servers |
+| `--setting-sources LIST` | Comma-separated settings files whose permissions apply: `user`, `project`, `local` (managed settings always apply) |
 | `--permission-prompt-tool TOOL` | An MCP tool (`mcp__server__tool`) answers permission prompts instead of the user: it gets `{"tool_name", "input"}` and returns JSON `{"behavior": "allow"}` or `{"behavior": "deny", "message": …}` |
 | `--bare` | Minimal mode: no skills, project instruction files, auto-memory, configured MCP servers (only `--mcp-config`), permission rules from settings files, or web tools unless `--tools` names them |
 | `--disable-slash-commands` | No command menu or slash commands (text starting with `/` goes to the model) and no skills |
@@ -102,8 +103,23 @@ Type `/` in the TUI to filter them; skills appear in the same menu as
 | `/rename [name]` | Rename the conversation; without a name, one from the first prompt |
 | `/export [file]` | Save the conversation as plain text in the current folder |
 | `/background` (`/bg`) | Keep the session in the agents hub and free the terminal |
-| `/permissions` | The permission mode and the allow, ask and deny rules in effect (settings files plus this conversation's flags) |
-| `/context` | A grid of the context in use against the autocompact threshold |
+| `/permissions [allow\|ask\|deny\|remove <rule> [--user]]` | The permission mode and the rules in effect; with a verb, add or remove a rule in `.onlybash/settings.local.json` (`--user`: user settings) |
+| `/btw <question>` | Ask aside: answered from a copy of the conversation without tools, and not added to it |
+| `/recap` | A one- or two-sentence recap of where the conversation stands (not added to it) |
+| `/plan [prompt]` | Turn on plan mode (and send the prompt in it), or show the agent's latest plan |
+| `/tasks` | This session's background shells and subagents, running and earlier |
+| `/reload-skills` | Fetch the skills again and say which were added or removed |
+| `/doctor` | Run `onlybash doctor` and show its report |
+| `/color [name\|default]` | The prompt bar's colour for this session (red, blue, green, yellow, purple, orange, pink, cyan; none: random) |
+| `/keybindings` | Create `~/.onlybash/keybindings.json` if missing, reload it and list the bindings and actions |
+| `/statusline [command\|off]` | Show, set or remove the status line command (setting `statusLine`) |
+| `/theme [name]` | List the colour themes or switch (dark, light, dark-daltonized, light-daltonized, dark-ansi, light-ansi); saved as `theme` in user settings |
+| `/rewind [n]` (`/checkpoint`, `/undo`) | List the prompts, or drop prompt n and everything after it from the conversation and put it back in the input (files are not restored) |
+| `/resume [n\|id\|title]` | List this project's other conversations, or switch to one and show its transcript |
+| `/branch [name]` (`/fork`) | Copy the conversation to a new session and continue there; the original stays |
+| `/diff` | The uncommitted changes (`git diff HEAD`, untracked files) |
+| `/init` | Ask the agent to write or improve the project's AGENTS.md |
+| `/context` | A grid of the context in use against the autocompact threshold, split into system prompt, tools, MCP tools and messages |
 | `/effort [level]` | Set the reasoning effort for the next turns: low, medium, high, xhigh, max (`reset` for the provider default) |
 | `/add-dir <path>` | Let the file tools use another folder from the next turn |
 | `/copy [n]` | Copy the latest answer (or the nth latest) to the clipboard |

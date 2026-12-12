@@ -47,6 +47,9 @@ type Options struct {
 	StrictMCPConfig               bool     // --strict-mcp-config: only the MCPConfig servers
 	Bare                          bool     // --bare: minimal mode
 	PermissionPromptTool          string   // --permission-prompt-tool: MCP tool answering permission prompts
+	SettingSources                string   // --setting-sources: user,project,local
+	StatusLineCommand             string   // statusLine setting: its output shows under the footer
+	PromptColor                   string   // /color: the prompt bar's ANSI colour ("" dim)
 	ReplayUserMessages            bool     // stream-json input: echo each user line (--replay-user-messages)
 	replay                        map[string]any
 	JSONSchema                    string // with PrintResult: the result's JSON Schema (--json-schema)
@@ -112,17 +115,7 @@ func newStyles(plain bool) styles {
 		return styles{plain: true, accent: noop, dim: noop, body: noop, cyan: noop,
 			green: noop, yellow: noop, red: noop, bold: noop}
 	}
-	return styles{
-		goal:   lipgloss.NewStyle().Foreground(lipgloss.Color("12")),
-		accent: lipgloss.NewStyle().Foreground(lipgloss.Color("205")),
-		dim:    lipgloss.NewStyle().Foreground(lipgloss.Color("241")),
-		body:   lipgloss.NewStyle(),
-		cyan:   lipgloss.NewStyle().Foreground(lipgloss.Color("37")),
-		green:  lipgloss.NewStyle().Foreground(lipgloss.Color("42")),
-		yellow: lipgloss.NewStyle().Foreground(lipgloss.Color("214")),
-		red:    lipgloss.NewStyle().Foreground(lipgloss.Color("203")),
-		bold:   lipgloss.NewStyle().Bold(true),
-	}
+	return themedStyles()
 }
 
 // logoLines is the "onlyBash" wordmark: box-drawing letters, the capital B
@@ -550,7 +543,8 @@ func renderInputFrame(o Options, lines []string, width int, fs footerState, titl
 		lines = []string{""}
 	}
 	rule := titledRule(o, width, "")
-	b.WriteString(st.dim.Render(titledRule(o, width, title)) + "\n")
+	rs := promptRuleStyle(o, st)
+	b.WriteString(rs.Render(titledRule(o, width, title)) + "\n")
 	for i, line := range lines {
 		if o.Plain {
 			line = stripANSI(line)
@@ -561,11 +555,14 @@ func renderInputFrame(o Options, lines []string, width int, fs footerState, titl
 		}
 		b.WriteString(line + "\n")
 	}
-	b.WriteString(st.dim.Render(rule) + "\n")
+	b.WriteString(rs.Render(rule) + "\n")
 	if fs.Shortcuts != "" {
 		b.WriteString(fs.Shortcuts)
 	} else {
 		b.WriteString(renderFooter(o, fs, width))
+	}
+	if fs.Status != "" {
+		b.WriteString("  " + fitWidth(fs.Status, max(1, width-3)) + "\n")
 	}
 	return b.String()
 }
@@ -588,6 +585,8 @@ type footerState struct {
 	Hint string
 	// Shells counts running background shells: "· 1 shell · ↓ to manage".
 	Shells int
+	// Status is the statusLine command's output, shown under the footer.
+	Status string
 	// BgFocus: ↓ focused that count ("enter to view tasks").
 	BgFocus bool
 }

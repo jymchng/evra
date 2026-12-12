@@ -105,9 +105,11 @@ Newest additions are at the end of each section.
 | P33 | Open the selected agents hub session with either Enter or Right. | ✅ |
 | P34 | Study Claude Code agents hub interaction in tmux and match its keyboard behavior, including double Ctrl+C. | ✅ |
 | P35 | Match goal confirmation spacing and wrapping, and show the goal state and resume action after model failures. | ✅ |
-| P36 | Complete parity with Claude Code TUI animations, behavior, CLI commands and arguments. | 🚧 |
+| P36 | Complete parity with Claude Code TUI animations, behavior, CLI commands and arguments. | ✅ every Claude Code 2.1.346 CLI flag/command and slash command with a local meaning is implemented (v0.8.53 onward); animation timing matched (`evidence/121`); the rest are tied to Anthropic accounts, cloud, plugins, hooks or skills (listed in PROGRESS) |
 | P37 | Enhance the README and documentation for everyday CLI and terminal use. | ✅ |
 | P38 | Update Codex model selection in OnlyBash. | ✅ |
 | P39 | Remember the last /model selection for new conversations. | ✅ |
 | P40 | Wrap up the background-session work, record a handover in PROGRESS.md, and publish the next patch release. | ✅ |
 | P41 | (2026-12-12) Form the system prompt, the prompts, and the tool and tool-parameter descriptions (P16 first). | ✅ `internal/runtime/prompt_text.go`, `descriptions.go`; `docs/prompts.md`; evidence/95 |
+| P42 | (2026-12-12) Write an ANSWERS.md recording every question and its answer; add the rule to AGENTS.md and CLAUDE.md. | ✅ ANSWERS.md, AGENTS.md, CLAUDE.md |
+| P43 | (2026-12-12) Merge PR #1 (website and documentation). | ✅ merged into dev as `2ee9246` |

@@ -128,6 +128,7 @@ type model struct {
 	// arriving meanwhile are held so they do not split the row from it.
 	openTool        string
 	heldNotices     []string
+	lastPlan        string          // the agent's latest plan (exit_plan_mode), for /plan
 	askCalls        map[string]bool // ask_user_question and exit_plan_mode call ids (no tool row: the dialog and its answer show instead)
 	provider        string          // the agent's provider, as /model shows it
 	polling         bool            // an agentPollMsg tick is scheduled
@@ -150,6 +151,10 @@ type model struct {
 	answers         []string           // each turn's final answer, for /copy
 	ctxUsed         int                // context tokens of the last model call, for /context
 	ctxLimit        int                // the autocompact threshold it is measured against
+	ctxParts        map[string]int     // estimated tokens by category, for /context
+	statusText      string             // the statusLine command's last output
+	outChars        int                // model output this turn, for the working line's ↓ tokens
+	keymap          map[string]string  // keybindings.json: key → key it stands for, or "none"
 	backgrounded    *BackgroundedError // set by /background; Run returns it
 	skillList       []skills.Skill     // this project's skills (extensions.go)
 	skillCmds       []slashCommand     // their slash-menu rows
@@ -198,6 +203,9 @@ func newModel(o Options) model {
 	m.tip = WorkingTips[0]
 	m.tipStart = now
 
+	if km, err := loadKeybindings(); err == nil {
+		m.keymap = km
+	}
 	m.history = append(m.history, headerMarker)
 	if len(o.History) > 0 {
 		m.history = append(m.history, renderTranscriptEntries(o, m.styles, o.History, m.contentWidth()))
@@ -244,7 +252,7 @@ func (m model) Init() tea.Cmd {
 		}, stripANSI(m.opts.SessionTitle)))
 	}
 	return tea.Batch(title, resume, frame, m.loadHub(true), m.loadMentionSources(),
-		m.loadSkills(false), m.loadMCP(false, true), scheduleInbox())
+		m.loadSkills(false), m.loadMCP(false, true), scheduleInbox(), m.refreshStatusLine())
 }
 
 // agentsRefreshedMsg carries the live session count for the footer badge.
@@ -307,6 +315,13 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		if len(m.keymap) > 0 {
+			mapped, ok := m.remapKey(msg)
+			if !ok {
+				return m, nil
+			}
+			msg = mapped
+		}
 		key := msg.String()
 		if key == "ctrl+z" && m.opts.Attached {
 			m.closeStream()
@@ -809,7 +824,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.finishTurn(msg.final, msg.res, msg.err)
-		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling(), m.pollShells(), m.afterTurnGoal(msg.err))
+		return m, tea.Batch(m.loadHub(true), m.loadSubagents(), m.ensurePolling(), m.pollShells(), m.afterTurnGoal(msg.err), m.refreshStatusLine())
 
 	case queueCancelError:
 		if msg.task == m.taskID && m.running {
@@ -826,6 +841,10 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			humanTokens(int64(msg.res.TokensBefore)), humanTokens(int64(msg.res.TokensAfter))))+"\n\n")
 		return m, nil
 
+	case skillsReloadedMsg:
+		m.applySkillsReloaded(msg)
+		return m, nil
+
 	case skillsLoadedMsg:
 		m.applySkills(msg)
 		return m, nil
@@ -834,6 +853,71 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.applyMCP(msg)
 		return m, nil
 
+	case sideAnswerMsg:
+		text, failed := msg.text, msg.err != nil
+		if failed {
+			text = msg.err.Error()
+		}
+		n := len(m.history)
+		m.sessionReply(msg.command, text, failed)
+		if msg.at >= 0 && msg.at+2 <= n {
+			// Put the answer where "asking aside…" was.
+			m.history = append(append(m.history[:msg.at:msg.at], m.history[n:]...), m.history[msg.at+2:n]...)
+		}
+		return m, nil
+	case statusLineMsg:
+		if m.opts.StatusLineCommand != "" {
+			m.statusText = msg.text
+		}
+		return m, nil
+	case rewoundMsg:
+		switch {
+		case msg.err != nil:
+			m.sessionReply(msg.command, msg.err.Error(), true)
+		case msg.prompt == "":
+			m.sessionReply(msg.command, rewindListText(msg.list), false)
+		default:
+			if msg.fresh {
+				m.sessionID = ""
+			}
+			m.answers, m.ctxUsed, m.ctxPercent = nil, 0, 0
+			m.history, m.scroll = []string{headerMarker}, 0
+			if len(msg.entries) > 0 {
+				m.history = append(m.history, renderTranscriptEntries(m.opts, m.styles, msg.entries, m.contentWidth()))
+			}
+			m.sessionReply(msg.command, "Rewound the conversation to before this prompt; it is back in the input. Files the agent changed are not restored.", false)
+			m.input.SetValue(msg.prompt)
+			m.input.CursorEnd()
+		}
+		return m, nil
+	case resumeListMsg:
+		if msg.err != nil {
+			m.sessionReply(msg.command, msg.err.Error(), true)
+		} else {
+			m.sessionReply(msg.command, resumeListText(msg.rows), false)
+		}
+		return m, nil
+	case resumedMsg:
+		if msg.err != nil {
+			m.sessionReply(msg.command, msg.err.Error(), true)
+			return m, nil
+		}
+		m.sessionID, m.opts.SessionTitle = msg.id, msg.title
+		m.answers, m.ctxUsed, m.ctxPercent = nil, 0, 0
+		m.history, m.scroll = []string{headerMarker}, 0
+		if len(msg.entries) > 0 {
+			m.history = append(m.history, renderTranscriptEntries(m.opts, m.styles, msg.entries, m.contentWidth()))
+		}
+		m.sessionReply(msg.command, fmt.Sprintf("Resumed %q (%s).", firstNonEmptyStr(msg.title, "conversation"), msg.id), false)
+		return m, nil
+	case branchedMsg:
+		if msg.err != nil {
+			m.sessionReply("/branch", "Could not branch: "+msg.err.Error(), true)
+			return m, nil
+		}
+		m.sessionID, m.opts.SessionTitle = msg.to, msg.title
+		m.sessionReply("/branch", fmt.Sprintf("Branched conversation. You're now in the new one (%s). Back to the original: onlybash --resume %s in a new terminal.", msg.to, msg.from), false)
+		return m, nil
 	case commandResultMsg:
 		if msg.label == "compact" {
 			m.compacting = false
@@ -923,6 +1007,7 @@ func (m *model) startTurn() {
 		m.lastTaskID = m.taskID
 	}
 	m.answer = ""
+	m.outChars = 0
 	m.tokens = 0
 	m.cost = 0
 	m.taskID = ""
@@ -1176,6 +1261,7 @@ func (m model) handleEvent(ev *core.Event) (tea.Model, tea.Cmd) {
 	case "model.delta":
 		if text, ok := ev.Data["text"].(string); ok {
 			m.answer += text
+			m.outChars += len(text)
 		}
 	case "task.progress", "memory.updated", "turn.start":
 		m.readUsage(ev)
@@ -1216,6 +1302,14 @@ func (m *model) readContext(ev *core.Event) {
 	limit, _ := ev.Data["autocompact_tokens"].(float64)
 	if ok {
 		m.ctxUsed = int(used)
+	}
+	if parts, isMap := ev.Data["breakdown"].(map[string]any); isMap {
+		m.ctxParts = map[string]int{}
+		for k, v := range parts {
+			if n, isNum := v.(float64); isNum {
+				m.ctxParts[k] = int(n)
+			}
+		}
 	}
 	if limit > 0 {
 		m.ctxLimit = int(limit)
@@ -1388,6 +1482,7 @@ func (m model) layout() (string, []footerSpan) {
 			EscToStop:  viewed != nil && viewed.live() && viewed.TaskID != "",
 			Shells:     len(m.backgroundShells()),
 			BgFocus:    m.bgFocus,
+			Status:     m.statusText,
 		}
 		// Claude Code's passing notice, then the goal, flush right above
 		// the prompt.
@@ -1508,12 +1603,12 @@ func (m model) liveView() string {
 	glyph := m.spinnerGlyph()
 	// The reference draws the spinner at column 0 with the tip hung under a
 	// ⎿ connector: "✽ Pondering…" / "  ⎿  Tip: …".
-	elapsed := shortDuration(time.Since(m.started))
+	status := m.verb + "…" + m.workingStatus(time.Since(m.started))
 	if m.plain {
-		b.WriteString("\n" + glyph + " " + m.verb + "… (" + elapsed + ")\n")
+		b.WriteString("\n" + glyph + " " + status + "\n")
 		b.WriteString("  ⎿  " + m.tip + "\n")
 	} else {
-		b.WriteString("\n" + st.accent.Render(glyph) + st.dim.Render(" "+m.verb+"… ("+elapsed+")") + "\n")
+		b.WriteString("\n" + st.accent.Render(glyph) + st.dim.Render(" "+status) + "\n")
 		b.WriteString(st.dim.Render("  ⎿  "+m.tip) + "\n")
 	}
 
@@ -1779,3 +1874,23 @@ func (o Options) turnExecution() core.ExecutionConfig {
 	}
 	return e
 }
+
+// workingStatus is the parenthetical after the verb. As in Claude Code it
+// appears once the model has produced tokens ("(7s · ↓ 129 tokens)"), or
+// after workingQuiet with none, so a silent wait still shows its length.
+func (m model) workingStatus(elapsed time.Duration) string {
+	out := int64((m.outChars + 3) / 4) // estimated output tokens
+	if out <= 0 {
+		if elapsed < workingQuiet {
+			return ""
+		}
+		return " (" + shortDuration(elapsed) + ")"
+	}
+	return " (" + shortDuration(elapsed) + " · ↓ " + humanTokens(out) + " tokens)"
+}
+
+// workingQuiet is how long the working line goes without a timer while no
+// output has arrived. Claude Code shows its timer with the first streamed
+// tokens (7–10s in evidence/121); OnlyBash receives output per model call,
+// so the timer also appears after this long.
+const workingQuiet = 10 * time.Second

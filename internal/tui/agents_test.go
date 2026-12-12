@@ -682,3 +682,19 @@ func TestHubFindPinGroupAndRemove(t *testing.T) {
 		t.Fatal("removed row came back on refresh")
 	}
 }
+
+func TestHubFailedSessionShowsReason(t *testing.T) {
+	t.Parallel()
+	m := agentModel()
+	m = update(t, m, agentHubLoadedMsg{sessions: []hubSession{
+		{Current: true, SessionID: "ses_me", State: core.TaskCompleted},
+		{SessionID: "ses_f", AgentID: "agt_f", Name: "onlybash-cli", TaskID: "t_f", State: core.TaskFailed, Brief: "hi", Error: "provider: 401 unauthorized"},
+	}})
+	m = update(t, m, keyMsg("down"), keyMsg("enter"))
+	if m.viewKey != "t_f" {
+		t.Fatalf("enter should view the failed session, key=%q", m.viewKey)
+	}
+	if out := stripANSI(m.View()); !strings.Contains(out, "✗ Failed: provider: 401 unauthorized") {
+		t.Fatalf("failure reason missing:\n%s", out)
+	}
+}

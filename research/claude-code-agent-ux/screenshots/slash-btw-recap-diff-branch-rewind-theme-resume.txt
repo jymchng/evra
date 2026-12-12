@@ -1,0 +1,142 @@
+===== ran /btw what is 2+2
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  gpt-6-luna with high effort · Claude Pro
+ ▝▝   ▝▝   ~/.claude/jobs/2e9bfe87/tmp/ccp
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+❯ say just: ok
+● ok
+✻ Brewed for 2s · done 11:36 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  /btw what is 2+2
+    4
+  c to copy · f to fork · esc to close
+===== ran /recap
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  gpt-6-luna with high effort · Claude Pro
+ ▝▝   ▝▝   ~/.claude/jobs/2e9bfe87/tmp/ccp
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+❯ say just: ok
+● ok
+✻ Brewed for 2s · done 11:36 AM
+❯ /recap
+  ⎿  Your current task was simply to get a brief acknowledgment. No further action is needed; tell me what
+     you’d like to do next.
+────────────────────────────────────────────────────────────────────────────────────────────── onlyBash Main ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent
+===== ran /diff
+❯ /recap                                                              │
+  ⎿  Your current task was simply to get a brief acknowledgment. No   │            No commits yet
+     further action is needed; tell me what you’d like to do next.    │  Nothing to diff against until the
+                                                                      │         repo's first commit
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────── onlyBash Main ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent
+===== ran /branch
+❯ /recap                                                              │
+  ⎿  Your current task was simply to get a brief acknowledgment. No   │            No commits yet
+     further action is needed; tell me what you’d like to do next.    │  Nothing to diff against until the
+                                                                      │         repo's first commit
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+❯ /branch                                                             │
+  ⎿  Branched session. You're now in the new one                      │
+     (4bfa7652-5267-4044-bb15-bedd5ae6a8ea). Back to the original:    │
+     /resume 651188dd-b059-4361-8b5b-e8203939e8d0 ("onlyBash Main"),  │
+     or claude -r 651188dd-b059-4361-8b5b-e8203939e8d0 in a new       │
+     terminal.                                                        │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────── say just: ok (Branch) ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent
+===== ran /rewind
+❯ /recap                                                              │
+  ⎿  Your current task was simply to get a brief acknowledgment. No   │
+     further action is needed; tell me what you’d like to do next.    │
+                                                                      │            No commits yet
+❯ /diff                                                               │  Nothing to diff against until the
+  ⎿  Diff panel shown                                                 │         repo's first commit
+                                                                      │
+❯ /branch                                                             │
+  ⎿  Branched session. You're now in the new one                      │
+     (4bfa7652-5267-4044-bb15-bedd5ae6a8ea). Back to the original:    │
+     /resume 651188dd-b059-4361-8b5b-e8203939e8d0 ("onlyBash Main"),  │
+     or claude -r 651188dd-b059-4361-8b5b-e8203939e8d0 in a new       │
+     terminal.                                                        │
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore the code and/or conversation to the point before…
+    say just: ok
+    No code changes
+    /recap
+    No code changes
+  ❯ (current)
+  ↑/↓ to navigate · enter to continue · esc to cancel
+===== ran /theme
+     /resume 651188dd-b059-4361-8b5b-e8203939e8d0 ("onlyBash Main"),  │
+     or claude -r 651188dd-b059-4361-8b5b-e8203939e8d0 in a new       │
+     terminal.                                                        │
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Theme
+  Choose the text style that looks best with your terminal
+      Auto (match terminal)
+      Dark mode
+      Light mode
+      Dark mode (colorblind-friendly)
+      Light mode (colorblind-friendly)
+  ❯ ✔ Dark mode (ANSI colors only)
+      Light mode (ANSI colors only)
+      New custom theme…
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+   1  function greet() {
+   2 -  console.log("Hello, World!");
+   2 +  console.log("Hello, Claude!");
+   3  }
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+   Syntax theme: ansi (ctrl+t to disable)
+  ↑/↓ to navigate · enter to select · esc to cancel
+===== ran /resume
+                                                                      │            No commits yet
+❯ /diff                                                               │  Nothing to diff against until the
+  ⎿  Diff panel shown                                                 │         repo's first commit
+                                                                      │
+❯ /branch                                                             │
+  ⎿  Branched session. You're now in the new one                      │
+     (4bfa7652-5267-4044-bb15-bedd5ae6a8ea). Back to the original:    │
+     /resume 651188dd-b059-4361-8b5b-e8203939e8d0 ("onlyBash Main"),  │
+     or claude -r 651188dd-b059-4361-8b5b-e8203939e8d0 in a new       │
+     terminal.                                                        │
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Resume session
+  ⌕ type to search
+    ccp
+  ❯ onlyBash Main
+    1 minute ago · master · 257.3KB
+    onlyBash Main
+    19 minutes ago · HEAD · 8.6KB
+    onlyBash Main
+    23 minutes ago · HEAD · 3.8KB
+  space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch ·
+  ctrl+r to rename · esc to close

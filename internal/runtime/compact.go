@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -192,4 +193,33 @@ func isContextOverflow(err error) bool {
 		}
 	}
 	return false
+}
+
+// contextBreakdown estimates, from their size, how the request's context
+// splits into the system prompt, built-in tools, MCP tools and messages
+// (for /context; providers report only the total).
+func contextBreakdown(req *model.Request) map[string]int {
+	tools, mcpTools := 0, 0
+	for _, t := range req.Tools {
+		b, _ := json.Marshal(t)
+		if strings.HasPrefix(t.Name, "mcp__") {
+			mcpTools += len(b)
+		} else {
+			tools += len(b)
+		}
+	}
+	messages := 0
+	for _, m := range req.Messages {
+		messages += len(m.Content)
+		for _, c := range m.ToolCalls {
+			b, _ := json.Marshal(c)
+			messages += len(b)
+		}
+	}
+	return map[string]int{
+		"system_prompt": EstimateTokens(len(req.System)),
+		"tools":         EstimateTokens(tools),
+		"mcp_tools":     EstimateTokens(mcpTools),
+		"messages":      EstimateTokens(messages),
+	}
 }

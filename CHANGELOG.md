@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `/plan`, `/color`, `/tasks`, `/reload-skills` and `/doctor`, as in Claude Code.
+- Fixed: a task started from the agents hub (or a reply sent there) ran without the conversation's execution settings (model, effort, budgets); a failed hub session showed "✗ Failed:" with no reason.
+- `/keybindings` and `~/.onlybash/keybindings.json`: rebind TUI keys to actions or other keys, or disable them with `"none"`.
+- **Website (`website/`).** A Next.js marketing site for OnlyBash: landing
+  page, docs, contact (Telegram), terms and privacy, with light/dark themes,
+  cpnui liquid-glass components, TanStack Query and per-page Markdown export.
+
+- The working line shows `(Ns · ↓ N tokens)` once output arrives (or after 10s), as Claude Code does, instead of a timer from 0s.
+- `/statusline` and the `statusLine` setting, as in Claude Code.
+- Fixed: `theme` and `statusLine` in settings were dropped as Claude
+  Code-only keys.
+- `/permissions allow|ask|deny|remove <rule> [--user]` edits the rules.
+- `/context` splits the context by category; `context.usage` events carry `breakdown`.
+- Slash commands `/btw`, `/recap`, `/branch` (`/fork`), `/diff`, `/init`, `/resume`, `/rewind` and `/theme` (setting `theme`), as in Claude Code.
+- `--setting-sources` limits which settings files supply permissions.
+- Fixed: the daemon read project permission settings from its own working
+  directory; it now reads the task's project. A committed project
+  `settings.json` only narrows permissions (deny and ask rules); allow
+  rules, `defaultMode` and `additionalDirectories` come from
+  `settings.local.json` or user settings.
+
 - `/permissions` lists the permission rules in effect.
 
 - `/context` shows a grid of the context in use, as in Claude Code.

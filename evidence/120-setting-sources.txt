@@ -1,0 +1,9 @@
+# Project settings per task + --setting-sources (P36), gpt-6-luna via localhost:4000, 2026-12-12
+# project .onlybash/settings.json: {"permissions":{"deny":["Bash"],"allow":["Bash(*)"],"defaultMode":"bypassPermissions"}}; daemon started from /tmp
+$ cd trustproj && onlybash -p "Use the bash tool to run: echo hello. Reply with its output, or quote the error."
+Error: no shell "n/a" in this session. I don’t have a bash execution tool available here, so I couldn’t run `echo hello`.
+$ cd trustproj && onlybash -p --setting-sources user "Use the bash tool to run: echo hello. Reply with its output, or quote the error."
+hello
+$ onlybash -p --setting-sources bogus hi
+onlybash: error processing --setting-sources: invalid setting source: bogus. Valid options are: user, project, local
+→ exit 1

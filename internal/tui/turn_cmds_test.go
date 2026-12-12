@@ -1,10 +1,15 @@
 package tui
 
 import (
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/jymchng/onlybash/internal/config"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestEffortAddDirCopyCommands(t *testing.T) {
@@ -24,6 +29,8 @@ func TestEffortAddDirCopyCommands(t *testing.T) {
 		t.Fatalf("add dirs %v", m.opts.AddDirs)
 	}
 	var copied []string
+	orig := osc52
+	t.Cleanup(func() { osc52 = orig })
 	osc52 = func(s string) { copied = append(copied, s) }
 	m.copyCommand("")
 	if len(copied) != 0 || !strings.Contains(stripANSI(strings.Join(m.history, "")), "No response to copy yet.") {
@@ -62,11 +69,238 @@ func TestPermissionsCommand(t *testing.T) {
 	o.DisallowedTools = []string{"WebSearch"}
 	m := newModel(o)
 	m.width = 120
-	m.permissionsCommand()
+	m.permissionsCommand("")
 	out := stripANSI(strings.Join(m.history, ""))
 	for _, want := range []string{"Allow (runs without asking): Bash(git *)", "Ask (always asks): Write", "Deny (refused): WebSearch"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
+	}
+}
+
+func TestSideAnswerReplacesPending(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width = 100
+	m.sessionReply("/btw two plus two", "asking aside…", false)
+	at := len(m.history) - 2
+	m.history = append(m.history, "later line\n")
+	next, _ := m.Update(sideAnswerMsg{at: at, command: "/btw two plus two", text: "4"})
+	out := stripANSI(strings.Join(next.(model).history, ""))
+	if strings.Contains(out, "asking aside") || strings.Index(out, "⎿  4") > strings.Index(out, "later line") {
+		t.Fatalf("answer not in place:\n%s", out)
+	}
+}
+
+func TestDiffCommand(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	m := newModel(plainOpts())
+	m.width = 100
+	m.diffCommand()
+	if !strings.Contains(stripANSI(strings.Join(m.history, "")), "Not a git repository") {
+		t.Fatal("outside git")
+	}
+	run := func(args ...string) {
+		cmd := exec.Command("git", args...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	run("init", "-q")
+	os.WriteFile("a.txt", []byte("one\n"), 0o644)
+	run("add", "a.txt")
+	run("commit", "-qm", "init")
+	os.WriteFile("a.txt", []byte("two\n"), 0o644)
+	os.WriteFile("new.txt", []byte("x\n"), 0o644)
+	m.diffCommand()
+	out := stripANSI(strings.Join(m.history, ""))
+	for _, want := range []string{"a.txt | 2", "Untracked: new.txt", "+two"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestResumedSwitchesConversation(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width = 100
+	m.sessionID, m.answers = "ses_old", []string{"old answer"}
+	m.history = append(m.history, "old turn\n")
+	if got := resumeListText([]resumeRow{{id: "ses_b", title: "Fix the parser", when: time.Now().Add(-5 * time.Minute)}}); !strings.Contains(got, " 1. Fix the parser · 5 minutes ago · ses_b") {
+		t.Fatalf("list: %q", got)
+	}
+	next, _ := m.Update(resumedMsg{command: "/resume 1", id: "ses_b", title: "Fix the parser", entries: []map[string]any{{"role": "user", "content": "parse this"}}})
+	m = next.(model)
+	out := stripANSI(strings.Join(m.history, ""))
+	if m.sessionID != "ses_b" || len(m.answers) != 0 || strings.Contains(out, "old turn") || !strings.Contains(out, `Resumed "Fix the parser"`) {
+		t.Fatalf("session %s, history:\n%s", m.sessionID, out)
+	}
+}
+
+func TestRewoundRestoresPrompt(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width = 100
+	m.sessionID = "ses_a"
+	if got := rewindListText([]string{"first", "second"}); !strings.Contains(got, " 2. second") {
+		t.Fatalf("list %q", got)
+	}
+	next, _ := m.Update(rewoundMsg{command: "/rewind 2", entries: []map[string]any{{"role": "user", "content": "first"}}, prompt: "second"})
+	m = next.(model)
+	if m.input.Value() != "second" || m.sessionID != "ses_a" || !strings.Contains(stripANSI(strings.Join(m.history, "")), "first") {
+		t.Fatalf("input %q session %q", m.input.Value(), m.sessionID)
+	}
+	next, _ = m.Update(rewoundMsg{command: "/rewind 1", prompt: "first", fresh: true})
+	if m = next.(model); m.sessionID != "" {
+		t.Fatal("rewinding past the first prompt keeps the session")
+	}
+}
+
+func TestThemeCommand(t *testing.T) {
+	var saved string
+	orig := saveTheme
+	t.Cleanup(func() { saveTheme = orig })
+	saveTheme = func(name string) error { saved = name; return nil }
+	t.Cleanup(func() { SetTheme("dark") })
+	m := newModel(plainOpts())
+	m.width = 100
+	m.themeCommand("light-ansi")
+	if themeName() != "light-ansi" || saved != "light-ansi" {
+		t.Fatalf("theme %s saved %s", themeName(), saved)
+	}
+	m.themeCommand("")
+	if !strings.Contains(stripANSI(strings.Join(m.history, "")), "✔ light-ansi") {
+		t.Fatal("current theme not marked")
+	}
+	m.themeCommand("neon")
+	if themeName() != "light-ansi" {
+		t.Fatal("unknown theme applied")
+	}
+	if p := themedStyles(); p.red.GetForeground() != lipgloss.Color("1") {
+		t.Fatalf("ansi red %v", p.red.GetForeground())
+	}
+}
+
+func TestContextCommandCategories(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width = 120
+	m.ctxUsed, m.ctxLimit = 20_000, 200_000
+	m.ctxParts = map[string]int{"system_prompt": 2000, "tools": 6000, "messages": 2000}
+	m.contextCommand()
+	out := stripANSI(strings.Join(m.history, ""))
+	for _, want := range []string{"System prompt: 4.0k (2.0%)", "System tools: 12.0k (6.0%)", "Messages: 4.0k (2.0%)", "Free space: 180.0k (90.0%)"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "MCP tools") {
+		t.Fatal("empty category listed")
+	}
+}
+
+func TestPermissionsEdit(t *testing.T) {
+	home, proj := t.TempDir(), t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	t.Setenv("HOME", home)
+	t.Chdir(proj)
+	m := newModel(plainOpts())
+	m.width = 120
+	m.permissionsCommand("allow Bash(git status)")
+	m.permissionsCommand("deny WebFetch --user")
+	local, _ := os.ReadFile(filepath.Join(proj, ".onlybash", "settings.local.json"))
+	user, _ := os.ReadFile(filepath.Join(home, "settings.json"))
+	if !strings.Contains(string(local), `"Bash(git status)"`) || !strings.Contains(string(user), `"WebFetch"`) {
+		t.Fatalf("local %s user %s", local, user)
+	}
+	m.permissionsCommand("remove Bash(git status)")
+	local, _ = os.ReadFile(filepath.Join(proj, ".onlybash", "settings.local.json"))
+	if strings.Contains(string(local), "git status") {
+		t.Fatalf("not removed: %s", local)
+	}
+	m.permissionsCommand("grant X")
+	if !strings.Contains(stripANSI(strings.Join(m.history, "")), "Usage: /permissions") {
+		t.Fatal("bad verb accepted")
+	}
+}
+
+func TestStatusLine(t *testing.T) {
+	var saved []string
+	orig := saveStatusLine
+	t.Cleanup(func() { saveStatusLine = orig })
+	saveStatusLine = func(c string) error { saved = append(saved, c); return nil }
+	o := plainOpts()
+	o.Model = "m-1"
+	m := newModel(o)
+	m.width = 100
+	cmd := m.statusLineCommand(`python3 -c "import json,sys; print('model=' + json.load(sys.stdin)['model']['id']); print('second')"`)
+	if cmd == nil || len(saved) != 1 {
+		t.Fatal("not set")
+	}
+	next, _ := m.Update(cmd())
+	m = next.(model)
+	if m.statusText != "model=m-1" || !strings.Contains(m.View(), "model=m-1") {
+		t.Fatalf("status %q", m.statusText)
+	}
+	m.statusLineCommand("off")
+	if m.statusText != "" || saved[1] != "" || strings.Contains(m.View(), "model=m-1") {
+		t.Fatal("not removed")
+	}
+}
+
+func TestStatusLineSetting(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	t.Setenv("HOME", home)
+	if err := saveStatusLine("echo hi"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := config.LoadSettings()
+	if err != nil || st.StatusLine == nil || st.StatusLine.Command != "echo hi" || st.StatusLine.Type != "command" {
+		t.Fatalf("%+v %v", st.StatusLine, err)
+	}
+	if err := saveStatusLine(""); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := config.LoadSettings(); st.StatusLine != nil {
+		t.Fatal("not removed")
+	}
+}
+
+func TestWorkingStatus(t *testing.T) {
+	m := newModel(plainOpts())
+	if got := m.workingStatus(3 * time.Second); got != "" {
+		t.Fatalf("early: %q", got)
+	}
+	if got := m.workingStatus(12 * time.Second); got != " (12s)" {
+		t.Fatalf("quiet: %q", got)
+	}
+	m.outChars = 516
+	if got := m.workingStatus(7 * time.Second); got != " (7s · ↓ 129 tokens)" {
+		t.Fatalf("tokens: %q", got)
+	}
+}
+
+func TestKeybindings(t *testing.T) {
+	for _, name := range []string{"enter", "esc", "tab", "shift+tab", "up", "down", "ctrl+a", "ctrl+j", "ctrl+u", "ctrl+z", "?"} {
+		k, ok := keyMsgFor(name)
+		if !ok || k.String() != name {
+			t.Fatalf("%s → %q", name, k.String())
+		}
+	}
+	home := t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	os.WriteFile(filepath.Join(home, "keybindings.json"), []byte(`{"bindings": {"ctrl+g": "submit", "ctrl+l": "none"}}`), 0o600)
+	m := newModel(plainOpts())
+	m.width = 100
+	if k, ok := m.remapKey(tea.KeyMsg{Type: tea.KeyCtrlG}); !ok || k.String() != "enter" {
+		t.Fatalf("ctrl+g → %q", k.String())
+	}
+	if _, ok := m.remapKey(tea.KeyMsg{Type: tea.KeyCtrlL}); ok {
+		t.Fatal("ctrl+l not disabled")
+	}
+	os.WriteFile(filepath.Join(home, "keybindings.json"), []byte(`{"bindings": {"x": "submit"}}`), 0o600)
+	m.keybindingsCommand()
+	if !strings.Contains(stripANSI(strings.Join(m.history, "")), "bind keys with a modifier") {
+		t.Fatal("plain character binding accepted")
 	}
 }

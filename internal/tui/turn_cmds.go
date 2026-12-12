@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/base64"
 	"fmt"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/jymchng/onlybash/internal/config"
 	"os"
 	"os/exec"
@@ -148,9 +149,17 @@ var osc52 = func(text string) {
 	fmt.Fprintf(tty, "\x1b]52;c;%s\a", base64.StdEncoding.EncodeToString([]byte(text)))
 }
 
+// contextParts are /context's categories, in the order they fill the grid.
+var contextParts = []struct{ key, label string }{
+	{"system_prompt", "System prompt"},
+	{"tools", "System tools"},
+	{"mcp_tools", "MCP tools"},
+	{"messages", "Messages"},
+}
+
 // contextCommand runs /context: a grid of the context in use against the
-// autocompact threshold, after Claude Code's (which also splits it by
-// category; the TUI only knows the total).
+// autocompact threshold, split by category as Claude Code's is. The split
+// is estimated from sizes; the total is the provider's count.
 func (m *model) contextCommand() {
 	if m.ctxUsed == 0 {
 		m.sessionReply("/context", "Context usage: nothing yet. It is measured from the first model call.", false)
@@ -164,28 +173,66 @@ func (m *model) contextCommand() {
 		limit = config.DefaultAutoCompactTokens
 	}
 	const rows, cols = 10, 20
-	used := min(rows*cols, (m.ctxUsed*rows*cols+limit-1)/limit)
-	pct := m.ctxUsed * 100 / limit
+	cells := rows * cols
+	pct := func(n int) string {
+		p := float64(n) * 100 / float64(limit)
+		if p > 0 && p < 0.1 {
+			return "<0.1%"
+		}
+		return fmt.Sprintf("%.1f%%", p)
+	}
+	styleOf := []lipgloss.Style{m.styles.dim, m.styles.cyan, m.styles.green, m.styles.accent}
+	// Each category gets cells in proportion, at least one if it is used.
+	var glyphs []string
 	side := []string{
 		firstNonEmptyStr(m.opts.Model, "model"),
-		fmt.Sprintf("%s/%s tokens (%d%%)", humanTokens(int64(m.ctxUsed)), windowLabel(limit), pct),
+		fmt.Sprintf("%s/%s tokens (%d%%)", humanTokens(int64(m.ctxUsed)), windowLabel(limit), m.ctxUsed*100/limit),
 		"",
-		"⛁ In use: " + humanTokens(int64(m.ctxUsed)),
-		"⛶ Free before auto-compact: " + humanTokens(int64(max(0, limit-m.ctxUsed))),
+		"Estimated tokens by category",
 	}
+	known := 0
+	for _, p := range contextParts {
+		known += m.ctxParts[p.key]
+	}
+	for i, p := range contextParts {
+		n := m.ctxParts[p.key]
+		if known > 0 {
+			n = n * m.ctxUsed / known // scale the estimates to the real total
+		}
+		if n == 0 && known > 0 {
+			continue
+		}
+		if known == 0 {
+			if p.key != "messages" {
+				continue
+			}
+			n = m.ctxUsed
+		}
+		k := max(1, (n*cells+limit/2)/limit)
+		for c := 0; c < k && len(glyphs) < cells; c++ {
+			glyphs = append(glyphs, styleOf[i].Render("⛁"))
+		}
+		side = append(side, styleOf[i].Render("⛁")+fmt.Sprintf(" %s: %s (%s)", p.label, humanTokens(int64(n)), pct(n)))
+	}
+	free := max(0, limit-m.ctxUsed)
+	side = append(side, "⛶"+fmt.Sprintf(" Free space: %s (%s)", humanTokens(int64(free)), pct(free)))
 	var b strings.Builder
 	b.WriteString("Context usage")
-	for r := 0; r < rows; r++ {
+	for r := 0; r < max(rows, len(side)); r++ {
 		b.WriteString("\n")
-		for c := 0; c < cols; c++ {
-			if c > 0 {
-				b.WriteString(" ")
+		if r < rows {
+			for c := 0; c < cols; c++ {
+				if c > 0 {
+					b.WriteString(" ")
+				}
+				if i := r*cols + c; i < len(glyphs) {
+					b.WriteString(glyphs[i])
+				} else {
+					b.WriteString("⛶")
+				}
 			}
-			if r*cols+c < used {
-				b.WriteString("⛁")
-			} else {
-				b.WriteString("⛶")
-			}
+		} else {
+			b.WriteString(strings.Repeat(" ", cols*2-1))
 		}
 		if r < len(side) && side[r] != "" {
 			b.WriteString("   " + side[r])
@@ -199,11 +246,21 @@ func (m *model) contextCommand() {
 // effect, from the settings files and this conversation's flags
 // (--allowed-tools, --disallowed-tools, --settings), as Claude Code's
 // /permissions lists them.
-func (m *model) permissionsCommand() {
-	var allow, ask, deny []string
-	if st, err := config.LoadSettings(); err == nil && st.Permissions != nil {
-		allow, ask, deny = st.Permissions.Allow, st.Permissions.Ask, st.Permissions.Deny
+func (m *model) permissionsCommand(args string) {
+	if strings.TrimSpace(args) != "" {
+		m.editPermission(args)
+		return
 	}
+	// The rules the daemon will apply to this project's tasks.
+	dir, _ := os.Getwd()
+	var sources []string
+	for _, s := range strings.Split(m.opts.SettingSources, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			sources = append(sources, s)
+		}
+	}
+	p := config.TaskPermissions(dir, sources)
+	allow, ask, deny := p.Allow, p.Ask, p.Deny
 	allow = append(append([]string{}, allow...), m.opts.AllowedTools...)
 	deny = append(append([]string{}, deny...), m.opts.DisallowedTools...)
 	list := func(rules []string) string {
@@ -214,10 +271,46 @@ func (m *model) permissionsCommand() {
 	}
 	mode, _ := permLabel(m.opts.Permission)
 	mode = strings.TrimSpace(strings.TrimLeft(mode, "⏵⏸ "))
-	text := fmt.Sprintf("Mode: %s\nAllow (runs without asking): %s\nAsk (always asks): %s\nDeny (refused): %s\nRules live in permissions.allow/ask/deny of ~/.onlybash/settings.json or ./.onlybash/settings.json.",
+	text := fmt.Sprintf("Mode: %s\nAllow (runs without asking): %s\nAsk (always asks): %s\nDeny (refused): %s\nChange: /permissions allow|ask|deny <rule> [--user] · /permissions remove <rule> [--user]",
 		mode, list(allow), list(ask), list(deny))
 	if len(m.opts.AddDirs) > 0 {
 		text += "\nWorking directories added: " + strings.Join(m.opts.AddDirs, ", ")
 	}
 	m.sessionReply("/permissions", text, false)
+}
+
+// editPermission runs /permissions allow|ask|deny|remove <rule> [--user]:
+// the rule is saved in the project's .onlybash/settings.local.json (with
+// --user, in the user settings) and applies from the next turn.
+func (m *model) editPermission(args string) {
+	command := strings.TrimSpace("/permissions " + args)
+	verb, rule, _ := strings.Cut(strings.TrimSpace(args), " ")
+	rule = strings.TrimSpace(rule)
+	user := false
+	if r, ok := strings.CutSuffix(rule, "--user"); ok {
+		rule, user = strings.TrimSpace(r), true
+	}
+	verb = strings.ToLower(verb)
+	if rule == "" || (verb != "allow" && verb != "ask" && verb != "deny" && verb != "remove") {
+		m.sessionReply(command, "Usage: /permissions allow|ask|deny <rule> [--user] · /permissions remove <rule> [--user] · e.g. /permissions allow Bash(git status)", true)
+		return
+	}
+	path, where := config.SettingsPath(), "user settings"
+	if !user {
+		dir, _ := os.Getwd()
+		path, where = config.LocalProjectSettingsPath(dir), ".onlybash/settings.local.json"
+	}
+	changed, err := config.EditPermissionRule(path, verb, rule, verb != "remove")
+	switch {
+	case err != nil:
+		m.sessionReply(command, err.Error(), true)
+	case verb == "remove" && !changed:
+		m.sessionReply(command, fmt.Sprintf("%s is not in %s.", rule, where), true)
+	case verb == "remove":
+		m.sessionReply(command, fmt.Sprintf("Removed %s from %s.", rule, where), false)
+	case !changed:
+		m.sessionReply(command, fmt.Sprintf("%s is already a %s rule in %s.", rule, verb, where), false)
+	default:
+		m.sessionReply(command, fmt.Sprintf("Added %s rule %s to %s. It applies from the next turn.", verb, rule, where), false)
+	}
 }

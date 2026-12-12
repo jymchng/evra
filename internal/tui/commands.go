@@ -74,8 +74,57 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 	case "/context":
 		m.contextCommand()
 		return nil
+	case "/btw":
+		if strings.TrimSpace(args) == "" {
+			m.sessionReply("/btw", "Usage: /btw <question> — asked aside; it does not join the conversation", true)
+			return nil
+		}
+		return m.sideQuestion(strings.TrimSpace("/btw "+args), args)
+	case "/recap":
+		if m.sessionID == "" {
+			m.sessionReply("/recap", "Nothing to recap yet.", false)
+			return nil
+		}
+		return m.sideQuestion("/recap", recapPrompt)
+	case "/plan":
+		return m.planCommand(args)
+	case "/color":
+		m.colorCommand(args)
+		return nil
+	case "/reload-skills":
+		return m.reloadSkillsCommand()
+	case "/tasks":
+		m.tasksCommand()
+		return nil
+	case "/doctor":
+		return m.doctorCommand()
+	case "/keybindings":
+		m.keybindingsCommand()
+		return nil
+	case "/statusline":
+		return m.statusLineCommand(args)
+	case "/theme":
+		m.themeCommand(args)
+		return nil
+	case "/rewind", "/checkpoint", "/undo":
+		return m.rewindCommand(args)
+	case "/resume", "/continue":
+		return m.resumeCommand(args)
+	case "/branch", "/fork":
+		return m.branchCommand(args)
+	case "/diff":
+		m.diffCommand()
+		return nil
+	case "/init":
+		if m.running {
+			m.sessionReply("/init", "Wait for the turn to finish.", true)
+			return nil
+		}
+		m.history = append(m.history, RenderUserTurn(m.opts, wrapPrompt("/init", m.contentWidth())))
+		m.startTurn()
+		return m.submit(initPrompt)
 	case "/permissions", "/allowed-tools":
-		m.permissionsCommand()
+		m.permissionsCommand(args)
 		return nil
 	case "/quit", "/exit":
 		return tea.Quit

@@ -317,8 +317,13 @@ on every `/v1` route. Clients find it through `~/.onlybash/daemon.lock`.
 `task.accepted`, `task.started`, `turn.start`, `model.delta`, `tool.start`,
 `tool.end`, `memory.updated`, `artifact.created`, `approval.required`,
 `task.checkpoint`, `task.completed`, `task.failed`, `task.cancelled`,
-`model.fallback`,
+`model.fallback`, `context.usage`,
 `subagent.started`, `subagent.progress`, `subagent.finished`.
+
+`context.usage` follows each model call: `context_tokens` (the provider's
+count of the context), `autocompact_tokens` (the threshold) and
+`breakdown`, estimated tokens by category (`system_prompt`, `tools`,
+`mcp_tools`, `messages`) computed from sizes.
 
 `tool.start` carries `tool_call_id`, `tool`, `arguments` and `command` (the
 call's command, path or agent id, bounded at 400 characters; clients clip it
@@ -349,6 +354,11 @@ daemon delete the session record and its folder when the run ends.
 Task metadata `mcp_config` (a JSON object of name → server config) adds MCP
 servers for the task, scope `dynamic`, replacing same-named ones;
 `strict_mcp_config: "true"` drops every configured server first.
+
+Task metadata `setting_sources` (comma-separated `user`, `project`,
+`local`) limits which settings files supply the task's permission settings.
+The daemon reads project settings from the task's `project_dir`, not from
+its own working directory.
 
 Task metadata `permission_prompt_tool` names an MCP tool that decides
 permission prompts for the task (Claude Code's contract: input

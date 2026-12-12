@@ -15,8 +15,34 @@ Use `/model` to change the current agent and remember that provider and model fo
 
 With `-p`, the prompt argument comes first and piped text follows on a new line. The final assistant text goes to stdout. A failed turn returns a nonzero exit status. Use `--max-budget-usd` with a positive amount to cap the cost of a print-mode task.
 
-`/permissions` lists the mode and the allow, ask and deny rules in effect.
-`/context` draws the context in use against the autocompact threshold.
+`/btw <question>` and `/recap` are answered from a throwaway copy of the
+conversation with no tools; neither joins the conversation. `/branch`
+continues in a copy of the conversation and names the original to resume.
+`/statusline <command>` sets the status line: the command gets the session
+as JSON on stdin (`session_id`, `cwd`, `model`, `workspace`, `version`,
+`cost`, `context_window`, `permission_mode`) and the first line it prints
+shows under the footer, refreshed at start and after each turn.
+`/plan` turns on plan mode (text after it is sent as a prompt in plan mode)
+and, when already on, shows the latest plan the agent proposed. `/color`
+colours the prompt bar for this session. `/tasks` lists background shells
+and subagents. `/reload-skills` refetches skills. `/doctor` runs
+`onlybash doctor` and prints its report under the command.
+`/keybindings` creates `~/.onlybash/keybindings.json` (`{"bindings":
+{"ctrl+g": "submit", "ctrl+l": "none"}}`) and reloads it. A binding maps a
+key to an action (submit, interrupt, cycle-mode, help, exit, expand,
+clear-input, history-prev, history-next, complete, clear-screen), to another
+key, or to `none` to disable it. Plain characters cannot be bound, so
+typing is never lost. The file is read at start and on `/keybindings`.
+`/theme` lists the colour themes and `/theme <name>` switches and saves it.
+`/rewind` lists the prompts and `/rewind <n>` cuts the conversation back to
+before prompt n, putting it back in the input; files are not restored.
+`/resume` lists the project's other conversations and `/resume <n>` switches
+to one. `/diff` shows the uncommitted changes; `/init` asks for an AGENTS.md.
+`/permissions` lists the mode and the allow, ask and deny rules in effect;
+`/permissions allow|ask|deny <rule>` saves a rule to the project's
+`settings.local.json` (`--user` for user settings) and `remove` deletes one.
+`/context` draws the context in use against the autocompact threshold, by
+category (estimated from sizes, scaled to the provider's total).
 `/effort [level]` sets the reasoning effort of the next turns (`--effort`),
 `/add-dir <path>` adds a working directory (`--add-dir`), and `/copy [n]`
 copies the latest (or nth latest) answer to the clipboard through the system
@@ -271,6 +297,8 @@ Measured in tmux with Claude Code 2.1.346:
 * The working glyph pulses outward and inward through `· ✢ * ✶ ✻ ✽ ✻ ✶ * ✢` in roughly two seconds, resting longest at the ends.
 * The working verb (`Pondering…`, `Brewing…`, `Orbiting…`, …) persists across
   frames for the turn.
+* The verb line gains `(Ns · ↓ N tokens)` once the model has produced output, or
+  `(Ns)` after 10s without any, as in Claude Code.
 * A dim `⎿ Tip: …` line rotates under the spinner every ~8s.
 * The footer gains `· esc to interrupt` while a turn runs.
 * Tool calls render as `● ToolName(arg)` followed by `⎿ result` lines — the
