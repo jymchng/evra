@@ -181,10 +181,11 @@ func (s *Server) closeSession(w http.ResponseWriter, r *http.Request) {
 		respondError(w, r, err)
 		return
 	}
-	if sess.Status == core.SessionStopped {
+	if sess.Status == core.SessionStopped && !sess.Background {
 		respondError(w, r, errConflict("session is already closed"))
 		return
 	}
+	sess.Background = false
 	sess.Status = core.SessionStopped
 	sess.UpdatedAt = core.Now()
 	if err := s.deps.Store.UpdateSession(r.Context(), sess, sess.Version); err != nil {
@@ -327,39 +328,31 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r, "session_id")
 	var in struct {
 		Title          *string              `json:"title"`
+		Background     *bool                `json:"background"`
 		PermissionMode *core.PermissionMode `json:"permission_mode"`
 	}
 	if err := decodeJSON(w, r, &in); err != nil {
 		respondError(w, r, err)
 		return
 	}
+	if in.Title == nil && in.Background == nil && in.PermissionMode == nil {
+		respondError(w, r, errBadRequest("title, background or permission_mode is required"))
+		return
+	}
 	if in.PermissionMode != nil {
-		// The session's mode, effective at its next tool call (shift+tab).
 		m, ok := core.ParsePermissionMode(string(*in.PermissionMode))
 		if !ok || m == "" {
 			respondError(w, r, errBadRequest("permission_mode must be auto, manual, acceptEdits, plan, dontAsk or bypassPermissions"))
 			return
 		}
 		*in.PermissionMode = m
-		sess, err := s.deps.Store.GetSession(r.Context(), id)
-		if err != nil {
-			respondError(w, r, err)
+	}
+	if in.Title != nil {
+		*in.Title = strings.TrimSpace(*in.Title)
+		if len(*in.Title) > 120 {
+			respondError(w, r, errBadRequest("title must be at most 120 characters"))
 			return
 		}
-		s.modes.Set(id, *in.PermissionMode)
-		if in.Title == nil {
-			writeJSON(w, http.StatusOK, sess)
-			return
-		}
-	}
-	if in.Title == nil {
-		respondError(w, r, errBadRequest("title or permission_mode is required"))
-		return
-	}
-	title := strings.TrimSpace(*in.Title)
-	if len(title) > 120 {
-		respondError(w, r, errBadRequest("title must be at most 120 characters"))
-		return
 	}
 	// Retry on a concurrent heartbeat bumping the version.
 	for attempt := 0; ; attempt++ {
@@ -368,10 +361,23 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 			respondError(w, r, err)
 			return
 		}
-		sess.Title = title
+		if in.Title == nil && in.Background == nil {
+			s.modes.Set(id, *in.PermissionMode)
+			writeJSON(w, http.StatusOK, sess)
+			return
+		}
+		if in.Title != nil {
+			sess.Title = *in.Title
+		}
+		if in.Background != nil {
+			sess.Background = *in.Background
+		}
 		err = s.deps.Store.UpdateSession(r.Context(), sess, sess.Version)
 		if err == nil {
 			sess.Version++
+			if in.PermissionMode != nil {
+				s.modes.Set(id, *in.PermissionMode)
+			}
 			writeJSON(w, http.StatusOK, sess)
 			return
 		}

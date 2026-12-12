@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Launch idle or working sessions with `--bg` or `--background`, and name conversations with `-n` or `--name`. Idle project sessions appear in the agents hub.
+
 - `onlybash attach <id|name>` opens an existing session across projects. Ctrl+Z detaches from its running task.
 
 - `NO_COLOR=1` keeps the interactive terminal client available with color disabled.

@@ -13,6 +13,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/jymchng/onlybash/internal/client"
 	"github.com/jymchng/onlybash/internal/core"
 )
 
@@ -52,6 +53,9 @@ func (m model) loadView() tea.Cmd {
 			return agentViewMsg{key: key} // not started yet
 		}
 		tr, err := c.Transcript(ctx, sessionID)
+		if taskID == "" && client.IsNotFound(err) {
+			return agentViewMsg{key: key}
+		}
 		if err != nil {
 			return agentViewMsg{key: key, err: err}
 		}

@@ -27,7 +27,7 @@ type Options struct {
 	PrintResult   bool
 	MaxCost       float64
 	Attached      bool // opened with onlybash attach; Ctrl+Z detaches the client
-	AttachedTitle string
+	SessionTitle  string
 	ResumeTask    string
 	Client        *client.Client
 	AgentID       string

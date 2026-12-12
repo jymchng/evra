@@ -313,6 +313,8 @@ The working pulse settles on `✻` when finished.
 
 Run `onlybash --continue` (`-c`) to reopen the most recent top-level conversation in the current project. Run `onlybash --resume` (`-r`) to search the project's conversations, then use Up, Down and Enter to select one. A session ID opens directly. A name opens an exact title match or filters the picker. The client restores the server transcript and sends the next turn to the same agent and session. The default in-memory server keeps its session index for the lifetime of the daemon. A PostgreSQL store retains it across server restarts.
 
+Launch a named background session with `onlybash --bg --name "release review"`. Omit the prompt to start it idle, or supply a prompt to submit a task and return to the shell. The command prints a session ID. Resume that ID with `--bg --resume ID` to continue it. When a task is already running, the CLI copies its conversation into a separate session before submitting more work.
+
 Use `onlybash attach <id|name>` to open a session across projects. An ID prefix or part of the display name works if it matches one session. Ambiguous names list the matching IDs. The client restores conversation history and follows any active task. Left on an empty prompt opens the hub. Ctrl+Z detaches to the shell and leaves the server task running.
 
 ### Input during a turn
