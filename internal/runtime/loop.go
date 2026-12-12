@@ -381,6 +381,7 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 		e.emit(&cfg, "context.usage", map[string]any{
 			"context_tokens":     st.contextTokens,
 			"autocompact_tokens": cfg.AutoCompactTokens,
+			"breakdown":          contextBreakdown(&req),
 		})
 
 		text := resp.Message.Content

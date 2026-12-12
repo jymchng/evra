@@ -150,6 +150,7 @@ type model struct {
 	answers         []string           // each turn's final answer, for /copy
 	ctxUsed         int                // context tokens of the last model call, for /context
 	ctxLimit        int                // the autocompact threshold it is measured against
+	ctxParts        map[string]int     // estimated tokens by category, for /context
 	backgrounded    *BackgroundedError // set by /background; Run returns it
 	skillList       []skills.Skill     // this project's skills (extensions.go)
 	skillCmds       []slashCommand     // their slash-menu rows
@@ -1276,6 +1277,14 @@ func (m *model) readContext(ev *core.Event) {
 	limit, _ := ev.Data["autocompact_tokens"].(float64)
 	if ok {
 		m.ctxUsed = int(used)
+	}
+	if parts, isMap := ev.Data["breakdown"].(map[string]any); isMap {
+		m.ctxParts = map[string]int{}
+		for k, v := range parts {
+			if n, isNum := v.(float64); isNum {
+				m.ctxParts[k] = int(n)
+			}
+		}
 	}
 	if limit > 0 {
 		m.ctxLimit = int(limit)

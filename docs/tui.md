@@ -24,7 +24,8 @@ before prompt n, putting it back in the input; files are not restored.
 `/resume` lists the project's other conversations and `/resume <n>` switches
 to one. `/diff` shows the uncommitted changes; `/init` asks for an AGENTS.md.
 `/permissions` lists the mode and the allow, ask and deny rules in effect.
-`/context` draws the context in use against the autocompact threshold.
+`/context` draws the context in use against the autocompact threshold, by
+category (estimated from sizes, scaled to the provider's total).
 `/effort [level]` sets the reasoning effort of the next turns (`--effort`),
 `/add-dir <path>` adds a working directory (`--add-dir`), and `/copy [n]`
 copies the latest (or nth latest) answer to the clipboard through the system
