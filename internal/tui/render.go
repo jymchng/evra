@@ -42,6 +42,7 @@ type Options struct {
 	PartialMessages               bool     // stream-json: also print text deltas (--include-partial-messages)
 	NoPersistence                 bool     // --no-session-persistence: the daemon deletes the session after the run
 	Effort                        string   // --effort: reasoning effort for each turn
+	DisableSlashCommands          bool     // --disable-slash-commands: no commands or skills
 	ReplayUserMessages            bool     // stream-json input: echo each user line (--replay-user-messages)
 	replay                        map[string]any
 	JSONSchema                    string // with PrintResult: the result's JSON Schema (--json-schema)

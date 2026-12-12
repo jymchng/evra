@@ -143,3 +143,12 @@ func parseSlashLine(text string, extra ...slashCommand) (name, args string, ok b
 	}
 	return "", "", false
 }
+
+// slashLine is parseSlashLine with the session's skills, or never a command
+// under --disable-slash-commands (the text goes to the model as typed).
+func (m *model) slashLine(text string) (name, args string, ok bool) {
+	if m.opts.DisableSlashCommands {
+		return "", "", false
+	}
+	return parseSlashLine(text, m.skillCmds...)
+}

@@ -180,3 +180,20 @@ func TestCompactNeedsSession(t *testing.T) {
 		t.Fatal("missing notice")
 	}
 }
+
+func TestDisableSlashCommands(t *testing.T) {
+	o := plainOpts()
+	o.DisableSlashCommands = true
+	m := newModel(o)
+	mm, _ := m.Update(teaKeyMsg("/"))
+	if mm.(model).menuOpen {
+		t.Fatal("menu opened with slash commands disabled")
+	}
+	m2 := mm.(model)
+	if _, _, ok := m2.slashLine("/compact focus"); ok {
+		t.Fatal("/compact parsed as a command")
+	}
+	if md := taskMetadata(o); md["disable_skills"] != "true" {
+		t.Fatalf("metadata %v", md)
+	}
+}

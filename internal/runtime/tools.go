@@ -266,6 +266,10 @@ func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *too
 			}
 		}
 	}
+	// --disable-slash-commands also turns skills off.
+	if cfg.Task != nil && cfg.Task.Metadata["disable_skills"] == "true" {
+		r.remove("skill")
+	}
 	// Claude Code's --tools: only the named built-in tools are offered.
 	if cfg.Task != nil {
 		if spec, ok := cfg.Task.Metadata["tools"]; ok {

@@ -1,0 +1,18 @@
+# --disable-slash-commands (P36), tmux 100x24, stub provider, 2026-12-12
+## typing /hel: no command menu
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /hel
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+## /compact now + Enter: sent to the model as text
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+❯ /compact now
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+## stub request: last user message '/compact now'; skill tool offered: False
