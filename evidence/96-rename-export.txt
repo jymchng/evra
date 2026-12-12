@@ -1,0 +1,32 @@
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · stub-model
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+
+❯ /rename
+  ⎿  Couldn't generate a name: no conversation yet. Usage: /rename <name>
+
+❯ say hi
+
+Thought for 0s
+
+● Done.
+
+✻ Brewed for 0s · 12 tokens
+
+❯ /rename
+  ⎿  Session renamed to: say hi
+
+❯ /rename prompt study
+  ⎿  Session renamed to: prompt study
+
+❯ /export
+  ⎿  Conversation exported to /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj/conversation-2026-12-
+     12-092027.txt
+───────────────────────────────────────────────────────────────────────────────────── prompt study ─
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
