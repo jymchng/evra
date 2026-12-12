@@ -248,3 +248,8 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - `/context` added: a 10×20 grid of the context in use against the autocompact threshold (reference: `research/claude-code-agent-ux/screenshots/slash-context-permissions-doctor.txt`; OnlyBash: `research/claude-code-agent-ux/screenshots/onlybash-context.txt`, `TestContextCommand`). Claude Code also splits the total by category (system prompt, tools, MCP, memory, skills, messages); the TUI only receives the total, so that split is open.
 - `/permissions` added: the mode and the allow/ask/deny rules from the settings files plus this conversation's flags (`TestPermissionsCommand`). Claude Code's is an editable tabbed sheet (Recently blocked, Allow, Ask, Deny, Auto mode, Workspace); OnlyBash prints the rules, and editing stays in the settings files.
 
+
+### 2026-12-12 — v0.8.56 released and installed
+
+- main `b8cdb8d` → CI cut **v0.8.56**: `/effort`, `/add-dir`, `/copy`, `/context`, `/permissions`. Installed locally (daemon not running); `onlybash doctor` → no issues.
+- P36 remaining (all recorded above): `--setting-sources` and the project-settings fix (need the owner's trust decision); `/context` per-category split; editable `/permissions` sheet; `/rewind`, `/resume` picker inside the TUI, `/branch`/`/fork`, `/btw`, `/recap`, `/theme`, `/statusline`, `/keybindings`, `/init`, `/diff`; animation timing beyond `evidence/89-working-animation.txt`.

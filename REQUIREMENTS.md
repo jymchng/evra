@@ -105,7 +105,7 @@ Newest additions are at the end of each section.
 | P33 | Open the selected agents hub session with either Enter or Right. | ✅ |
 | P34 | Study Claude Code agents hub interaction in tmux and match its keyboard behavior, including double Ctrl+C. | ✅ |
 | P35 | Match goal confirmation spacing and wrapping, and show the goal state and resume action after model failures. | ✅ |
-| P36 | Complete parity with Claude Code TUI animations, behavior, CLI commands and arguments. | 🚧 |
+| P36 | Complete parity with Claude Code TUI animations, behavior, CLI commands and arguments. | 🚧 CLI flags and commands with a local meaning done (v0.8.53–v0.8.56) except `--setting-sources` (needs a folder-trust decision); TUI slash commands partly done; see PROGRESS |
 | P37 | Enhance the README and documentation for everyday CLI and terminal use. | ✅ |
 | P38 | Update Codex model selection in OnlyBash. | ✅ |
 | P39 | Remember the last /model selection for new conversations. | ✅ |
