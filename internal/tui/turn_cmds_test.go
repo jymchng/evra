@@ -1,6 +1,7 @@
 package tui
 
 import (
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/jymchng/onlybash/internal/config"
 	"os"
@@ -276,5 +277,30 @@ func TestWorkingStatus(t *testing.T) {
 	m.outChars = 516
 	if got := m.workingStatus(7 * time.Second); got != " (7s · ↓ 129 tokens)" {
 		t.Fatalf("tokens: %q", got)
+	}
+}
+
+func TestKeybindings(t *testing.T) {
+	for _, name := range []string{"enter", "esc", "tab", "shift+tab", "up", "down", "ctrl+a", "ctrl+j", "ctrl+u", "ctrl+z", "?"} {
+		k, ok := keyMsgFor(name)
+		if !ok || k.String() != name {
+			t.Fatalf("%s → %q", name, k.String())
+		}
+	}
+	home := t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	os.WriteFile(filepath.Join(home, "keybindings.json"), []byte(`{"bindings": {"ctrl+g": "submit", "ctrl+l": "none"}}`), 0o600)
+	m := newModel(plainOpts())
+	m.width = 100
+	if k, ok := m.remapKey(tea.KeyMsg{Type: tea.KeyCtrlG}); !ok || k.String() != "enter" {
+		t.Fatalf("ctrl+g → %q", k.String())
+	}
+	if _, ok := m.remapKey(tea.KeyMsg{Type: tea.KeyCtrlL}); ok {
+		t.Fatal("ctrl+l not disabled")
+	}
+	os.WriteFile(filepath.Join(home, "keybindings.json"), []byte(`{"bindings": {"x": "submit"}}`), 0o600)
+	m.keybindingsCommand()
+	if !strings.Contains(stripANSI(strings.Join(m.history, "")), "bind keys with a modifier") {
+		t.Fatal("plain character binding accepted")
 	}
 }

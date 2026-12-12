@@ -22,6 +22,12 @@ continues in a copy of the conversation and names the original to resume.
 as JSON on stdin (`session_id`, `cwd`, `model`, `workspace`, `version`,
 `cost`, `context_window`, `permission_mode`) and the first line it prints
 shows under the footer, refreshed at start and after each turn.
+`/keybindings` creates `~/.onlybash/keybindings.json` (`{"bindings":
+{"ctrl+g": "submit", "ctrl+l": "none"}}`) and reloads it. A binding maps a
+key to an action (submit, interrupt, cycle-mode, help, exit, expand,
+clear-input, history-prev, history-next, complete, clear-screen), to another
+key, or to `none` to disable it. Plain characters cannot be bound, so
+typing is never lost. The file is read at start and on `/keybindings`.
 `/theme` lists the colour themes and `/theme <name>` switches and saves it.
 `/rewind` lists the prompts and `/rewind <n>` cuts the conversation back to
 before prompt n, putting it back in the input; files are not restored.

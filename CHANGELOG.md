@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `/keybindings` and `~/.onlybash/keybindings.json`: rebind TUI keys to actions or other keys, or disable them with `"none"`.
 - **Website (`website/`).** A Next.js marketing site for OnlyBash: landing
   page, docs, contact (Telegram), terms and privacy, with light/dark themes,
   cpnui liquid-glass components, TanStack Query and per-page Markdown export.
