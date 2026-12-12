@@ -311,3 +311,29 @@ func TestPrintBudgetPreservesAgentLimits(t *testing.T) {
 		t.Fatal("increased configured agent budget")
 	}
 }
+
+func TestHelpSheetNavigation(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width, m.height = 80, 32
+	m.skillCmds = []slashCommand{{Name: "/project-helper", Skill: true, Description: "Explain the project"}}
+	m = update(t, m, keyMsg("/help"), keyMsg("enter"))
+	if !strings.Contains(m.View(), "Shortcuts") || !strings.Contains(m.View(), "Help") {
+		t.Fatal(m.View())
+	}
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyRight}, keyMsg("down"), keyMsg("enter"))
+	if !strings.Contains(m.View(), "❯ /clear") {
+		t.Fatal(m.View())
+	}
+	m = update(t, m, tea.KeyMsg{Type: tea.KeyRight})
+	if !strings.Contains(m.View(), "❯ /project-helper") {
+		t.Fatal(m.View())
+	}
+	m = update(t, m, keyMsg("esc"), keyMsg("?"))
+	if !strings.Contains(m.View(), defaultPlaceholder) || !strings.Contains(m.View(), "ctrl+s to stash prompt") {
+		t.Fatal(m.View())
+	}
+	m = update(t, m, keyMsg("draft"))
+	if m.showHelp || m.input.Value() != "draft" || strings.Contains(strings.Join(m.history, ""), "Shortcuts") {
+		t.Fatal(m.View())
+	}
+}

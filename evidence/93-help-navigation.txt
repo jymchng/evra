@@ -1,0 +1,10 @@
+❯ Try "how does <filepath> work?"
+  Help   General   Commands   Custom commands
+  Shortcuts
+  Help   General   Commands   Custom commands
+  ❯ /clear                      Clear the Visible Transcript
+  Help   General   Commands   Custom commands
+  ❯ /a-b-test-design            Design an A/B experiment — hypothesis, variants, primary …
+❯ Try "how does <filepath> work?"
+  ctrl+s to stash prompt
+❯ keyboard draft
