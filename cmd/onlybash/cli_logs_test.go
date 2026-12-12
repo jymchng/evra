@@ -48,3 +48,14 @@ func TestSplitToolRules(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestInputFormatFlags(t *testing.T) {
+	var out, errb strings.Builder
+	if code := launchChat("chat", []string{"-p", "--input-format", "stream-json", "x"}, &out, &errb); code != exitError || !strings.Contains(errb.String(), "requires output-format=stream-json") {
+		t.Fatalf("code %d, stderr %q", code, errb.String())
+	}
+	errb.Reset()
+	if code := launchChat("chat", []string{"-p", "--input-format", "xml", "x"}, &out, &errb); code != exitUsage {
+		t.Fatalf("code %d, stderr %q", code, errb.String())
+	}
+}

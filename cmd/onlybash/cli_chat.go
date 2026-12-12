@@ -42,7 +42,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var latest, resume, background bool
 	var name string
 	var printResult, allowBypass, verbose bool
-	outputFormat := "text"
+	outputFormat, inputFormat := "text", "text"
 	var systemPrompt, appendSystemPrompt, fallbackModel, jsonSchema string
 	var maxTurns int
 	var allowedTools, disallowedTools toolRuleList
@@ -55,6 +55,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&printResult, "p", false, "print the response and exit")
 		fs.BoolVar(&printResult, "print", false, "print the response and exit")
 		fs.StringVar(&outputFormat, "output-format", "text", "with --print: text, json (one result object) or stream-json (one JSON event per line; needs --verbose)")
+		fs.StringVar(&inputFormat, "input-format", "text", "with --print: text, or stream-json (one user message per stdin line; needs --output-format=stream-json)")
 		fs.BoolVar(&verbose, "verbose", false, "with --print --output-format=stream-json: emit every event")
 		fs.StringVar(&systemPrompt, "system-prompt", "", "replace OnlyBash's system prompt for this conversation")
 		fs.StringVar(&appendSystemPrompt, "append-system-prompt", "", "add text to the end of the system prompt")
@@ -140,6 +141,12 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 			return usageError(stderr, "--json-schema must be a JSON Schema object with \"type\": \"object\"")
 		}
 	}
+	switch {
+	case inputFormat != "text" && inputFormat != "stream-json":
+		return usageError(stderr, "--input-format must be text or stream-json")
+	case inputFormat == "stream-json" && outputFormat != "stream-json":
+		return fail(stderr, fmt.Errorf("--input-format=stream-json requires output-format=stream-json"))
+	}
 	if outputFormat == "stream-json" && !verbose {
 		return fail(stderr, fmt.Errorf("when using --print, --output-format=stream-json requires --verbose"))
 	}
@@ -154,7 +161,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 			return usageError(stderr, "--max-budget-usd requires print mode and a positive finite amount")
 		}
 	}
-	if printResult || background {
+	if (printResult || background) && inputFormat != "stream-json" {
 		if !terminalFile(os.Stdin) {
 			data, err := io.ReadAll(os.Stdin)
 			if err != nil {
@@ -409,6 +416,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		InitialPrompt:      prompt,
 		PrintResult:        printResult,
 		OutputFormat:       outputFormat,
+		InputFormat:        inputFormat,
 		SystemPrompt:       systemPrompt,
 		AppendSystemPrompt: appendSystemPrompt,
 		MaxTurns:           maxTurns,

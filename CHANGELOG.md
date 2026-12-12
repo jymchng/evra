@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `onlybash -p --input-format stream-json --output-format stream-json --verbose` reads user messages from stdin, one per line, and runs each as a turn of the same session.
+
 - `onlybash -p --json-schema SCHEMA` returns a result matching the schema, delivered through a `structured_output` tool; JSON output carries `structured_output`, as in Claude Code.
 
 - `--fallback-model` names models to try when a turn's model is rate limited or failing; each switch emits a `model.fallback` event.
