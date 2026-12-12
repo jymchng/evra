@@ -40,6 +40,7 @@ type Options struct {
 	NewSession                    bool     // SessionID names a session to create (--session-id)
 	Tools                         string   // --tools: "" all, "none", or the built-in tools to offer
 	PartialMessages               bool     // stream-json: also print text deltas (--include-partial-messages)
+	NoPersistence                 bool     // --no-session-persistence: the daemon deletes the session after the run
 	ReplayUserMessages            bool     // stream-json input: echo each user line (--replay-user-messages)
 	replay                        map[string]any
 	JSONSchema                    string // with PrintResult: the result's JSON Schema (--json-schema)

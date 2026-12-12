@@ -220,5 +220,6 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - Installed locally: `onlybash update` → `onlybash 0.8.53 (commit 1812174…)`; the user's daemon was not running, so nothing was interrupted.
 - P36 gap audit (`claude --help` 2.1.346 vs `onlybash chat -h`), flags still missing:
   - done since: `--tools`, `--include-partial-messages`, `--replay-user-messages` (`evidence/108-partial-replay-tools.txt`, `TestToolsMetadataLimitsBuiltins`, `TestPrintJSONPartialAndReplay`).
-  - local and portable, to do: `--settings`, `--setting-sources`, `--no-session-persistence`, `--fork-session`, `--include-partial-messages`, `--replay-user-messages`, `--effort`, `--debug`, `--mcp-config`/`--strict-mcp-config`, `--disable-slash-commands`, `--worktree`, `--bare`, `--permission-prompt-tool`; commands `doctor`, `rm`.
+  - done since: `--fork-session`, `--no-session-persistence` (`evidence/109-fork-no-persistence.txt`, `TestExecutorNoSessionPersistence`).
+  - local and portable, to do: `--settings`, `--setting-sources`, `--effort`, `--debug`, `--mcp-config`/`--strict-mcp-config`, `--disable-slash-commands`, `--worktree`, `--bare`, `--permission-prompt-tool`; commands `doctor`, `rm`.
   - tied to Anthropic's account, cloud or apps, no OnlyBash counterpart: `--chrome`, `--cloud`, `--desktop`, `--teleport`, `--remote-control*`, `--ide`, `--betas`, `--allow-account-switch`, `--from-pr`, `--plugin-url`, `gateway`, `setup-token`, `ultrareview`, `accept-program`.

@@ -343,6 +343,9 @@ Task metadata `new_session_id: "true"` with a `session_id` that is a UUID
 not in use creates the session under that id (`onlybash --session-id`); a
 non-UUID is refused with 422 and an id in use with 409.
 
+Task metadata `no_session_persistence: "true"` on a top-level task makes the
+daemon delete the session record and its folder when the run ends.
+
 Task metadata `tools` limits the built-in tools offered: `none`, or tool
 names (Claude Code or OnlyBash names, comma or space separated). MCP tools,
 `finish` and `structured_output` always stay.
