@@ -106,6 +106,7 @@ Type `/` in the TUI to filter them; skills appear in the same menu as
 | `/permissions` | The permission mode and the allow, ask and deny rules in effect (settings files plus this conversation's flags) |
 | `/btw <question>` | Ask aside: answered from a copy of the conversation without tools, and not added to it |
 | `/recap` | A one- or two-sentence recap of where the conversation stands (not added to it) |
+| `/theme [name]` | List the colour themes or switch (dark, light, dark-daltonized, light-daltonized, dark-ansi, light-ansi); saved as `theme` in user settings |
 | `/rewind [n]` (`/checkpoint`, `/undo`) | List the prompts, or drop prompt n and everything after it from the conversation and put it back in the input (files are not restored) |
 | `/resume [n\|id\|title]` | List this project's other conversations, or switch to one and show its transcript |
 | `/branch [name]` (`/fork`) | Copy the conversation to a new session and continue there; the original stays |

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"github.com/charmbracelet/lipgloss"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -148,5 +149,28 @@ func TestRewoundRestoresPrompt(t *testing.T) {
 	next, _ = m.Update(rewoundMsg{command: "/rewind 1", prompt: "first", fresh: true})
 	if m = next.(model); m.sessionID != "" {
 		t.Fatal("rewinding past the first prompt keeps the session")
+	}
+}
+
+func TestThemeCommand(t *testing.T) {
+	var saved string
+	saveTheme = func(name string) error { saved = name; return nil }
+	t.Cleanup(func() { SetTheme("dark") })
+	m := newModel(plainOpts())
+	m.width = 100
+	m.themeCommand("light-ansi")
+	if themeName() != "light-ansi" || saved != "light-ansi" {
+		t.Fatalf("theme %s saved %s", themeName(), saved)
+	}
+	m.themeCommand("")
+	if !strings.Contains(stripANSI(strings.Join(m.history, "")), "✔ light-ansi") {
+		t.Fatal("current theme not marked")
+	}
+	m.themeCommand("neon")
+	if themeName() != "light-ansi" {
+		t.Fatal("unknown theme applied")
+	}
+	if p := themedStyles(); p.red.GetForeground() != lipgloss.Color("1") {
+		t.Fatalf("ansi red %v", p.red.GetForeground())
 	}
 }

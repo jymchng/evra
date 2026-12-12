@@ -18,6 +18,7 @@ With `-p`, the prompt argument comes first and piped text follows on a new line.
 `/btw <question>` and `/recap` are answered from a throwaway copy of the
 conversation with no tools; neither joins the conversation. `/branch`
 continues in a copy of the conversation and names the original to resume.
+`/theme` lists the colour themes and `/theme <name>` switches and saves it.
 `/rewind` lists the prompts and `/rewind <n>` cuts the conversation back to
 before prompt n, putting it back in the input; files are not restored.
 `/resume` lists the project's other conversations and `/resume <n>` switches

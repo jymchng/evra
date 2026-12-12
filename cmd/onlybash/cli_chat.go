@@ -116,6 +116,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	mode := fs.String("mode", defMode, "initial autonomy mode: guided|adaptive|autonomous")
 	workspace := fs.String("workspace", "", "workspace path shown in the header")
 	defPerm, noBypass := "auto", false
+	if st, err := config.LoadSettings(); err == nil && st.Theme != "" {
+		tui.SetTheme(st.Theme)
+	}
 	if st, err := config.LoadSettings(); err == nil && st.Permissions != nil {
 		// permissions.defaultMode and disableBypassPermissionsMode, as Claude Code.
 		if m, ok := core.ParsePermissionMode(st.Permissions.DefaultMode); ok && m != "" {

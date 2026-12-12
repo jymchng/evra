@@ -87,6 +87,9 @@ type Settings struct {
 	// AutoCompactTokens is the context size that triggers auto-compaction
 	// (default 400000).
 	AutoCompactTokens int `json:"autoCompactTokens,omitempty"`
+	// Theme is the TUI's colour theme (/theme): dark, light,
+	// dark-daltonized, light-daltonized, dark-ansi or light-ansi.
+	Theme string `json:"theme,omitempty"`
 	// AutoMemoryEnabled controls loading and saving learned project notes.
 	AutoMemoryEnabled *bool `json:"autoMemoryEnabled,omitempty"`
 	// AutoMemoryDirectory is the parent for per-project memory directories.
@@ -349,6 +352,7 @@ func (s *Settings) merge(o *Settings) {
 		}
 	}
 	str(&s.Provider, o.Provider)
+	str(&s.Theme, o.Theme)
 	str(&s.Model, o.Model)
 	str(&s.Mode, o.Mode)
 	str(&s.Server, o.Server)
