@@ -22,6 +22,24 @@ func (m *model) queuePlaceholder() {
 	}
 }
 
+// immediateCommands run at once while a turn is running, as Claude Code's
+// "immediate" commands do: they open a panel or picker, show information, or
+// change a setting the next turn reads, and none of them starts a turn or
+// rewrites the conversation. Everything else (/clear, /compact, /rewind,
+// /resume, /branch, /init, skills, prompts) waits in the queue.
+var immediateCommands = map[string]bool{
+	"/help": true, "/model": true, "/status": true, "/config": true,
+	"/usage": true, "/cost": true, "/context": true, "/effort": true,
+	"/mcp": true, "/memory": true, "/skills": true, "/tasks": true,
+	"/doctor": true, "/keybindings": true, "/statusline": true,
+	"/theme": true, "/color": true, "/permissions": true,
+	"/allowed-tools": true, "/diff": true, "/copy": true, "/btw": true,
+	"/autocompact": true, "/rename": true, "/export": true,
+	"/quit": true, "/exit": true,
+}
+
+func immediateCommand(name string) bool { return immediateCommands[name] }
+
 type queueCancelError struct {
 	task string
 	err  error

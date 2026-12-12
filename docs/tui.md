@@ -372,7 +372,9 @@ Use `onlybash attach <id|name>` to open a session across projects. An ID prefix 
 
 Ctrl+S stashes the current draft. The composer clears and shows `draft stashed` above it. Press Ctrl+S with an empty composer to restore the draft. Stashing another draft replaces the first.
 
-Enter queues messages, slash commands and shell commands in order. Up on an empty prompt brings the last queued item back for editing. Ctrl+X followed by Ctrl+S cancels the active server task and sends queued input when the task ends. The queue belongs to the open terminal client.
+Enter queues messages, slash commands and shell commands in order. Commands that only show something or change a setting for the next turn run at once instead, as Claude Code's immediate commands do: `/help`, `/model`, `/effort`, `/status`, `/config`, `/usage` (`/cost`), `/context`, `/mcp`, `/memory`, `/skills`, `/tasks`, `/doctor`, `/keybindings`, `/statusline`, `/theme`, `/color`, `/permissions`, `/diff`, `/copy`, `/btw`, `/autocompact`, `/rename`, `/export`, `/quit`. Queued prompts are drawn as one block below the transcript, after a blank line, with one `⎿ Queued · ctrl+x ctrl+s to send now` line under them. Up on an empty prompt brings the last queued item back for editing. Ctrl+X followed by Ctrl+S cancels the active server task and sends queued input when the task ends. The queue belongs to the open terminal client.
+
+When ↓ moves the focus to the agent list (or the background-shell count) under the footer, the input bar hides its cursor; ↑ past the top or esc gives it back. On a narrow terminal the footer drops `(shift+tab to cycle)` before cutting anything, so `← for agents` stays whole.
 
 ### Standalone agent hub
 

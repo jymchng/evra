@@ -605,14 +605,14 @@ func agentsLabel(n int) string {
 // FooterAgentsSegment returns the column range of the "← N agents" text within
 // the footer's status line, so it can be made clickable.
 func FooterAgentsSegment(o Options, mode core.AutonomyMode, ctxPercent int, cost float64, agents int, running bool) (col, end int) {
-	return footerAgentsSpan(footerState{Mode: mode, CtxPercent: ctxPercent, Cost: cost, Agents: agents, Running: running})
+	return footerAgentsSpan(footerState{Mode: mode, CtxPercent: ctxPercent, Cost: cost, Agents: agents, Running: running}, 0)
 }
 
-func footerAgentsSpan(fs footerState) (col, end int) {
+func footerAgentsSpan(fs footerState, width int) (col, end int) {
 	if fs.Hint != "" {
 		return -1, -1
 	}
-	line := footerStatusText(fs)
+	line := footerLine(fs, width)
 	seg := agentsLabel(fs.Agents)
 	i := strings.LastIndex(line, seg)
 	if i < 0 {
@@ -632,6 +632,23 @@ func modeGlyph(mode core.AutonomyMode) (string, string) {
 	return "⏵⏵", "auto"
 }
 
+// cycleHint is the first part of the footer to go on a narrow terminal.
+const cycleHint = " (shift+tab to cycle)"
+
+// footerLine is the status line fitted to width (0: unlimited). When it does
+// not fit, the cycling hint goes first, so the live facts and the "← N
+// agents" affordance stay whole; only then is the line ellipsised.
+func footerLine(fs footerState, width int) string {
+	line := footerStatusText(fs)
+	if width <= 0 {
+		return line
+	}
+	if lipgloss.Width(line) > width-1 && fs.Hint == "" {
+		line = strings.Replace(line, cycleHint, "", 1)
+	}
+	return fitWidth(line, width-1)
+}
+
 // footerStatusText builds the footer's status line without styling, in the
 // reference's order: mode · contextual hints · live facts · ← N agents.
 func footerStatusText(fs footerState) string {
@@ -639,7 +656,7 @@ func footerStatusText(fs footerState) string {
 		return "  " + fs.Hint
 	}
 	label, cycles := permLabel(fs.Perm)
-	parts := []string{label + " (shift+tab to cycle)"}
+	parts := []string{label + cycleHint}
 	if !cycles {
 		// Manual mode, as the reference: no cycling hint, the shortcuts one.
 		parts = []string{label, "? for shortcuts"}
@@ -685,10 +702,7 @@ func renderFooter(o Options, fs footerState, width int) string {
 	if fs.Mode == "" {
 		fs.Mode = core.ModeAutonomous
 	}
-	line := footerStatusText(fs)
-	if width > 0 {
-		line = fitWidth(line, width-1)
-	}
+	line := footerLine(fs, width)
 	if o.Plain {
 		return line + "\n"
 	}

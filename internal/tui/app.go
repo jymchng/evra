@@ -579,7 +579,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						return m, nil
 					}
 					m.input.Reset()
-					if (m.running || m.compacting) && cmd.Name != "/goal" {
+					if (m.running || m.compacting) && cmd.Name != "/goal" && !immediateCommand(cmd.Name) {
 						m.enqueue(cmd.Name)
 						return m, nil
 					}
@@ -593,6 +593,14 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.input.Reset()
 				m.pasteHead = nil
 				return m, m.goalCommand("")
+			}
+			if (m.running || m.compacting) && m.viewKey == "" && !m.shellMode {
+				if name, args, ok := m.slashLine(text); ok && immediateCommand(name) {
+					m.input.Reset()
+					m.pasteHead = nil
+					m.menuOpen = false
+					return m, m.execCommandArgs(name, args)
+				}
 			}
 			if (m.running || m.compacting) && m.viewKey == "" && text != "" {
 				if m.shellMode {
@@ -1492,7 +1500,13 @@ func (m model) layout() (string, []footerSpan) {
 				m.input.Placeholder = ""
 			}
 		}
-		inputRows = append(inputRows, m.input.View())
+		input := m.input
+		if m.panelFocus || m.bgFocus {
+			// ↓ moved the focus to the agent (or shell) list below: the
+			// input bar shows no cursor until ↑ or esc brings it back.
+			input.Blur()
+		}
+		inputRows = append(inputRows, input.View())
 		panel, panelSpans := m.renderAgentPanel(width)
 		viewed := m.viewedEntry()
 		fs := footerState{
@@ -1544,7 +1558,7 @@ func (m model) layout() (string, []footerSpan) {
 		frameStart := strings.Count(bottom.String(), "\n")
 		bottom.WriteString(frame)
 		statusLine := frameStart + strings.Count(frame, "\n") - 1
-		if col, end := footerAgentsSpan(fs); col >= 0 && !m.showHelp {
+		if col, end := footerAgentsSpan(fs, width); col >= 0 && !m.showHelp {
 			spans = append(spans, footerSpan{Line: statusLine, Col: col, End: end, Index: -1})
 		}
 		spans = append(spans, shiftSpans(panelSpans, statusLine+1)...)
@@ -1583,10 +1597,15 @@ func (m model) conversationBody() string {
 	if m.running && m.answer != "" {
 		body += RenderAssistant(m.opts, m.answer, m.contentWidth())
 	}
-	for _, text := range m.queued {
-		body += RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth()))
-	}
 	if len(m.queued) > 0 {
+		// The queue is one block after the transcript, set off by a blank
+		// line like every other block, its prompts together under one hint.
+		if body != "" && !strings.HasSuffix(body, "\n\n") {
+			body += "\n"
+		}
+		for _, text := range m.queued {
+			body += strings.TrimRight(RenderUserTurn(m.opts, wrapPrompt(text, m.contentWidth())), "\n") + "\n"
+		}
 		body += m.styles.dim.Render("  ⎿  Queued · ctrl+x ctrl+s to send now") + "\n"
 	}
 	return body

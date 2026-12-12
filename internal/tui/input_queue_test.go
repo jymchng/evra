@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"github.com/jymchng/onlybash/internal/core"
 )
@@ -13,11 +15,13 @@ func TestQueuedCommandAndMessage(t *testing.T) {
 	m := newModel(plainOpts())
 	m.startTurn()
 	m.taskID = "tsk_original"
-	for _, key := range []string{"/help", "enter", "follow up", "enter"} {
+	m.history = append(m.history, "● earlier answer\n")
+	// /clear rewrites the conversation, so it waits for the turn.
+	for _, key := range []string{"/clear", "enter", "follow up", "enter"} {
 		next, _ := m.Update(keyMsg(key))
 		m = next.(model)
 	}
-	if len(m.queued) != 2 || m.queued[0] != "/help" || m.queued[1] != "follow up" {
+	if len(m.queued) != 2 || m.queued[0] != "/clear" || m.queued[1] != "follow up" {
 		t.Fatalf("queue %q", m.queued)
 	}
 	next, _ := m.Update(keyMsg("up"))
@@ -38,8 +42,8 @@ func TestQueuedCommandAndMessage(t *testing.T) {
 	if m.sessionID != "ses_original" || m.running || len(m.queued) != 1 {
 		t.Fatalf("first queued command was not dispatched, pending %q", m.queued)
 	}
-	if m.info == nil {
-		t.Fatal("queued help did not open")
+	if strings.Contains(strings.Join(m.history, ""), "earlier answer") {
+		t.Fatal("queued /clear did not run")
 	}
 	next, _ = m.Update(keyMsg("esc"))
 	m = next.(model)
@@ -61,5 +65,83 @@ func TestAgentHubEntry(t *testing.T) {
 	_, cmd := m.Update(keyMsg("esc"))
 	if cmd == nil {
 		t.Fatal("esc should close standalone hub")
+	}
+}
+
+// Commands that only show something or change a setting for the next turn
+// run at once during a turn, as Claude Code's immediate commands do; the
+// conversation-changing ones and prompts wait in the queue.
+func TestImmediateCommandsWhileRunning(t *testing.T) {
+	m := newModel(plainOpts())
+	m.startTurn()
+	m.taskID = "tsk_running"
+	for _, key := range []string{"/effort high", "enter"} {
+		next, _ := m.Update(keyMsg(key))
+		m = next.(model)
+	}
+	if len(m.queued) != 0 || m.opts.Effort != "high" || !strings.Contains(strings.Join(m.history, ""), "Set effort level to high") {
+		t.Fatalf("/effort should apply at once: queued %q effort %q", m.queued, m.opts.Effort)
+	}
+	for _, key := range []string{"/help", "enter"} {
+		next, _ := m.Update(keyMsg(key))
+		m = next.(model)
+	}
+	if m.info == nil || len(m.queued) != 0 {
+		t.Fatalf("/help should open at once, queued %q", m.queued)
+	}
+	next, _ := m.Update(keyMsg("esc"))
+	m = next.(model)
+	for _, key := range []string{"/compact", "enter", "use more subagents", "enter"} {
+		next, _ := m.Update(keyMsg(key))
+		m = next.(model)
+	}
+	if len(m.queued) != 2 || m.queued[0] != "/compact" || m.queued[1] != "use more subagents" {
+		t.Fatalf("queue %q", m.queued)
+	}
+	if !m.running {
+		t.Fatal("an immediate command must not end the turn")
+	}
+}
+
+// The queued prompts are one block: a blank line after the transcript, the
+// prompts together, then the hint.
+func TestQueuedBlockSpacing(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width = 80
+	m.startTurn()
+	m.history = append(m.history, "● Agent(Survey repository structure)\n  ⎿  Read(README.md)\n")
+	m.queued = []string{"first", "second"}
+	body := m.conversationBody()
+	want := "  ⎿  Read(README.md)\n\n❯ first\n❯ second\n  ⎿  Queued · ctrl+x ctrl+s to send now\n"
+	if !strings.HasSuffix(body, want) {
+		t.Fatalf("queued block:\n%q\nwant suffix\n%q", body[max(0, len(body)-200):], want)
+	}
+}
+
+// With the focus moved down to the agent list, the input bar shows no
+// cursor; back up, it does again.
+func TestInputCursorHiddenWhilePanelFocused(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI)
+	defer lipgloss.SetColorProfile(prev)
+	opts := plainOpts()
+	opts.Plain = false // the cursor is drawn only when styled
+	m := newModel(opts)
+	m.width, m.height = 80, 30
+	m.input.SetValue("draft")
+	m.input.Focus()
+	focused := m.input.View()
+	blurred := m.input
+	blurred.Blur()
+	if focused == blurred.View() {
+		t.Fatal("a focused input should draw a cursor")
+	}
+	m.panelFocus = true
+	if v := m.View(); strings.Contains(v, focused) || !strings.Contains(v, blurred.View()) {
+		t.Fatal("cursor still drawn in the input bar while the agent list has focus")
+	}
+	m.panelFocus = false
+	if v := m.View(); !strings.Contains(v, m.input.View()) || strings.Contains(v, blurred.View()) {
+		t.Fatal("cursor not back when the focus returns")
 	}
 }
