@@ -174,3 +174,20 @@ func TestThemeCommand(t *testing.T) {
 		t.Fatalf("ansi red %v", p.red.GetForeground())
 	}
 }
+
+func TestContextCommandCategories(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width = 120
+	m.ctxUsed, m.ctxLimit = 20_000, 200_000
+	m.ctxParts = map[string]int{"system_prompt": 2000, "tools": 6000, "messages": 2000}
+	m.contextCommand()
+	out := stripANSI(strings.Join(m.history, ""))
+	for _, want := range []string{"System prompt: 4.0k (2.0%)", "System tools: 12.0k (6.0%)", "Messages: 4.0k (2.0%)", "Free space: 180.0k (90.0%)"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "MCP tools") {
+		t.Fatal("empty category listed")
+	}
+}

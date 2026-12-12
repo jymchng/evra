@@ -112,7 +112,7 @@ Type `/` in the TUI to filter them; skills appear in the same menu as
 | `/branch [name]` (`/fork`) | Copy the conversation to a new session and continue there; the original stays |
 | `/diff` | The uncommitted changes (`git diff HEAD`, untracked files) |
 | `/init` | Ask the agent to write or improve the project's AGENTS.md |
-| `/context` | A grid of the context in use against the autocompact threshold |
+| `/context` | A grid of the context in use against the autocompact threshold, split into system prompt, tools, MCP tools and messages |
 | `/effort [level]` | Set the reasoning effort for the next turns: low, medium, high, xhigh, max (`reset` for the provider default) |
 | `/add-dir <path>` | Let the file tools use another folder from the next turn |
 | `/copy [n]` | Copy the latest answer (or the nth latest) to the clipboard |
