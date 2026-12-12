@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Slash commands `/effort`, `/add-dir` and `/copy`, as in Claude Code.
+
 - `--permission-prompt-tool` lets an MCP tool answer permission prompts, as in Claude Code.
 
 - `--bare` runs a conversation in minimal mode, as in Claude Code.

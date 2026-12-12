@@ -147,6 +147,7 @@ type model struct {
 	pasteHead       []string           // completed lines of a multi-line paste
 	sessionID       string             // conversation session, reused across turns
 	pendingTitle    string             // /rename before the session existed
+	answers         []string           // each turn's final answer, for /copy
 	backgrounded    *BackgroundedError // set by /background; Run returns it
 	skillList       []skills.Skill     // this project's skills (extensions.go)
 	skillCmds       []slashCommand     // their slash-menu rows
@@ -1253,6 +1254,8 @@ func (m *model) finishTurn(final *core.Event, res *client.TaskResult, err error)
 	}
 	if output == "" {
 		output = "task completed"
+	} else {
+		m.answers = append(m.answers, output) // for /copy
 	}
 	m.sessTurns++
 	m.sessCost += m.cost

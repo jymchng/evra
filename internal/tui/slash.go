@@ -36,6 +36,9 @@ var slashCommands = []slashCommand{
 	{Name: "/rename", Description: "Rename the Current Conversation"},
 	{Name: "/export", Description: "Save the Conversation to a Text File"},
 	{Name: "/background", Description: "Send This Session to the Background and Free the Terminal"},
+	{Name: "/effort", Description: "Set the Model's Effort Level"},
+	{Name: "/add-dir", Description: "Add a Working Directory"},
+	{Name: "/copy", Description: "Copy the Last Response to the Clipboard (/copy 2 for the One Before)"},
 	{Name: "/exit", Description: "Exit OnlyBash"},
 	{Name: "/quit", Description: "Exit OnlyBash"},
 }

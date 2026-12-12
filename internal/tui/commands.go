@@ -63,6 +63,14 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 		return m.exportCommand(args)
 	case "/background", "/bg":
 		return m.backgroundCommand()
+	case "/effort":
+		m.effortCommand(args)
+		return nil
+	case "/add-dir":
+		m.addDirCommand(args)
+		return nil
+	case "/copy":
+		return m.copyCommand(args)
 	case "/quit", "/exit":
 		return tea.Quit
 	default:
