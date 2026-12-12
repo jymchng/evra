@@ -65,6 +65,7 @@ Newest additions are at the end of each section.
 | T22 | `/goal`, `/usage`, `/status` and `/mcp` behave as Claude Code's (studied in tmux first). | ✅ |
 | T23 | No `ctx 0%` (or cost) in the footer; the TUI may change anything to look like Claude Code. | ✅ |
 | T18 | `Bash(…)` can run in the background: the user presses ctrl+b, or the agent spawns it in the background; the footer shows `· <N> background tasks · ↓ to manage` (or `<P> shell(s)`) while any run, and agent rows show `waiting on 1 shell`. Study Claude Code and emulate it exactly. | ✅ |
+| T25 | Adapt Claude Code’s memory panel controls and file selection to OnlyBash. | ✅ |
 
 ## Documentation
 
