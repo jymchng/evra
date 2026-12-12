@@ -26,17 +26,22 @@ type Options struct {
 	InitialPrompt string
 	PrintResult   bool
 	OutputFormat  string // with PrintResult: "text" (default), "json" or "stream-json"
-	MaxCost       float64
-	Attached      bool // opened with onlybash attach; Ctrl+Z detaches the client
-	SessionTitle  string
-	ResumeTask    string
-	Client        *client.Client
-	AgentID       string
-	AgentHub      bool
-	HubDirectory  string
-	SessionID     string
-	History       []map[string]any
-	Model         string
+	// SystemPrompt replaces OnlyBash's system prompt for this conversation;
+	// AppendSystemPrompt is added after it (Claude Code's flags).
+	SystemPrompt       string
+	AppendSystemPrompt string
+	MaxTurns           int // with PrintResult: the most model turns (0: the agent's limit)
+	MaxCost            float64
+	Attached           bool // opened with onlybash attach; Ctrl+Z detaches the client
+	SessionTitle       string
+	ResumeTask         string
+	Client             *client.Client
+	AgentID            string
+	AgentHub           bool
+	HubDirectory       string
+	SessionID          string
+	History            []map[string]any
+	Model              string
 	// Provider is the agent's provider (a settings provider name).
 	Provider string
 	Mode     core.AutonomyMode

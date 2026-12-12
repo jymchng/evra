@@ -326,6 +326,10 @@ stdout line, `(No output)`, or `Error: Exit code N`), `output` (up to 12
 further stdout lines), `stderr` (stderr lines, at least the first two) and
 `more` (lines left out).
 
+Task metadata `system_prompt` replaces the run's built system prompt and
+`append_system_prompt` is added to its end (`onlybash --system-prompt`,
+`--append-system-prompt`).
+
 `task.completed` carries `output`, `tokens` and their split `input_tokens` /
 `output_tokens`, `cost_usd`, and the turn count (`turn` from the runtime,
 `turns` and `elapsed_ms` from the executor). `onlybash -p --output-format

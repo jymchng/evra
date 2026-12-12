@@ -1756,5 +1756,8 @@ func (o Options) turnExecution() core.ExecutionConfig {
 	if o.MaxCost > 0 && (e.MaxBudgetUSD == 0 || o.MaxCost < e.MaxBudgetUSD) {
 		e.MaxBudgetUSD = o.MaxCost
 	}
+	if o.MaxTurns > 0 && (e.MaxTurns == 0 || o.MaxTurns < e.MaxTurns) {
+		e.MaxTurns = o.MaxTurns
+	}
 	return e
 }

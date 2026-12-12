@@ -1,0 +1,10 @@
+# --system-prompt, --append-system-prompt, --max-turns (P36), gpt-6-luna via localhost:4000, 2026-12-12
+$ onlybash -p --append-system-prompt "Always answer in French." "say hi in one word"
+Salut
+→ exit 0
+$ onlybash -p --system-prompt "You are a pirate. Reply in pirate speak, one short sentence." "say hi"
+Arrr, hi!
+→ exit 0
+$ onlybash -p --max-turns 1 --output-format json "Run ls with bash, then run pwd with bash, then summarise."
+{"duration_ms":2502,"is_error":true,"num_turns":1,"result":"max turns reached: 1/1","session_id":"ses_mxk6fr1663997d8f69f70e95","stop_reason":null,"subtype":"error_max_turns","terminal_reason":"error_max_turns","total_cost_usd":0,"type":"result","usage":{"input_tokens":0,"output_tokens":0}}
+→ exit 1

@@ -1181,3 +1181,26 @@ func TestParallelSubagents(t *testing.T) {
 		t.Fatalf("results (in call order): %v", res)
 	}
 }
+
+func TestRunSystemPromptFlags(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t, textTurn("ok", model.Usage{InputTokens: 1, OutputTokens: 1}))
+	run.cfg.Task.Metadata = map[string]string{"append_system_prompt": "Answer in French."}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatal(err)
+	}
+	sys := run.script.requests[0].System
+	if !strings.Contains(sys, "## Doing tasks") || !strings.HasSuffix(strings.TrimSpace(strings.Split(sys, "## Learned")[0]), "Answer in French.") {
+		t.Fatalf("appended prompt missing or misplaced:\n%s", sys)
+	}
+
+	run = newTestRun(t, textTurn("ok", model.Usage{InputTokens: 1, OutputTokens: 1}))
+	run.cfg.Task.Metadata = map[string]string{"system_prompt": "You are a pirate."}
+	if _, err := run.engine.Run(context.Background(), run.cfg); err != nil {
+		t.Fatal(err)
+	}
+	sys = run.script.requests[0].System
+	if !strings.HasPrefix(sys, "You are a pirate.") || strings.Contains(sys, "## Doing tasks") {
+		t.Fatalf("system prompt not replaced:\n%s", sys)
+	}
+}

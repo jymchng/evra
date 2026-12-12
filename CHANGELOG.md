@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--system-prompt`, `--append-system-prompt` and `--max-turns` work as Claude Code's; a run that hits the turn limit reports `error_max_turns` in JSON output.
+
 - `onlybash -p --output-format json|stream-json` (with `--verbose` for `stream-json`) prints Claude Code's result object or its event stream; a failed task prints an `is_error` result and exits 1. `task.completed` events now carry `input_tokens` and `output_tokens`.
 
 - A subagent worktree that cannot be created no longer leaves a stray branch behind or reports "branch already exists" instead of the real error.

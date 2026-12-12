@@ -43,6 +43,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var name string
 	var printResult, allowBypass, verbose bool
 	outputFormat := "text"
+	var systemPrompt, appendSystemPrompt string
+	var maxTurns int
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -53,6 +55,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&printResult, "print", false, "print the response and exit")
 		fs.StringVar(&outputFormat, "output-format", "text", "with --print: text, json (one result object) or stream-json (one JSON event per line; needs --verbose)")
 		fs.BoolVar(&verbose, "verbose", false, "with --print --output-format=stream-json: emit every event")
+		fs.StringVar(&systemPrompt, "system-prompt", "", "replace OnlyBash's system prompt for this conversation")
+		fs.StringVar(&appendSystemPrompt, "append-system-prompt", "", "add text to the end of the system prompt")
+		fs.IntVar(&maxTurns, "max-turns", 0, "with --print: the most model turns")
 		fs.BoolVar(&allowBypass, "allow-dangerously-skip-permissions", false, "offer bypass mode without selecting it")
 		fs.Float64Var(&maxCost, "max-budget-usd", 0, "maximum cost of a print-mode task")
 		fs.BoolVar(&latest, "continue", false, "continue the most recent conversation")
@@ -113,6 +118,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	}
 	if outputFormat != "text" && !printResult {
 		return usageError(stderr, "--output-format only works with --print")
+	}
+	if maxTurns < 0 || (maxTurns > 0 && !printResult) {
+		return usageError(stderr, "--max-turns requires --print and a positive number")
 	}
 	if outputFormat == "stream-json" && !verbose {
 		return fail(stderr, fmt.Errorf("when using --print, --output-format=stream-json requires --verbose"))
@@ -377,25 +385,28 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	}
 
 	opts := tui.Options{
-		ResumeTask:    activeTask,
-		Attached:      command == "attach",
-		SessionTitle:  attachedName,
-		InitialPrompt: prompt,
-		PrintResult:   printResult,
-		OutputFormat:  outputFormat,
-		MaxCost:       maxCost,
-		Execution:     execution,
-		Client:        c,
-		AgentHub:      command == "agents",
-		HubDirectory:  cwd,
-		AgentID:       agentID,
-		SessionID:     sessionID,
-		History:       entries,
-		Model:         effectiveModel,
-		Provider:      effectiveProvider,
-		Mode:          autonomy,
-		Workspace:     ws,
-		RemoteServer:  cf.server != "",
+		ResumeTask:         activeTask,
+		Attached:           command == "attach",
+		SessionTitle:       attachedName,
+		InitialPrompt:      prompt,
+		PrintResult:        printResult,
+		OutputFormat:       outputFormat,
+		SystemPrompt:       systemPrompt,
+		AppendSystemPrompt: appendSystemPrompt,
+		MaxTurns:           maxTurns,
+		MaxCost:            maxCost,
+		Execution:          execution,
+		Client:             c,
+		AgentHub:           command == "agents",
+		HubDirectory:       cwd,
+		AgentID:            agentID,
+		SessionID:          sessionID,
+		History:            entries,
+		Model:              effectiveModel,
+		Provider:           effectiveProvider,
+		Mode:               autonomy,
+		Workspace:          ws,
+		RemoteServer:       cf.server != "",
 		// Bypass is offered only when asked for at launch, as Claude Code.
 		Permission:  perm,
 		AllowBypass: !noBypass && (allowBypass || *skipPerms || perm == core.PermBypass),
