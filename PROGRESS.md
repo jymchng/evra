@@ -161,7 +161,7 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - Feature commit `99d10cc` adds named foreground and background sessions. An idle background session stays in the hub between turns. Resuming a running session in the background creates a copy and preserves the original task.
 - Verification used an isolated daemon and tmux. A named idle session accepted piped input on its original ID, remained visible after task completion, reopened its transcript and project from another directory, and detached on Ctrl+Z. The CLI, TUI, client and API race tests, vet and build passed locally.
 - Upgrade both the CLI and daemon for the new session field. An in-memory daemon loses its session index on restart.
-- Full Claude Code parity remains open under P36. The reference inventory is in `research/claude-code-cli/`. A concrete next issue is `onlybash logs <id|name>`, which currently returns the daemon log. Headless output formats, slash commands and animation timing still need comparison.
+- Full Claude Code parity remains open under P36. The reference inventory is in `research/claude-code-cli/`. `onlybash logs <id|name>` now prints the session's recent conversation (see below). Headless output formats, slash commands and animation timing still need comparison.
 - Release verification runs on dev before promotion to main. Main CI tags the patch and publishes the platform archives and checksums. The first dev run timed out in the shell and Docker tests.
 - Published v0.8.50 at main commit `f1d59fc` after dev and main CI passed. GitHub Release contains six platform archives and checksums. Verified the Linux amd64 archive against the published SHA-256 and repeated the named-session tmux test with the extracted binary.
 
@@ -183,4 +183,10 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 
 - A tmux pass against a stub provider ran each slash command after a model turn: /help, /model, /status, /usage, /config, /autocompact (slider, off, on), /goal, /mcp, /memory, /skills, /compact, /rename, /export, /clear, /exit. Each opened its sheet or printed its result. Captures: `evidence/98-slash-commands.txt`. /background is covered in `evidence/97-background.txt`.
 - Fixed during the pass: `/autocompact on` printed "400.0k tokens" while the slider says "400k"; both now use the slider's label.
+
+## onlybash logs <id|name> (P36)
+
+- Claude Code 2.1.346: `claude logs <id|name>` prints a background session's recent terminal output; part of the name works; a missing one says "No session matching 'x'. Run 'claude agents' to list running sessions."
+- OnlyBash sessions have no terminal of their own, so `onlybash logs <id|name>` prints the session's recent conversation as the TUI draws it, without colour (last 16 KiB, whole lines). Selection is the same as `attach` (id, or part of the name; ambiguous names list the matches). With no argument it prints the daemon log, as before.
+- Evidence: `evidence/99-logs-session.txt` (a named background session, a missing name, the daemon log). Unit tests for the tail and the argument check.
 
