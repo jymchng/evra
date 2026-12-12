@@ -5,9 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/charmbracelet/x/term"
 
 	"github.com/jymchng/onlybash/internal/config"
 	"github.com/jymchng/onlybash/internal/core"
@@ -34,7 +37,13 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&cwd, "cwd", "", "list sessions under this path")
 	}
 	var latest, resume bool
-	if command == "chat" {
+	var printResult, allowBypass bool
+	var maxCost float64
+	if command != "agents" {
+		fs.BoolVar(&printResult, "p", false, "print the response and exit")
+		fs.BoolVar(&printResult, "print", false, "print the response and exit")
+		fs.BoolVar(&allowBypass, "allow-dangerously-skip-permissions", false, "offer bypass mode without selecting it")
+		fs.Float64Var(&maxCost, "max-budget-usd", 0, "maximum cost of a print-mode task")
 		fs.BoolVar(&latest, "continue", false, "continue the most recent conversation")
 		fs.BoolVar(&latest, "c", false, "continue the most recent conversation")
 		fs.BoolVar(&resume, "resume", false, "resume a conversation")
@@ -62,12 +71,48 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	permMode := fs.String("permission-mode", defPerm, "initial permission mode: auto|manual (or default)|acceptEdits|plan|dontAsk|bypassPermissions")
 	skipPerms := fs.Bool("dangerously-skip-permissions", false, "start in bypass-permissions mode and allow it in the shift+tab cycle: nothing asks before running")
 
+	var prompt, resumeID string
+	if command != "agents" {
+		args, prompt, resumeID = conversationArgs(fs, args)
+	}
 	code, ok, rest := parseFlags(fs, args, stderr)
 	if !ok {
 		return code
 	}
-	if (latest && resume) || len(rest) > 1 || (len(rest) == 1 && !resume) {
+	if (latest && resume) || len(rest) > 0 {
 		return usageError(stderr, "chat: unexpected arguments: %v", rest)
+	}
+	if command == "root" && !cf.json {
+		out, ok := stdout.(*os.File)
+		printResult = printResult || !ok || !terminalFile(out)
+	}
+	if fs.Lookup("max-budget-usd") != nil {
+		provided := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "max-budget-usd" {
+				provided = true
+			}
+		})
+		if provided && (!printResult || !(maxCost > 0) || math.IsInf(maxCost, 0)) {
+			return usageError(stderr, "--max-budget-usd requires print mode and a positive finite amount")
+		}
+	}
+	if printResult {
+		if !terminalFile(os.Stdin) {
+			data, err := io.ReadAll(os.Stdin)
+			if err != nil {
+				return fail(stderr, err)
+			}
+			if len(data) > 0 {
+				if prompt != "" {
+					prompt += "\n"
+				}
+				prompt += string(data)
+			}
+		}
+		if strings.TrimSpace(prompt) == "" {
+			return fail(stderr, fmt.Errorf("input must be provided either through stdin or as a prompt argument when using --print"))
+		}
 	}
 	autonomy, err := core.ParseAutonomyMode(*mode)
 	if err != nil {
@@ -138,7 +183,11 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var entries []map[string]any
 	if latest || resume {
 		var selected *core.Session
-		selected, entries, err = selectConversation(ctx, c, ws, latest, rest, stdout)
+		var selector []string
+		if resumeID != "" {
+			selector = []string{resumeID}
+		}
+		selected, entries, err = selectConversation(ctx, c, ws, latest, selector, stdout)
 		if err != nil {
 			return fail(stderr, err)
 		}
@@ -155,7 +204,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 				activeTask = t.ID
 			}
 		}
-		if activeTask != "" && cf.json {
+		if activeTask != "" && (cf.json || printResult) {
 			return fail(stderr, fmt.Errorf("session %s has an active task", sessionID))
 		}
 	}
@@ -170,27 +219,33 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	effectiveProvider := firstNonEmptyStr(*provider, defaultProvider())
 	// The server may have chosen the model (e.g. the first one a ChatGPT
 	// plan offers); show what the agent actually runs.
+	execution := core.DefaultExecutionConfig()
 	if ag, err := c.GetAgent(ctx, agentID); err == nil {
+		execution = ag.Execution
 		effectiveModel = firstNonEmptyStr(ag.Model, effectiveModel)
 		effectiveProvider = firstNonEmptyStr(ag.Provider, effectiveProvider)
 	}
 
 	opts := tui.Options{
-		ResumeTask:   activeTask,
-		Client:       c,
-		AgentHub:     command == "agents",
-		HubDirectory: cwd,
-		AgentID:      agentID,
-		SessionID:    sessionID,
-		History:      entries,
-		Model:        effectiveModel,
-		Provider:     effectiveProvider,
-		Mode:         autonomy,
-		Workspace:    ws,
-		RemoteServer: cf.server != "",
+		ResumeTask:    activeTask,
+		InitialPrompt: prompt,
+		PrintResult:   printResult,
+		MaxCost:       maxCost,
+		Execution:     execution,
+		Client:        c,
+		AgentHub:      command == "agents",
+		HubDirectory:  cwd,
+		AgentID:       agentID,
+		SessionID:     sessionID,
+		History:       entries,
+		Model:         effectiveModel,
+		Provider:      effectiveProvider,
+		Mode:          autonomy,
+		Workspace:     ws,
+		RemoteServer:  cf.server != "",
 		// Bypass is offered only when asked for at launch, as Claude Code.
 		Permission:  perm,
-		AllowBypass: *skipPerms || perm == core.PermBypass,
+		AllowBypass: !noBypass && (allowBypass || *skipPerms || perm == core.PermBypass),
 		Version:     version,
 		Plain:       cf.json, // --json forces the plain renderer for scripting
 		Out:         stdout,
@@ -212,4 +267,49 @@ type agentSessionRow struct {
 	TaskID    string         `json:"task_id"`
 	State     core.TaskState `json:"state"`
 	Input     string         `json:"input"`
+}
+
+// conversationArgs separates the optional resume selector, options and prompt.
+// Value-taking options consume the following token even when it starts with "-".
+func conversationArgs(fs *flag.FlagSet, args []string) (opts []string, prompt, selector string) {
+	var words []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			words = append(words, args[i+1:]...)
+			break
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			words = append(words, arg)
+			continue
+		}
+		name, value, inline := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		if name == "r" || name == "resume" {
+			opts = append(opts, "--resume")
+			if inline {
+				selector = value
+			} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i++
+				selector = args[i]
+			}
+			continue
+		}
+		opts = append(opts, arg)
+		f := fs.Lookup(name)
+		if f == nil || inline {
+			continue
+		}
+		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && b.IsBoolFlag() {
+			continue
+		}
+		if i+1 < len(args) {
+			i++
+			opts = append(opts, args[i])
+		}
+	}
+	return opts, strings.Join(words, " "), selector
+}
+
+func terminalFile(file *os.File) bool {
+	return term.IsTerminal(file.Fd())
 }

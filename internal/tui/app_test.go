@@ -262,3 +262,52 @@ func TestPromptCursorStaysVisible(t *testing.T) {
 		t.Fatal("refocusing should not schedule a blink")
 	}
 }
+
+func TestPrintWritesOnlyFinalAnswer(t *testing.T) {
+	srv := tuiStub(t)
+	o := plainOpts()
+	var out bytes.Buffer
+	o.Client, o.Out = client.New(srv.URL), &out
+	o.PrintResult, o.InitialPrompt = true, "explain"
+	if err := Run(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "The repository is a Go agent runtime.\n" {
+		t.Fatalf("print output %q", got)
+	}
+}
+
+func TestAnimationRestartsAfterAnIdlePrompt(t *testing.T) {
+	m := newModel(plainOpts())
+	m = update(t, m, animTickMsg{})
+	if m.animScheduled {
+		t.Fatal("idle client has a pending animation")
+	}
+	m = update(t, m, keyMsg("hello"), keyMsg("enter"))
+	if !m.running || !m.animScheduled {
+		t.Fatal("turn did not schedule its first frame")
+	}
+	before := m.spinnerGlyph()
+	m = update(t, m, animTickMsg{})
+	if before == m.spinnerGlyph() || !m.animScheduled {
+		t.Fatal("timer failed to advance and reschedule")
+	}
+	m = update(t, m, turnErrMsg{err: io.EOF}, animTickMsg{})
+	if m.animScheduled {
+		t.Fatal("animation still scheduled after the final tick")
+	}
+}
+
+func TestPrintBudgetPreservesAgentLimits(t *testing.T) {
+	opts := plainOpts()
+	opts.Execution = core.DefaultExecutionConfig()
+	opts.MaxCost = 0.25
+	exec := opts.turnExecution()
+	if exec.MaxBudgetUSD != 0.25 || exec.MaxTokens != opts.Execution.MaxTokens || exec.MaxRuntimeSec != opts.Execution.MaxRuntimeSec {
+		t.Fatal(exec)
+	}
+	opts.MaxCost = opts.Execution.MaxBudgetUSD + 1
+	if opts.turnExecution().MaxBudgetUSD != opts.Execution.MaxBudgetUSD {
+		t.Fatal("increased configured agent budget")
+	}
+}

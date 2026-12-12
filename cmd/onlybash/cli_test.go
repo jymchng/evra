@@ -88,10 +88,10 @@ func TestCLIVersion(t *testing.T) {
 	}
 }
 
-func TestCLIUnknownCommand(t *testing.T) {
+func TestCLIUnknownOption(t *testing.T) {
 	t.Parallel()
-	code, _, errOut := run("frobnicate")
-	if code != exitUsage || !strings.Contains(errOut, "unknown command") {
+	code, _, errOut := run("--frobnicate")
+	if code != exitUsage || !strings.Contains(errOut, "flag provided but not defined") {
 		t.Fatalf("code %d err %q", code, errOut)
 	}
 }
@@ -283,6 +283,20 @@ func TestCLIDaemonCommandsHelp(t *testing.T) {
 		code, out, _ := run(c, "--help")
 		if code != exitOK || !strings.HasPrefix(out, "usage: onlybash "+c) {
 			t.Fatalf("%s --help: code %d out %q", c, code, out)
+		}
+	}
+}
+
+func TestRootPrintUsesPositionalPrompt(t *testing.T) {
+	server := apiStub(t)
+	for _, args := range [][]string{
+		{"--server", server.URL, "hello", "-p", "--agent", "agt_1"},
+		{"--print", "--agent=agt_1", "--server", server.URL, "--", "-v"},
+		{"--model", "m", "hello", "--server", server.URL, "--agent", "agt_1"},
+	} {
+		code, out, errOut := run(args...)
+		if code != 0 || out != "the answer\n" {
+			t.Fatalf("args %v: exit %d, stdout %q, stderr %q", args, code, out, errOut)
 		}
 	}
 }

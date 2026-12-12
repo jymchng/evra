@@ -140,3 +140,8 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 
 - P34. Compared Claude Code 2.1.346 and OnlyBash in tmux. The first Ctrl+C clears the draft and prompts to exit. A second Ctrl+C within the confirmation window exits. Verified filtering, project and status grouping, pinning, group navigation, and draft clearing and restoration. Pin and remove choices apply to this client. See the hub captures in `evidence/84*` through `evidence/86*`.
 - P35. Matched Claude Code’s adjacent command and goal confirmation and its compact goal details sheet. The sheet can open during a turn. A terminal failure pauses OnlyBash’s goal, and a late goal check cannot restart it. Reproduced the reported authenticated HTTP 429 at 65 columns: the transcript retains the error, and the footer and sheet show the paused state. See `evidence/87-goal-failed.txt` and `evidence/88-goal-status.txt`.
+
+## CLI and TUI comparison with Claude Code 2.1.346
+
+- P36 in progress. Captured the public CLI help tree in `research/claude-code-cli/`. Compared positional startup and print input ordering. A live tmux trace in `evidence/89-working-animation.txt` shows the working indicator starting after idle and completing two pulses. The command inventory records the reference surface. Compatibility beyond the tested paths is still open.
+- P35 follow-up. Goal confirmation text wraps with a hanging indent. A paused goal displays a resume hint at the prompt. The working goal indicator uses the reference’s blue status color.

@@ -1,0 +1,28 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/onlybash-claude-memory-study/project
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code,
+  or see the docs
+
+❯ Reply ROOT_PROMPT_OK
+
+
+
+
+
+
+
+
+
+
+
+
+
+✻ 429 litellm.RateLimitError: RateLimitError: Custom_openaiExcept… · retrying… · attempt 4/10
+
+───────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
