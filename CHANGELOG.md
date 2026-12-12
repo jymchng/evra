@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `--mcp-config` and `--strict-mcp-config` give a conversation its own MCP servers.
+
 - `--disable-slash-commands` turns off the command menu, slash commands and skills.
 
 - `--effort low|medium|high|xhigh|max` sets the reasoning effort sent to the provider.

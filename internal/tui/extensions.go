@@ -58,6 +58,12 @@ func taskMetadata(o Options) map[string]string {
 	if o.JSONSchema != "" {
 		md["json_schema"] = o.JSONSchema
 	}
+	if o.MCPConfig != "" {
+		md["mcp_config"] = o.MCPConfig
+	}
+	if o.StrictMCPConfig {
+		md["strict_mcp_config"] = "true"
+	}
 	if o.DisableSlashCommands {
 		md["disable_skills"] = "true"
 	}

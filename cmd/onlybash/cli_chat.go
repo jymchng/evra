@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/jymchng/onlybash/internal/mcp"
 	"io"
 	"math"
 	"os"
@@ -49,7 +50,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var allowedTools, disallowedTools toolRuleList
 	var addDirs dirList
 	var toolsFlag optionalString
-	var partialMessages, replayUser, noPersistence, forkSession, noSlash bool
+	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP bool
+	var mcpConfigs stringList
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -71,6 +73,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.BoolVar(&replayUser, "replay-user-messages", false, "with stream-json input and output: echo each user message back")
 		fs.BoolVar(&noPersistence, "no-session-persistence", false, "with --print: keep nothing to resume")
 		fs.BoolVar(&forkSession, "fork-session", false, "with --resume or --continue: continue in a new session, leaving the original as it was")
+		fs.Var(&mcpConfigs, "mcp-config", "MCP servers for this conversation: a JSON string or file with {\"mcpServers\": …} (repeatable)")
+		fs.BoolVar(&strictMCP, "strict-mcp-config", false, "use only the --mcp-config servers, ignoring every other MCP configuration")
 		fs.BoolVar(&noSlash, "disable-slash-commands", false, "turn off slash commands and skills: text starting with / goes to the model")
 		fs.StringVar(&effort, "effort", "", "reasoning effort for the conversation: low, medium, high, xhigh or max")
 		fs.Var(&toolsFlag, "tools", `built-in tools to offer: "" for none, "default" for all, or names (e.g. "Bash,Edit,Read")`)
@@ -159,6 +163,27 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "--input-format must be text or stream-json")
 	case inputFormat == "stream-json" && outputFormat != "stream-json":
 		return fail(stderr, fmt.Errorf("--input-format=stream-json requires output-format=stream-json"))
+	}
+	var mcpConfig string
+	if len(mcpConfigs) > 0 {
+		cwd, _ := os.Getwd()
+		merged := map[string]mcp.ServerConfig{}
+		var problems []string
+		for _, arg := range mcpConfigs {
+			servers, err := mcp.ParseConfigArg(arg, cwd)
+			if err != nil {
+				problems = append(problems, err.Error())
+				continue
+			}
+			for k, v := range servers {
+				merged[k] = v
+			}
+		}
+		if len(problems) > 0 {
+			return fail(stderr, fmt.Errorf("invalid MCP configuration:\n%s", strings.Join(problems, "\n")))
+		}
+		b, _ := json.Marshal(merged)
+		mcpConfig = string(b)
 	}
 	switch effort {
 	case "", "low", "medium", "high", "xhigh", "max":
@@ -474,6 +499,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		Tools:                toolsFlag.metadata(),
 		Effort:               effort,
 		DisableSlashCommands: noSlash,
+		MCPConfig:            mcpConfig,
+		StrictMCPConfig:      strictMCP,
 		NoPersistence:        noPersistence && printResult,
 		PartialMessages:      partialMessages,
 		ReplayUserMessages:   replayUser,
@@ -657,4 +684,14 @@ func (o optionalString) metadata() string {
 		return "none"
 	}
 	return o.value
+}
+
+// stringList is a repeatable string flag.
+type stringList []string
+
+func (l *stringList) String() string { return strings.Join(*l, " ") }
+
+func (l *stringList) Set(v string) error {
+	*l = append(*l, v)
+	return nil
 }

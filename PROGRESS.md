@@ -221,7 +221,8 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - P36 gap audit (`claude --help` 2.1.346 vs `onlybash chat -h`), flags still missing:
   - done since: `--tools`, `--include-partial-messages`, `--replay-user-messages` (`evidence/108-partial-replay-tools.txt`, `TestToolsMetadataLimitsBuiltins`, `TestPrintJSONPartialAndReplay`).
   - done since: `--fork-session`, `--no-session-persistence` (`evidence/109-fork-no-persistence.txt`, `TestExecutorNoSessionPersistence`).
+  - done since: `--mcp-config`/`--strict-mcp-config` (`evidence/112-mcp-config.txt`, `TestRunEntriesMCPConfig`, `TestParseConfigArg`).
   - done since: `--disable-slash-commands` (`evidence/111-disable-slash-commands.txt`, `TestDisableSlashCommands`, `TestDisableSkillsRemovesSkillTool`).
   - done since: `--effort` (`evidence/110-effort.txt`, `TestEffortInRequests`).
-  - local and portable, to do: `--settings`, `--setting-sources`, `--debug`, `--mcp-config`/`--strict-mcp-config`, `--worktree`, `--bare`, `--permission-prompt-tool`; commands `doctor`, `rm`.
+  - local and portable, to do: `--settings`, `--setting-sources`, `--debug`, `--worktree`, `--bare`, `--permission-prompt-tool`; commands `doctor`, `rm`.
   - tied to Anthropic's account, cloud or apps, no OnlyBash counterpart: `--chrome`, `--cloud`, `--desktop`, `--teleport`, `--remote-control*`, `--ide`, `--betas`, `--allow-account-switch`, `--from-pr`, `--plugin-url`, `gateway`, `setup-token`, `ultrareview`, `accept-program`.

@@ -191,7 +191,7 @@ func (e *Executor) executeTracked(ctx context.Context, task *core.Task, agent *c
 	var runSkills []skills.Skill
 	var runTools []runtime.ExternalTool
 	if s.ext != nil {
-		runSkills, runTools = s.ext.forRun(ctx, task.Metadata[ProjectDirKey])
+		runSkills, runTools = s.ext.forRun(ctx, task.Metadata[ProjectDirKey], task.Metadata)
 	}
 
 	// The sandbox root is the project folder the client sent (or, without
