@@ -140,7 +140,10 @@ type model struct {
 	stopRequested   map[string]bool
 	files           []string
 	commandStart    time.Time
-	agents          int                // live session count for the footer badge
+	agents          int // live session count for the footer badge
+	stashedShell    bool
+	stashedDraft    []string
+	stashCursor     int
 	pasteHead       []string           // completed lines of a multi-line paste
 	sessionID       string             // conversation session, reused across turns
 	skillList       []skills.Skill     // this project's skills (extensions.go)
@@ -408,6 +411,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				return m, nil
 			}
+			m.toggleDraftStash()
+			return m, nil
 		case "ctrl+k":
 			if m.chordX {
 				m.chordX = false
@@ -1349,6 +1354,9 @@ func (m model) layout() (string, []footerSpan) {
 		// Claude Code's passing notice, then the goal, flush right above
 		// the prompt.
 		var notes []string
+		if m.stashedDraft != nil {
+			notes = append(notes, m.styles.dim.Render("draft stashed"))
+		}
 		if time.Now().Before(m.toastUntil) && m.toast != "" {
 			notes = append(notes, m.styles.dim.Render(m.toast))
 		}
@@ -1475,6 +1483,7 @@ func (m model) helpView() string {
 	return `OnlyBash shortcuts
 
   enter        submit or queue while working
+  ctrl+s        stash or restore the current draft
   ctrl+x ctrl+s interrupt the current task and send queued input
   shift+tab    cycle mode (guided → adaptive → autonomous)
   ctrl+c       interrupt the running turn (twice to exit)
