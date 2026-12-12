@@ -1,0 +1,25 @@
+# --include-partial-messages, --replay-user-messages, --tools (P36), gpt-6-luna via localhost:4000, 2026-12-12
+# Reference: research/claude-code-cli/2.1.346-partial-replay.txt (the gateway sends the answer in one chunk, hence one delta)
+$ echo <user line "Say: one two three"> | onlybash -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --replay-user-messages
+{"cwd":"/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj","model":"gpt-6-luna","permissionMode":"auto","session_id":"ses_mxk7kjhxef7a301c7cf91780","subtype":"init","type":"system"}
+{"isReplay":true,"message":{"content":"Say: one two three","role":"user"},"parent_tool_use_id":null,"session_id":"ses_mxk7kjhxef7a301c7cf91780","type":"user"}
+{"event":{"message":{"content":[],"model":"gpt-6-luna","role":"assistant","type":"message"},"type":"message_start"},"parent_tool_use_id":null,"session_id":"ses_mxk7kjhxef7a301c7cf91780","type":"stream_event"}
+{"event":{"content_block":{"text":"","type":"text"},"index":0,"type":"content_block_start"},"parent_tool_use_id":null,"session_id":"ses_mxk7kjhxef7a301c7cf91780","type":"stream_event"}
+{"event":{"delta":{"text":"one two three","type":"text_delta"},"index":0,"type":"content_block_delta"},"parent_tool_use_id":null,"session_id":"ses_mxk7kjhxef7a301c7cf91780","type":"stream_event"}
+{"message":{"content":[{"text":"one two three","type":"text"}],"model":"gpt-6-luna","role":"assistant","type":"message"},"parent_tool_use_id":null,"session_id":"ses_mxk7kjhxef7a301c7cf91780","type":"assistant"}
+{"event":{"index":0,"type":"content_block_stop"},"parent_tool_use_id":null,"session_id":"ses_mxk7kjhxef7a301c7cf91780","type":"stream_event"}
+{"event":{"type":"message_stop"},"parent_tool_use_id":null,"session_id":"ses_mxk7kjhxef7a301c7cf91780","type":"stream_event"}
+{"duration_ms":5297,"is_error":false,"num_turns":1,"result":"one two three","session_id":"ses_mxk7kjhxef7a301c7cf91780","stop_reason":"end_turn","subtype":"success","terminal_reason":"completed","total_cost_usd":0,"type":"result","usage":{"input_tokens":2005,"output_tokens":7}}
+→ exit 0
+$ onlybash -p --include-partial-messages hi
+onlybash: --include-partial-messages requires --print and --output-format=stream-json
+→ exit 1
+$ onlybash -p --output-format stream-json --verbose --replay-user-messages hi
+onlybash: --replay-user-messages requires both --input-format=stream-json and --output-format=stream-json
+→ exit 1
+$ onlybash -p --tools "Read" "List every tool name you have, comma separated, nothing else."
+read
+→ exit 0
+$ onlybash -p --tools "" "List every tool name you have, comma separated, or say NONE."
+NONE
+→ exit 0

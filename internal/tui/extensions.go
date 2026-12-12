@@ -58,6 +58,9 @@ func taskMetadata(o Options) map[string]string {
 	if o.JSONSchema != "" {
 		md["json_schema"] = o.JSONSchema
 	}
+	if o.Tools != "" {
+		md["tools"] = o.Tools
+	}
 	if o.NewSession {
 		md["new_session_id"] = "true"
 	}
