@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Ctrl+S stashes the current conversation draft. Press it again on an empty prompt to restore the latest stash.
+
 - Long goal confirmations wrap underneath their text. A rate-limited goal explains the pause in the transcript and shows a retry prompt.
 - Positional prompts start a conversation. Use `-p` to print its result and supply additional input through stdin. The working indicator now animates when a turn starts after idle.
 
