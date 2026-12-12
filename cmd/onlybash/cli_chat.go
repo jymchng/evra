@@ -19,6 +19,7 @@ import (
 
 func init() {
 	subcommands["chat"] = runChat
+	subcommands["attach"] = func(args []string, out, stderr io.Writer) int { return launchChat("attach", args, out, stderr) }
 	subcommands["agents"] = func(args []string, out, stderr io.Writer) int { return launchChat("agents", args, out, stderr) }
 }
 
@@ -39,7 +40,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var latest, resume bool
 	var printResult, allowBypass bool
 	var maxCost float64
-	if command != "agents" {
+	if command != "agents" && command != "attach" {
 		fs.BoolVar(&printResult, "p", false, "print the response and exit")
 		fs.BoolVar(&printResult, "print", false, "print the response and exit")
 		fs.BoolVar(&allowBypass, "allow-dangerously-skip-permissions", false, "offer bypass mode without selecting it")
@@ -72,14 +73,20 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	skipPerms := fs.Bool("dangerously-skip-permissions", false, "start in bypass-permissions mode and allow it in the shift+tab cycle: nothing asks before running")
 
 	var prompt, resumeID string
-	if command != "agents" {
+	if command != "agents" && command != "attach" {
 		args, prompt, resumeID = conversationArgs(fs, args)
 	}
 	code, ok, rest := parseFlags(fs, args, stderr)
 	if !ok {
 		return code
 	}
-	if (latest && resume) || len(rest) > 0 {
+	if command == "attach" {
+		if len(rest) != 1 || strings.TrimSpace(rest[0]) == "" {
+			return usageError(stderr, "usage: onlybash attach <id|name>")
+		}
+		resume = true
+		resumeID = rest[0]
+	} else if (latest && resume) || len(rest) > 0 {
 		return usageError(stderr, "chat: unexpected arguments: %v", rest)
 	}
 	if command == "root" && !cf.json {
@@ -136,7 +143,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	// Zero setup: with no server named, the TUI uses the per-user daemon
 	// (started on demand), so every `onlybash` of this user shares it.
-	if cf.server == "" && !(command == "agents" && cf.json) {
+	if cf.server == "" && command != "attach" && !(command == "agents" && cf.json) {
 		cfg, err := config.Load()
 		if err != nil {
 			return fail(stderr, err)
@@ -179,11 +186,30 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	if all {
 		return usageError(stderr, "%s --all requires --json", command)
 	}
-	var sessionID, activeTask string
+	var sessionID, activeTask, attachedName string
 	var entries []map[string]any
 	if latest || resume {
 		var selected *core.Session
 		var selector []string
+		if command == "attach" {
+			session, resolveErr := resolveAttachment(ctx, c, resumeID)
+			if resolveErr != nil {
+				return fail(stderr, resolveErr)
+			}
+			resumeID = session.ID
+			attachedName = session.Title
+			if session.Workspace != "" {
+				ws = session.Workspace
+			}
+			out, ok := stdout.(*os.File)
+			if cf.json {
+				return usageError(stderr, "attach has no JSON output")
+			}
+			if !ok || !terminalFile(out) {
+				fmt.Fprintln(stdout, attachmentLabel(resumeID, attachedName))
+				return exitOK
+			}
+		}
 		if resumeID != "" {
 			selector = []string{resumeID}
 		}
@@ -200,6 +226,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 			return fail(stderr, err)
 		}
 		for _, t := range tasks {
+			if command == "attach" && t.ParentTaskID == "" && t.Metadata["project_dir"] != "" {
+				ws = t.Metadata["project_dir"]
+			}
 			if t.ParentTaskID == "" && !t.State.Terminal() {
 				activeTask = t.ID
 			}
@@ -222,12 +251,17 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	execution := core.DefaultExecutionConfig()
 	if ag, err := c.GetAgent(ctx, agentID); err == nil {
 		execution = ag.Execution
+		if command == "attach" && attachedName == "" {
+			attachedName = ag.Name
+		}
 		effectiveModel = firstNonEmptyStr(ag.Model, effectiveModel)
 		effectiveProvider = firstNonEmptyStr(ag.Provider, effectiveProvider)
 	}
 
 	opts := tui.Options{
 		ResumeTask:    activeTask,
+		Attached:      command == "attach",
+		AttachedTitle: attachedName,
 		InitialPrompt: prompt,
 		PrintResult:   printResult,
 		MaxCost:       maxCost,
@@ -257,6 +291,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	}
 	if err := tui.Run(ctx, opts); err != nil {
 		return fail(stderr, err)
+	}
+	if command == "attach" {
+		fmt.Fprintln(stdout, attachmentLabel(sessionID, attachedName))
 	}
 	return exitOK
 }

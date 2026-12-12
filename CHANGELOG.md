@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `onlybash attach <id|name>` opens an existing session across projects. Ctrl+Z detaches from its running task.
+
 - `NO_COLOR=1` keeps the interactive terminal client available with color disabled.
 
 - `/help` opens a tabbed sheet with shortcuts, built-in commands and discovered skills. Pressing `?` on an empty prompt shows shortcuts beneath the composer.
