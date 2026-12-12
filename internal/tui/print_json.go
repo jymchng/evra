@@ -1,0 +1,146 @@
+package tui
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jymchng/onlybash/internal/client"
+)
+
+// ErrPrintFailed is returned after a JSON result with is_error has been
+// written: the caller exits non-zero without printing the error again.
+var ErrPrintFailed = fmt.Errorf("task failed")
+
+// printJSON writes a print-mode task as Claude Code's --output-format json
+// (one result object) or stream-json (one event per line: system/init,
+// assistant messages and tool uses, user tool results, then the result).
+// Field names follow Claude Code's where OnlyBash has the same data.
+func printJSON(ctx context.Context, opts Options, taskID string, stream *client.EventStream) error {
+	out := opts.Out
+	streaming := opts.OutputFormat == "stream-json"
+	enc := json.NewEncoder(out)
+	enc.SetEscapeHTML(false)
+	emit := func(v map[string]any) {
+		if streaming {
+			_ = enc.Encode(v)
+		}
+	}
+
+	start := time.Now()
+	sessionID := opts.SessionID
+	turns := 0
+	var text strings.Builder // the current assistant turn's text
+	flush := func() {
+		if text.Len() == 0 {
+			return
+		}
+		emit(map[string]any{"type": "assistant", "session_id": sessionID, "parent_tool_use_id": nil,
+			"message": map[string]any{"role": "assistant", "type": "message", "model": opts.Model,
+				"content": []any{map[string]any{"type": "text", "text": text.String()}}}})
+		text.Reset()
+	}
+	initSent := false
+	sendInit := func() {
+		if initSent {
+			return
+		}
+		initSent = true
+		emit(map[string]any{"type": "system", "subtype": "init", "session_id": sessionID,
+			"cwd": opts.Workspace, "model": opts.Model, "permissionMode": string(opts.Permission)})
+	}
+	result := func(isError bool, subtype, res string, data map[string]any) error {
+		flush()
+		num := func(k string) float64 { f, _ := data[k].(float64); return f }
+		durationMS := time.Since(start).Milliseconds()
+		if ms := num("elapsed_ms"); ms > 0 {
+			durationMS = int64(ms)
+		}
+		if t := num("turn"); t > 0 { // the runtime's completion event
+			turns = int(t)
+		}
+		if t := num("turns"); t > 0 {
+			turns = int(t)
+		}
+		obj := map[string]any{
+			"type": "result", "subtype": subtype, "is_error": isError,
+			"result": res, "session_id": sessionID, "num_turns": turns,
+			"duration_ms": durationMS, "total_cost_usd": num("cost_usd"),
+			"usage": map[string]any{
+				"input_tokens":  int64(num("input_tokens")),
+				"output_tokens": int64(num("output_tokens")),
+			},
+			"stop_reason": "end_turn", "terminal_reason": "completed",
+		}
+		if isError {
+			obj["stop_reason"], obj["terminal_reason"] = nil, subtype
+		}
+		_ = enc.Encode(obj)
+		if isError {
+			return ErrPrintFailed
+		}
+		return nil
+	}
+
+	for {
+		ev, serr, done := readStream(stream)
+		if done {
+			if serr != nil {
+				return result(true, "error_during_execution", serr.Error(), nil)
+			}
+			return result(true, "error_during_execution", "task stream closed before completion", nil)
+		}
+		if sessionID == "" && ev.SessionID != "" {
+			sessionID = ev.SessionID
+		}
+		sendInit()
+		switch ev.Type {
+		case "model.delta":
+			if t, ok := ev.Data["turn"].(float64); ok && int(t) > turns {
+				flush()
+				turns = int(t)
+			}
+			s, _ := ev.Data["text"].(string)
+			text.WriteString(s)
+		case "tool.start":
+			flush()
+			id, _ := ev.Data["tool_call_id"].(string)
+			name, _ := ev.Data["tool"].(string)
+			var input any = map[string]any{}
+			if raw, _ := ev.Data["arguments"].(string); raw != "" {
+				_ = json.Unmarshal([]byte(raw), &input)
+			}
+			emit(map[string]any{"type": "assistant", "session_id": sessionID, "parent_tool_use_id": nil,
+				"message": map[string]any{"role": "assistant", "type": "message", "model": opts.Model,
+					"content": []any{map[string]any{"type": "tool_use", "id": id, "name": name, "input": input}}}})
+		case "tool.end":
+			id, _ := ev.Data["tool_call_id"].(string)
+			isErr, _ := ev.Data["is_error"].(bool)
+			content, _ := ev.Data["summary"].(string)
+			if p, _ := ev.Data["output"].(string); p != "" {
+				content = p
+			}
+			emit(map[string]any{"type": "user", "session_id": sessionID, "parent_tool_use_id": nil,
+				"message": map[string]any{"role": "user",
+					"content": []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": content, "is_error": isErr}}}})
+		case "task.completed":
+			res, _ := ev.Data["output"].(string)
+			if res == "" {
+				if r, err := opts.Client.Result(ctx, taskID); err == nil {
+					res = r.Output
+				}
+			}
+			if text.Len() == 0 && res != "" {
+				text.WriteString(res) // the answer arrived without deltas
+			}
+			return result(false, "success", res, ev.Data)
+		case "task.failed":
+			msg, _ := ev.Data["error"].(string)
+			return result(true, "error_during_execution", msg, ev.Data)
+		case "task.cancelled":
+			return result(true, "error_during_execution", "task cancelled", ev.Data)
+		}
+	}
+}

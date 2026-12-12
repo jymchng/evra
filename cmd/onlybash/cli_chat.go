@@ -41,7 +41,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	}
 	var latest, resume, background bool
 	var name string
-	var printResult, allowBypass bool
+	var printResult, allowBypass, verbose bool
+	outputFormat := "text"
 	var maxCost float64
 	if command != "agents" && command != "attach" {
 		fs.BoolVar(&background, "bg", false, "start the session in the background")
@@ -50,6 +51,8 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&name, "name", "", "session display name")
 		fs.BoolVar(&printResult, "p", false, "print the response and exit")
 		fs.BoolVar(&printResult, "print", false, "print the response and exit")
+		fs.StringVar(&outputFormat, "output-format", "text", "with --print: text, json (one result object) or stream-json (one JSON event per line; needs --verbose)")
+		fs.BoolVar(&verbose, "verbose", false, "with --print --output-format=stream-json: emit every event")
 		fs.BoolVar(&allowBypass, "allow-dangerously-skip-permissions", false, "offer bypass mode without selecting it")
 		fs.Float64Var(&maxCost, "max-budget-usd", 0, "maximum cost of a print-mode task")
 		fs.BoolVar(&latest, "continue", false, "continue the most recent conversation")
@@ -102,6 +105,17 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	if command == "root" && !cf.json && !background {
 		out, ok := stdout.(*os.File)
 		printResult = printResult || !ok || !terminalFile(out)
+	}
+	switch outputFormat {
+	case "text", "json", "stream-json":
+	default:
+		return usageError(stderr, "--output-format must be text, json or stream-json")
+	}
+	if outputFormat != "text" && !printResult {
+		return usageError(stderr, "--output-format only works with --print")
+	}
+	if outputFormat == "stream-json" && !verbose {
+		return fail(stderr, fmt.Errorf("when using --print, --output-format=stream-json requires --verbose"))
 	}
 	if fs.Lookup("max-budget-usd") != nil {
 		provided := false
@@ -368,6 +382,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		SessionTitle:  attachedName,
 		InitialPrompt: prompt,
 		PrintResult:   printResult,
+		OutputFormat:  outputFormat,
 		MaxCost:       maxCost,
 		Execution:     execution,
 		Client:        c,
@@ -398,6 +413,9 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		if errors.As(err, &bg) {
 			fmt.Fprintln(stdout, bg.Notice())
 			return exitOK
+		}
+		if errors.Is(err, tui.ErrPrintFailed) {
+			return exitError // the JSON result already says why
 		}
 		return fail(stderr, err)
 	}

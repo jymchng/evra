@@ -1584,6 +1584,9 @@ func runPlain(ctx context.Context, opts Options) error {
 		return err
 	}
 	defer stream.Close()
+	if opts.PrintResult && (opts.OutputFormat == "json" || opts.OutputFormat == "stream-json") {
+		return printJSON(ctx, opts, ref.TaskID, stream)
+	}
 
 	start := time.Now()
 	var tools int

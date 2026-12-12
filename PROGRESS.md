@@ -199,3 +199,10 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - v0.8.52: the subagent worktree retry fix, promoted after dev CI passed.
 - Still open: P36 (full Claude Code parity: headless output formats, the rest of the slash-command surface, animation timing); /export's clipboard option and a model-generated /rename name.
 
+## Headless output formats (P36)
+
+- Studied `claude -p --output-format json` and `stream-json --verbose` through the gateway (`research/claude-code-cli/2.1.346-print-output-formats.txt`): one result object (`type: result`, `subtype`, `is_error`, `result`, `session_id`, `num_turns`, `duration_ms`, `total_cost_usd`, `usage`, …), or a line per event (`system`/`init`, `assistant` messages with text or `tool_use`, `user` `tool_result`, the result); `stream-json` without `--verbose` is refused.
+- OnlyBash (`internal/tui/print_json.go`): `--output-format text|json|stream-json` and `--verbose` with the same shapes and the same refusal; a failed task prints `is_error: true` and exits 1. Fields OnlyBash has no data for (cache usage, rate-limit events, Claude Code's subagent statistics) are left out.
+- Evidence: `evidence/101-print-output-formats.txt` (stub provider: each format and the refusal; gpt-6-luna through localhost:4000: a stream with a bash tool call). Unit tests for the event order, the result object and failure; CLI flag tests.
+- Still open under P36: `--input-format stream-json`, `--system-prompt` / `--append-system-prompt`, `--allowed-tools` / `--disallowed-tools`, `--max-turns`, `--json-schema`.
+
