@@ -99,12 +99,13 @@ func runChat(args []string, stdout, stderr io.Writer) int {
 	}
 
 	opts := tui.Options{
-		Client:    c,
-		AgentID:   agentID,
-		Model:     effectiveModel,
-		Provider:  effectiveProvider,
-		Mode:      autonomy,
-		Workspace: ws,
+		Client:       c,
+		AgentID:      agentID,
+		Model:        effectiveModel,
+		Provider:     effectiveProvider,
+		Mode:         autonomy,
+		Workspace:    ws,
+		RemoteServer: cf.server != "",
 		// Bypass is offered only when asked for at launch, as Claude Code.
 		Permission:  perm,
 		AllowBypass: *skipPerms || perm == core.PermBypass,

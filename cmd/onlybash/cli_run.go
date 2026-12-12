@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/jymchng/onlybash/internal/client"
 	"github.com/jymchng/onlybash/internal/core"
@@ -49,10 +50,13 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		*model = defaultModel()
 	}
 
-	ref, err := c.SubmitTask(ctx, agentID, client.TaskSubmit{
-		Input:     prompt,
-		Execution: &core.ExecutionConfig{Mode: autonomy},
-	}, *idem)
+	submission := client.TaskSubmit{Input: prompt, Execution: &core.ExecutionConfig{Mode: autonomy}}
+	if cf.server == "" {
+		if wd, err := os.Getwd(); err == nil {
+			submission.Metadata = map[string]string{"project_dir": wd}
+		}
+	}
+	ref, err := c.SubmitTask(ctx, agentID, submission, *idem)
 	if err != nil {
 		return fail(stderr, err)
 	}

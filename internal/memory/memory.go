@@ -1,0 +1,232 @@
+// Package memory discovers durable instructions and stores learned project
+// notes. Neither is used to reconstruct session or task state.
+package memory
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+)
+
+const (
+	NoteFile       = "MEMORY.md"
+	MaxNotesBytes  = 8 * 1024
+	maxFileBytes   = 16 * 1024
+	MaxPromptBytes = 48 * 1024
+)
+
+var ErrConflict = errors.New("memory changed; read it again before saving")
+
+// File is a candidate instruction or notes file, relative to a trusted root.
+type File struct {
+	Root  string
+	Name  string
+	Scope string
+}
+
+func (f File) Path() string { return filepath.Join(f.Root, f.Name) }
+
+func (f File) Read() (text string, truncated bool, err error) {
+	return read(f.Root, f.Name, maxFileBytes)
+}
+
+// Project identifies the nearest repository and returns its directories from
+// root to working directory. Outside Git, the working directory is the project.
+func Project(dir string) (root string, dirs []string) {
+	if !filepath.IsAbs(dir) {
+		return "", nil
+	}
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", nil
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return "", nil
+	}
+	for p := dir; ; p = filepath.Dir(p) {
+		dirs = append(dirs, p)
+		if isGitProject(p) {
+			for i, j := 0, len(dirs)-1; i < j; i, j = i+1, j-1 {
+				dirs[i], dirs[j] = dirs[j], dirs[i]
+			}
+			return p, dirs
+		}
+		if filepath.Dir(p) == p {
+			return dir, []string{dir}
+		}
+	}
+}
+
+// A Git worktree has a gitfile pointing at its metadata. An empty
+// .git directory or a stray regular file does not establish a project boundary.
+func isGitProject(dir string) bool {
+	marker := filepath.Join(dir, ".git")
+	info, err := os.Stat(marker)
+	if err != nil {
+		return false
+	}
+	if info.Mode().IsRegular() {
+		text, truncated, err := read(dir, ".git", 4096)
+		target, ok := strings.CutPrefix(strings.TrimSpace(text), "gitdir: ")
+		if err != nil || truncated || !ok || target == "" {
+			return false
+		}
+		marker = target
+		if !filepath.IsAbs(marker) {
+			marker = filepath.Join(dir, marker)
+		}
+	} else if !info.IsDir() {
+		return false
+	}
+	head, err := os.Stat(filepath.Join(marker, "HEAD"))
+	return err == nil && head.Mode().IsRegular()
+}
+
+// Files returns instruction candidates in scope order, including a default
+// OnlyBash file in each scope so the operator can create it from /memory.
+func Files(home, userHome string, dirs []string) []File {
+	var files []File
+	seen := map[string]bool{}
+	add := func(root, name, scope string) {
+		f := File{root, filepath.FromSlash(name), scope}
+		if !seen[f.Path()] {
+			seen[f.Path()] = true
+			files = append(files, f)
+		}
+	}
+	if userHome != "" {
+		add(userHome, ".claude/CLAUDE.md", "User")
+		add(userHome, ".codex/AGENTS.md", "User")
+	}
+	if home != "" {
+		for _, name := range []string{"AGENTS.md", "CLAUDE.md", "ONLYBASH.md"} {
+			add(home, name, "User")
+		}
+	}
+	for _, dir := range dirs {
+		for _, name := range []string{"AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "ONLYBASH.md", ".onlybash/ONLYBASH.md", "CLAUDE.local.md", "ONLYBASH.local.md"} {
+			add(dir, name, "Project")
+		}
+	}
+	return files
+}
+
+func read(dir, name string, limit int) (string, bool, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", false, err
+	}
+	defer root.Close()
+	info, err := root.Stat(name)
+	if err != nil {
+		return "", false, err
+	}
+	if !info.Mode().IsRegular() {
+		return "", false, fmt.Errorf("%s is not a regular file", name)
+	}
+	f, err := root.OpenFile(name, os.O_RDONLY|nonblockRead, 0)
+	if err != nil {
+		return "", false, err
+	}
+	defer f.Close()
+	info, err = f.Stat()
+	if err != nil {
+		return "", false, err
+	}
+	if !info.Mode().IsRegular() {
+		return "", false, fmt.Errorf("%s is not a regular file", name)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	if err != nil {
+		return "", false, err
+	}
+	truncated := len(data) > limit
+	if truncated {
+		data = data[:limit]
+		end := len(data) - 1
+		for end > 0 && !utf8.RuneStart(data[end]) {
+			end--
+		}
+		if !utf8.FullRune(data[end:]) {
+			data = data[:end]
+		}
+	}
+	return strings.ToValidUTF8(string(data), "\uFFFD"), truncated, nil
+}
+
+// Notes is one project's editable, size-limited memory document.
+type Notes struct {
+	Dir string
+}
+
+func (n Notes) File() File { return File{n.Dir, NoteFile, "Auto memory"} }
+
+func Version(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
+
+func (n Notes) Read() (text string, truncated bool, err error) {
+	text, truncated, err = read(n.Dir, NoteFile, MaxNotesBytes)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	}
+	return text, truncated, err
+}
+
+// Save replaces the document if it still has the supplied version. An exact
+// replay succeeds without a write. The lock coordinates independent runs and
+// processes using this notes directory.
+func (n Notes) Save(ctx context.Context, version, text string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if len(text) > MaxNotesBytes || !utf8.ValidString(text) {
+		return false, fmt.Errorf("memory must be UTF-8 and at most %d bytes", MaxNotesBytes)
+	}
+	if err := os.MkdirAll(n.Dir, 0o700); err != nil {
+		return false, err
+	}
+	unlock, err := lockNotes(ctx, filepath.Join(n.Dir, ".lock"))
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	current, truncated, err := n.Read()
+	if err != nil {
+		return false, err
+	}
+	if truncated {
+		return false, fmt.Errorf("edit %s to bring it under %d bytes before saving", NoteFile, MaxNotesBytes)
+	}
+	if current == text {
+		return false, nil
+	}
+	if Version(current) != version {
+		return false, ErrConflict
+	}
+	temp, err := os.CreateTemp(n.Dir, ".memory-*")
+	if err != nil {
+		return false, err
+	}
+	defer os.Remove(temp.Name())
+	_, writeErr := temp.WriteString(text)
+	closeErr := temp.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		return false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if err := os.Rename(temp.Name(), n.File().Path()); err != nil {
+		return false, err
+	}
+	return true, nil
+}

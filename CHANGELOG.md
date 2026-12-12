@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Project memory.** Local runs load user and project Markdown instructions.
+  The `/memory` panel opens those files in your editor and toggles auto memory.
+  Tab focuses the auto-memory switch, Space toggles it, and the folder action opens the notes directory.
+  Agents can save learned project notes for future sessions with `auto_memory`.
+
 - **`onlybash config init`** writes a starter `~/.onlybash/settings.json`,
   only when there is none (mode 0600; `--print` shows it): good defaults,
   Claude Code's `permissions` block, and commented, disabled example

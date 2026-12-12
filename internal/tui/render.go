@@ -35,6 +35,8 @@ type Options struct {
 	Version     string
 	// Workspace is shown in the header block.
 	Workspace string
+	// RemoteServer is true when the user supplies a server instead of the local daemon.
+	RemoteServer bool
 	// Plain disables styling; it is forced when stdout is not a TTY or NO_COLOR
 	// is set.
 	Plain bool
@@ -412,6 +414,8 @@ func toolDisplayName(name string) string {
 		return "Bash"
 	case "task", "delegate":
 		return "Agent"
+	case "auto_memory":
+		return "Auto Memory"
 	case "transcript":
 		return "Transcript"
 	case "shell_output":

@@ -62,6 +62,10 @@ func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.
 	wd, _ := os.Getwd()
 	runSkills, runTools, stopMCP := server.LocalExtensions(ctx, version, wd)
 	defer func() { _ = stopMCP() }()
+	memoryFiles, autoMemory, err := config.ProjectMemory(wd)
+	if err != nil {
+		fmt.Fprintln(stderr, "onlybash run --local:", err)
+	}
 
 	result, err := engine.Run(ctx, runtime.Config{
 		Provider:          provider,
@@ -74,6 +78,8 @@ func doRunLocal(ctx context.Context, modelName, input string, stdout, stderr io.
 		MaxOutputTokens:   config.MaxOutputTokens(),
 		Prompt:            input,
 		Skills:            runSkills,
+		MemoryFiles:       memoryFiles,
+		AutoMemory:        autoMemory,
 		ExternalTools:     runTools,
 		Execution:         execution,
 		Clock:             nil,

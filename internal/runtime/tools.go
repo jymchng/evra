@@ -197,6 +197,9 @@ func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *too
 	r.register(e.writeTool(cfg, ws))
 	r.register(e.editTool(cfg, ws))
 	r.register(e.transcriptTool(cfg, tr))
+	if cfg.AutoMemory != nil {
+		r.register(e.autoMemoryTool(cfg))
+	}
 	if e.delegator != nil {
 		r.register(e.taskTool(cfg))
 	}

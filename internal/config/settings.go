@@ -87,6 +87,10 @@ type Settings struct {
 	// AutoCompactTokens is the context size that triggers auto-compaction
 	// (default 400000).
 	AutoCompactTokens int `json:"autoCompactTokens,omitempty"`
+	// AutoMemoryEnabled controls loading and saving learned project notes.
+	AutoMemoryEnabled *bool `json:"autoMemoryEnabled,omitempty"`
+	// AutoMemoryDirectory is the parent for per-project memory directories.
+	AutoMemoryDirectory string `json:"autoMemoryDirectory,omitempty"`
 	// MaxOutputTokens caps each model reply (default 128000), like Claude
 	// Code's CLAUDE_CODE_MAX_OUTPUT_TOKENS. A model with a lower limit is
 	// retried at its own limit.
@@ -379,6 +383,10 @@ func (s *Settings) merge(o *Settings) {
 	if o.AutoCompactTokens != 0 {
 		s.AutoCompactTokens = o.AutoCompactTokens
 	}
+	if o.AutoMemoryEnabled != nil {
+		s.AutoMemoryEnabled = o.AutoMemoryEnabled
+	}
+	str(&s.AutoMemoryDirectory, o.AutoMemoryDirectory)
 	if o.MaxOutputTokens != 0 {
 		s.MaxOutputTokens = o.MaxOutputTokens
 	}

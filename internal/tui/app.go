@@ -95,7 +95,8 @@ type model struct {
 	picker      *modelPicker      // the /model sheet, when open
 	autocompact *autocompactSheet // the /autocompact slider, when open
 	question    *questionSheet    // the agent's ask_user_question dialog
-	skillsPanel *skillsSheet      // the /skills panel, when open
+	memoryPanel *memorySheet
+	skillsPanel *skillsSheet // the /skills panel, when open
 	// Background shells (bgshells.go).
 	shells         []client.Shell  // the session's shells, last poll
 	shellSeen      map[string]bool // ended shells already announced
@@ -226,6 +227,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.input.Width = msg.Width
 		}
 
+	case memoryEditorMsg:
+		if m.memoryPanel != nil && msg.err != nil {
+			m.memoryPanel.problem = msg.err.Error()
+		} else if m.memoryPanel != nil && msg.path != "" {
+			m.memoryPanel = nil
+			m.history = append(m.history, m.styles.dim.Render("  Opened "+stripANSI(msg.path))+"\n\n")
+		}
+		return m, nil
 	case tea.KeyMsg:
 		key := msg.String()
 		if m.overlay != nil {
@@ -239,6 +248,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.question != nil {
 			return m, m.handleQuestionKey(msg)
+		}
+		if m.memoryPanel != nil {
+			return m, m.handleMemoryKey(msg)
 		}
 		if m.skillsPanel != nil {
 			return m, m.handleSkillsKey(msg)
@@ -1149,6 +1161,8 @@ func (m model) layout() (string, []footerSpan) {
 	} else if m.question != nil {
 		// And the agent's questions.
 		bottom.WriteString(m.renderQuestionSheet(width))
+	} else if m.memoryPanel != nil {
+		bottom.WriteString(m.renderMemorySheet(width))
 	} else if m.skillsPanel != nil {
 		// And the /skills panel.
 		bottom.WriteString(m.renderSkillsSheet(width))

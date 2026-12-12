@@ -45,6 +45,7 @@ Claude Code. `onlybash config env` lists what OnlyBash reads and which are set.
 | `DISABLE_COMPACT` | same name | no compaction at all, /compact included |
 | `ONLYBASH_AUTO_COMPACT_WINDOW` | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | context window compaction works against, in tokens (400k, 1m …) |
 | `ONLYBASH_AUTOCOMPACT_PCT_OVERRIDE` | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` | compact at this percentage of the window (1-100) |
+| `ONLYBASH_DISABLE_AUTO_MEMORY` | `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | disable loading and saving learned project notes |
 | `BASH_DEFAULT_TIMEOUT_MS` | same name | bash timeout when the model gives none (default 120000) |
 | `BASH_MAX_TIMEOUT_MS` | same name | longest bash timeout the model may ask for |
 | `BASH_MAX_OUTPUT_LENGTH` | same name | characters of bash output kept |
@@ -211,7 +212,7 @@ OnlyBash does with it.
 | `CLAUDE_CODE_DISABLE_ARTIFACT` | — a Claude Code feature OnlyBash does not have, or terminal behaviour of its own UI |
 | `CLAUDE_CODE_DISABLE_ATTACHMENTS` | — a Claude Code feature OnlyBash does not have, or terminal behaviour of its own UI |
 | `CLAUDE_CODE_DISABLE_AUTH_REFRESH_LOCK` | — a Claude Code feature OnlyBash does not have, or terminal behaviour of its own UI |
-| `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | — a Claude Code feature OnlyBash does not have, or terminal behaviour of its own UI |
+| `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | ✅ `ONLYBASH_DISABLE_AUTO_MEMORY`: disable loading and saving learned project notes |
 | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | ✅ `ONLYBASH_DISABLE_BACKGROUND_TASKS`: bash never runs in the background |
 | `CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_DEFAULT` | — a Claude Code feature OnlyBash does not have, or terminal behaviour of its own UI |
 | `CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_GUARD` | — a Claude Code feature OnlyBash does not have, or terminal behaviour of its own UI |
@@ -520,4 +521,4 @@ OnlyBash does with it.
 | `USE_BUILTIN_RIPGREP` | — OnlyBash searches with the system's tools |
 | `VERTEX_REGION_*` | — Google Cloud hosting is not offered |
 
-48 of Claude Code's 418 variables (counting `VERTEX_REGION_*` once) have an OnlyBash counterpart; the rest belong to features OnlyBash does not have.
+49 of Claude Code's 418 variables (counting `VERTEX_REGION_*` once) have an OnlyBash counterpart; the rest belong to features OnlyBash does not have.

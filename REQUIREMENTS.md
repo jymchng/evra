@@ -30,10 +30,13 @@ Newest additions are at the end of each section.
 | P19 | Agents work in the user's project directory (the TUI's folder), not an empty session workspace, so "study this repository" sees the repository. | ✅ (runs work in the TUI\'s folder; state stays in the session folder; evidence/61) |
 | P18 | Subagents can run in their own git worktrees (Claude Code's `isolation: "worktree"`), so parallel agents do not trample each other's changes. | ✅ (each subagent gets a git worktree on branch onlybash/agent-…; unchanged ones removed; evidence/62) |
 | D5 | Document how WebSearch (and WebFetch) are implemented. | ✅ (`docs/web-tools.md`) |
-| P20 | Agent memory like Claude Code's: project/user memory files (ONLYBASH.md / CLAUDE.md / AGENTS.md) loaded into the prompt, /memory to view and edit them, and auto memory the agent keeps across sessions. | ⏳ |
+| P20 | Agent memory like Claude Code's: project/user memory files (ONLYBASH.md / CLAUDE.md / AGENTS.md) loaded into the prompt, /memory to view and edit them, and auto memory the agent keeps across sessions. | ✅ (project-scoped `MEMORY.md`, `auto_memory`, `/memory`; verified in Go tests and tmux) |
 | T24 | /background (same as ←: send the running turn to the background), /rename (rename the session), /export (save the conversation as .txt), studied from Claude Code. | ⏳ |
 | P21 | Claude Code's logic is ported, not only its look: each permission mode enforces what Claude Code's does (manual asks before edits and commands, accept edits auto-approves file edits, plan is read-only until the plan is approved, auto approves safe actions, bypass never asks). | ✅ (runtime `permit()`, permission prompt, `exit_plan_mode`; evidence/64, 65) |
 | P11 | Claude Code's `/goal` in OnlyBash. | ✅ |
+| P25 | Test OnlyBash memory in tmux. | ✅ |
+| P26 | Study Claude Code's `/memory` in tmux with `http://localhost:4000` and `gpt-6-luna`. | ✅ |
+| P27 | Verify Claude Code can return a model response through `http://localhost:4000` with `gpt-6-luna`. | 🚧 (gateway lists the model and returns HTTP 429 for completions while its deployment is in cooldown) |
 
 ## Terminal UI
 
@@ -62,6 +65,7 @@ Newest additions are at the end of each section.
 | T22 | `/goal`, `/usage`, `/status` and `/mcp` behave as Claude Code's (studied in tmux first). | ✅ |
 | T23 | No `ctx 0%` (or cost) in the footer; the TUI may change anything to look like Claude Code. | ✅ |
 | T18 | `Bash(…)` can run in the background: the user presses ctrl+b, or the agent spawns it in the background; the footer shows `· <N> background tasks · ↓ to manage` (or `<P> shell(s)`) while any run, and agent rows show `waiting on 1 shell`. Study Claude Code and emulate it exactly. | ✅ |
+| T25 | Adapt Claude Code’s memory panel controls and file selection to OnlyBash. | ✅ |
 
 ## Documentation
 
@@ -87,3 +91,4 @@ Newest additions are at the end of each section.
 | R10 | Test that every OnlyBash command works (CLI subcommands, TUI slash commands), with evidence. | 🚧 CLI ✅ (`scripts/cli-smoke.sh`, 57/57, evidence/67, 73); TUI slash commands next |
 | R9 | Save all screenshots: every tmux capture taken while studying Claude Code (`research/claude-code-agent-ux/screenshots/`) or verifying OnlyBash (`evidence/`) is kept in the repository. | ✅ (standing rule) |
 | R11 | Always save progress in `PROGRESS.md` and the owner's instructions in `REQUIREMENTS.md`; state this rule in `CLAUDE.md` and `AGENTS.md`. | ✅ rule in both files; P23/P24 progress saved in `PROGRESS.md` |
+| R12 | Merge the memory changes into dev and then main following AGENTS.md. | 🚧 |

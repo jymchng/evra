@@ -352,6 +352,36 @@ or re-run the installer:
 curl -fsSL https://raw.githubusercontent.com/jymchng/onlybash/main/install.sh | sh
 ```
 
+## Project memory
+
+When you use the per-user daemon, OnlyBash loads Markdown instructions into
+the model's system prompt at the start of each task. User instructions come
+from `$ONLYBASH_HOME/{AGENTS,CLAUDE,ONLYBASH}.md` (default
+`~/.onlybash`), `~/.claude/CLAUDE.md`, and `~/.codex/AGENTS.md`.
+Project instructions come from the Git checkout root through the starting
+directory, or just the starting directory outside Git. OnlyBash looks for
+`AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `ONLYBASH.md`,
+`.onlybash/ONLYBASH.md`, `CLAUDE.local.md`, and `ONLYBASH.local.md`.
+More specific instruction files have priority when space is limited. Each
+instruction file contributes up to 16 KiB, and all memory together
+contributes up to 48 KiB, subject to the runtime's input budget.
+
+The model can use `auto_memory` to read or save up to 8 KiB of Markdown
+for future sessions. Notes live under
+`$ONLYBASH_HOME/projects/<project-path-hash>/memory/MEMORY.md`, with one
+document per checkout. A save is a permission-checked replacement using the
+version returned by a read. The model decides when a durable preference,
+project fact, or recurring pitfall is worth saving.
+
+In `onlybash chat`, `/memory` lists the active files and opens the selected
+file in `$VISUAL`, `$EDITOR`, or the system fallback (`vi` or Notepad).
+Press Tab to focus **Auto-memory** and Space to toggle it. This writes `autoMemoryEnabled` in the current folder's
+`.onlybash/settings.local.json`. Set `autoMemoryEnabled: false` in settings
+or set `ONLYBASH_DISABLE_AUTO_MEMORY=1` to disable learned notes. User or
+managed settings can set `autoMemoryDirectory` to an absolute parent
+directory for the per-project folders. Instruction and setting changes take
+effect on the next task. Saved notes are visible at the next model call.
+
 ## Context: output cap, prompt caching, compaction
 
 All three are read before every run, so a change reaches a running daemon

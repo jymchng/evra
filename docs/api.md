@@ -160,8 +160,10 @@ GET /v1/tasks/tsk_parent/subagents
 Submission accepts `Idempotency-Key`; replaying it returns the original task.
 
 `metadata.project_dir` (an absolute directory) names the project the task works
-on: on the per-user daemon the run gets that project's skills and MCP servers,
-and delegated children inherit it. A task input of the form `/<skill> [args]`
+on: on the per-user daemon the run gets that project's skills, MCP servers,
+and Markdown memory, and delegated children inherit its project context.
+A child in its own worktree uses memory scoped to that checkout. Shared
+servers omit local Markdown memory. A task input of the form `/<skill> [args]`
 runs a user-invocable skill: the model receives the skill's instructions in
 place of the line.
 
@@ -170,6 +172,12 @@ POST /v1/agents/research-agent/tasks
 { "input": "Compare vision-language models released in 2026", "execution": { "mode": "adaptive" } }
 → 202 { "task_id": "tsk_...", "state": "CREATED" }
 ```
+
+Learned project notes are available to the model through `auto_memory` on
+the per-user daemon. A successful write emits the existing task event
+`memory.updated` with `data.action: "auto_memory_save"`. The event carries
+neither the notes nor their path. The transcript endpoints continue to
+operate on the session transcript.
 
 ## Session titles
 

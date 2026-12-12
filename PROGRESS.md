@@ -6,7 +6,7 @@ Requirement ids refer to [REQUIREMENTS.md](REQUIREMENTS.md).
 
 Work order: ~~SendMessage~~ → ~~permission modes~~ → ~~Claude Code
 settings and env-var parity, `config init`~~ → /background, /rename,
-/export → memory → system prompt, prompts, tool and parameter
+/export → ~~memory~~ → system prompt, prompts, tool and parameter
 descriptions.
 
 ## Tools
@@ -35,6 +35,7 @@ descriptions.
 | /exit | ✅ |
 | /skills | ✅ |
 | /mcp | ✅ |
+| /memory | ✅ view and edit instructions and learned project notes, toggle auto memory (P20) |
 | /usage | ✅ |
 | /goal | ✅ |
 | /background | ⏳ same as ← (T24) |
@@ -64,7 +65,23 @@ subagents inherit the parent's mode. Evidence: `evidence/64-*`, `65-*`.
 | Tool parameter descriptions | 🚧 | as above |
 | Compaction | ✅ | `/compact` |
 | Autocompaction | ✅ | `/autocompact`, threshold in settings |
-| Memory | ⏳ | P20: ONLYBASH.md / CLAUDE.md / AGENTS.md loaded into the prompt, `/memory`, auto memory |
+| Memory | ✅ | P20: user and project Markdown in the prompt, editable `/memory` panel, versioned project notes across sessions |
+
+P20 verification on 2026-12-12: `make lint test e2e` passed. The fake-provider
+integration test verifies instruction loading and note recall across distinct
+sessions, project isolation, and the disable switch. Unit tests cover stale
+versions, replay, cancellation, and plan-mode writes. A live tmux check with
+the fake-provider daemon opened and edited both `AGENTS.md` and `MEMORY.md`
+via `/memory` and saved the Auto-memory toggle. The reference interaction is
+recorded in [the Claude Code UX research](research/claude-code-agent-ux/README.md#memory-panel-2026-12-12).
+
+P25–P27 follow-up: the OnlyBash tmux test verified on-disk changes from the
+editor and Auto-memory toggle ([capture](evidence/74-onlybash-memory.txt)). The Claude Code v2.1.346 tmux study verified
+both editor targets and the user-scoped toggle. The configured gateway
+listed `gpt-6-luna` and returned HTTP 429 for model completions. Receiving a
+model response remains open. See [the reference findings and captures](research/claude-code-agent-ux/README.md#memory-panel-2026-12-12).
+
+T25: The memory panel starts with file focus. Tab and Space control auto memory, Enter opens the selected file or notes folder, and the editor returns to the conversation. Verified with the TUI race tests and [a tmux capture](evidence/75-memory-controls.txt).
 
 ## Configuration and providers (P23, P24, released in v0.8.37)
 
@@ -107,3 +124,5 @@ the turn summary line (the info sheet shows four decimals).
 - The model sometimes backgrounds subagents it was told to wait for, then
   spawns another agent to fetch their results; to be fixed with the prompt
   work (P16).
+
+Memory integration: promoting the tested feature commit `e5ef3fd` through dev and main (R12).

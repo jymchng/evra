@@ -1,0 +1,31 @@
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+
+                ── THE BASH-POWERED WORKSPACE ──
+
+OnlyBash v0.1.0-dev · memory-test
+/var/tmp/onlybash-memory-tmux-final
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Memory
+
+    Auto-memory  on
+
+  ❯ User · ONLYBASH.md
+    /root/golang_projects/onlybash/bin/memory-tmux-final/home/ONLYBASH.md
+    Project · AGENTS.md
+    /var/tmp/onlybash-memory-tmux-final/AGENTS.md
+    Project · ONLYBASH.md
+    /var/tmp/onlybash-memory-tmux-final/ONLYBASH.md
+    Auto memory · MEMORY.md
+    /root/golang_projects/onlybash/bin/memory-tmux-final/home/projects/d82a8022ee42f1b4d8ac2371f974a4c2ba
+    Open learned notes folder
+
+  ↑/↓ choose file · enter open · tab auto-memory · esc close

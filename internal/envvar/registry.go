@@ -46,6 +46,7 @@ var Vars = []Var{
 	{"DISABLE_COMPACT", "DISABLE_COMPACT", "no compaction at all, /compact included"},
 	{"ONLYBASH_AUTO_COMPACT_WINDOW", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", "context window compaction works against, in tokens (400k, 1m …)"},
 	{"ONLYBASH_AUTOCOMPACT_PCT_OVERRIDE", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "compact at this percentage of the window (1-100)"},
+	{"ONLYBASH_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "disable loading and saving learned project notes"},
 
 	// Tools.
 	{"BASH_DEFAULT_TIMEOUT_MS", "BASH_DEFAULT_TIMEOUT_MS", "bash timeout when the model gives none (default 120000)"},
