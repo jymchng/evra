@@ -54,6 +54,7 @@ Accepted by `onlybash` and `onlybash chat`:
 | `--max-turns N` | With `-p`: the most model turns; a run that hits it ends with `error_max_turns` |
 | `--system-prompt TEXT` | Replace OnlyBash's system prompt for this conversation (project instructions and notes still follow) |
 | `--append-system-prompt TEXT` | Add text to the end of the system prompt |
+| `--json-schema SCHEMA` | With `-p`: the result must match this JSON Schema object; the agent delivers it through a `structured_output` tool, JSON output adds `structured_output` |
 | `--fallback-model MODELS` | Models to try in order (comma separated) when a turn's model is rate limited or failing |
 | `--allowed-tools` / `--allowedTools RULES` | Permission rules allowed without asking for this conversation, e.g. `"Bash(git *) Edit"` (comma or space separated, repeatable) |
 | `--disallowed-tools` / `--disallowedTools RULES` | Rules refused; a bare tool name (`WebSearch`) removes the tool from the model's list |
@@ -111,6 +112,7 @@ and listed in [prompts.md](prompts.md); `*` marks a required parameter.
 | `web_search` | `query*`, `allowed_domains`, `blocked_domains` | Search the web ([web-tools.md](web-tools.md)) |
 | `web_fetch` | `url*`, `prompt*` | Fetch a page and answer a question about it |
 | `finish` | `answer*` | End the run with an answer (guided mode) |
+| `structured_output` | the task's JSON Schema | Deliver the result in the required format and end the run (`--json-schema` only) |
 | `mcp__<server>__<tool>` | as the server declares | Tools of connected MCP servers ([skills-and-mcp.md](skills-and-mcp.md)) |
 
 Which tools a run gets depends on the session: `ask_user_question` and

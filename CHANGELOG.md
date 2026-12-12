@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `onlybash -p --json-schema SCHEMA` returns a result matching the schema, delivered through a `structured_output` tool; JSON output carries `structured_output`, as in Claude Code.
+
 - `--fallback-model` names models to try when a turn's model is rate limited or failing; each switch emits a `model.fallback` event.
 
 - `--allowedTools` / `--disallowedTools` (also `--allowed-tools` / `--disallowed-tools`) add permission rules for a conversation. A deny rule naming a whole tool, from the flag or from settings, removes that tool from the model's list.

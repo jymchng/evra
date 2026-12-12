@@ -332,6 +332,13 @@ per line) are added to the settings' allow and deny rules for that task. A
 deny rule that names a whole tool (`WebSearch`, `Write`) removes the tool from
 the run's tool list instead of refusing each call.
 
+Task metadata `json_schema` (a JSON Schema object) gives the run a
+`structured_output` tool with that schema as its parameters. A call that
+passes a basic check (type, required, properties, items, enum) ends the run:
+the output is the compact JSON and `task.completed` carries
+`structured_output`. A text-only answer is sent back with a reminder, at most
+twice.
+
 Task metadata `fallback_model` (comma separated) lists models the runtime
 tries, in order, when a turn's model call is rate limited or fails with a
 server error; each switch emits `model.fallback` (`from`, `to`, `error`,

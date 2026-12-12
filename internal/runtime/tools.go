@@ -243,6 +243,10 @@ func (e *EngineImpl) buildTools(cfg *Config, ws *Workspace, tr *Transcript) *too
 			r.register(e.externalTool(cfg, x))
 		}
 	}
+	if schema := taskSchema(cfg); schema != nil {
+		r.register(structuredOutputTool(schema))
+		r.pin(structuredToolName)
+	}
 	if modeOf(cfg) == core.ModeGuided {
 		r.register(e.finishTool())
 		r.pin("finish")
