@@ -846,6 +846,26 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.history = append(append(m.history[:msg.at:msg.at], m.history[n:]...), m.history[msg.at+2:n]...)
 		}
 		return m, nil
+	case resumeListMsg:
+		if msg.err != nil {
+			m.sessionReply(msg.command, msg.err.Error(), true)
+		} else {
+			m.sessionReply(msg.command, resumeListText(msg.rows), false)
+		}
+		return m, nil
+	case resumedMsg:
+		if msg.err != nil {
+			m.sessionReply(msg.command, msg.err.Error(), true)
+			return m, nil
+		}
+		m.sessionID, m.opts.SessionTitle = msg.id, msg.title
+		m.answers, m.ctxUsed, m.ctxPercent = nil, 0, 0
+		m.history, m.scroll = []string{headerMarker}, 0
+		if len(msg.entries) > 0 {
+			m.history = append(m.history, renderTranscriptEntries(m.opts, m.styles, msg.entries, m.contentWidth()))
+		}
+		m.sessionReply(msg.command, fmt.Sprintf("Resumed %q (%s).", firstNonEmptyStr(msg.title, "conversation"), msg.id), false)
+		return m, nil
 	case branchedMsg:
 		if msg.err != nil {
 			m.sessionReply("/branch", "Could not branch: "+msg.err.Error(), true)

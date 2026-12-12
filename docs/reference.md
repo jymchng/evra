@@ -106,6 +106,7 @@ Type `/` in the TUI to filter them; skills appear in the same menu as
 | `/permissions` | The permission mode and the allow, ask and deny rules in effect (settings files plus this conversation's flags) |
 | `/btw <question>` | Ask aside: answered from a copy of the conversation without tools, and not added to it |
 | `/recap` | A one- or two-sentence recap of where the conversation stands (not added to it) |
+| `/resume [n\|id\|title]` | List this project's other conversations, or switch to one and show its transcript |
 | `/branch [name]` (`/fork`) | Copy the conversation to a new session and continue there; the original stays |
 | `/diff` | The uncommitted changes (`git diff HEAD`, untracked files) |
 | `/init` | Ask the agent to write or improve the project's AGENTS.md |
