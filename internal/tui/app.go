@@ -153,6 +153,7 @@ type model struct {
 	ctxParts        map[string]int     // estimated tokens by category, for /context
 	statusText      string             // the statusLine command's last output
 	outChars        int                // model output this turn, for the working line's ↓ tokens
+	keymap          map[string]string  // keybindings.json: key → key it stands for, or "none"
 	backgrounded    *BackgroundedError // set by /background; Run returns it
 	skillList       []skills.Skill     // this project's skills (extensions.go)
 	skillCmds       []slashCommand     // their slash-menu rows
@@ -201,6 +202,9 @@ func newModel(o Options) model {
 	m.tip = WorkingTips[0]
 	m.tipStart = now
 
+	if km, err := loadKeybindings(); err == nil {
+		m.keymap = km
+	}
 	m.history = append(m.history, headerMarker)
 	if len(o.History) > 0 {
 		m.history = append(m.history, renderTranscriptEntries(o, m.styles, o.History, m.contentWidth()))
@@ -310,6 +314,13 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyMsg:
+		if len(m.keymap) > 0 {
+			mapped, ok := m.remapKey(msg)
+			if !ok {
+				return m, nil
+			}
+			msg = mapped
+		}
 		key := msg.String()
 		if key == "ctrl+z" && m.opts.Attached {
 			m.closeStream()

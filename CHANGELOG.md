@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `/keybindings` and `~/.onlybash/keybindings.json`: rebind TUI keys to actions or other keys, or disable them with `"none"`.
+- **Website (`website/`).** A Next.js marketing site for OnlyBash: landing
+  page, docs, contact (Telegram), terms and privacy, with light/dark themes,
+  cpnui liquid-glass components, TanStack Query and per-page Markdown export.
+
 - The working line shows `(Ns · ↓ N tokens)` once output arrives (or after 10s), as Claude Code does, instead of a timer from 0s.
 - `/statusline` and the `statusLine` setting, as in Claude Code.
 - Fixed: `theme` and `statusLine` in settings were dropped as Claude
