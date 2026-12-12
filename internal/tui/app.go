@@ -846,6 +846,26 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.history = append(append(m.history[:msg.at:msg.at], m.history[n:]...), m.history[msg.at+2:n]...)
 		}
 		return m, nil
+	case rewoundMsg:
+		switch {
+		case msg.err != nil:
+			m.sessionReply(msg.command, msg.err.Error(), true)
+		case msg.prompt == "":
+			m.sessionReply(msg.command, rewindListText(msg.list), false)
+		default:
+			if msg.fresh {
+				m.sessionID = ""
+			}
+			m.answers, m.ctxUsed, m.ctxPercent = nil, 0, 0
+			m.history, m.scroll = []string{headerMarker}, 0
+			if len(msg.entries) > 0 {
+				m.history = append(m.history, renderTranscriptEntries(m.opts, m.styles, msg.entries, m.contentWidth()))
+			}
+			m.sessionReply(msg.command, "Rewound the conversation to before this prompt; it is back in the input. Files the agent changed are not restored.", false)
+			m.input.SetValue(msg.prompt)
+			m.input.CursorEnd()
+		}
+		return m, nil
 	case resumeListMsg:
 		if msg.err != nil {
 			m.sessionReply(msg.command, msg.err.Error(), true)

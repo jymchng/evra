@@ -14,7 +14,7 @@
  ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
                 ── THE BASH-POWERED WORKSPACE ──
 OnlyBash v0.1.0-dev · stub-model
-/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/resproj
+<tmp>/resproj
 ❯ first conversation about apples
 ● Done.
 ❯ /resume
