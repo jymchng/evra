@@ -48,25 +48,26 @@ type overlayState struct {
 
 // hubSession is one conversation in the hub.
 type hubSession struct {
-	SessionID string
-	Directory string
-	AgentID   string
-	Name      string
-	TaskID    string // newest top-level task in the session
-	State     core.TaskState
-	Brief     string
-	Started   time.Time
-	Finished  time.Time
-	Current   bool
-	Tasks     int
-	Title     string // the session's own name (ctrl+r)
+	SessionID  string
+	Directory  string
+	AgentID    string
+	Name       string
+	TaskID     string // newest top-level task in the session
+	State      core.TaskState
+	Brief      string
+	Started    time.Time
+	Finished   time.Time
+	Background bool
+	Current    bool
+	Tasks      int
+	Title      string // the session's own name (ctrl+r)
 }
 
 func (h hubSession) group() string {
 	switch {
 	case h.State == core.TaskWaitingApproval:
 		return "needs"
-	case h.Current && (h.State.Terminal() || h.State == ""):
+	case h.State == "" || (h.Background || h.Current) && h.State.Terminal():
 		return "needs" // the operator's own idle session awaits input
 	case !h.State.Terminal():
 		return "working"
@@ -119,6 +120,13 @@ func fetchHubSessions(ctx context.Context, c *client.Client, current string, nam
 	if sessions, err := c.ListSessions(ctx, nil); err == nil {
 		for _, s := range sessions {
 			titles[s.ID] = s.Title
+			if h := bySession[s.ID]; h != nil {
+				h.Background = s.Background
+			}
+			if s.Background && bySession[s.ID] == nil && (directory == "" || s.Workspace == directory || strings.HasPrefix(s.Workspace, strings.TrimSuffix(directory, string(filepath.Separator))+string(filepath.Separator))) {
+				bySession[s.ID] = &hubSession{SessionID: s.ID, AgentID: s.AgentID, Directory: s.Workspace, Current: s.ID == current, Started: s.CreatedAt}
+				order = append(order, s.ID)
+			}
 		}
 	}
 	out := make([]hubSession, 0, len(order))
@@ -458,7 +466,7 @@ func (m *model) handleHubKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		e := subagentEntry{
-			TaskID: h.TaskID, AgentID: h.AgentID, Name: hubDisplayName(h), SessionID: h.SessionID,
+			Directory: h.Directory, TaskID: h.TaskID, AgentID: h.AgentID, Name: hubDisplayName(h), SessionID: h.SessionID,
 			Brief: h.Brief, State: h.State, Started: h.Started, Finished: h.Finished,
 		}
 		if e.Name == "" {
@@ -842,7 +850,11 @@ func (m *model) replyToSession(h hubSession, text string) tea.Cmd {
 	if agentID == "" {
 		agentID = m.opts.AgentID
 	}
-	mode, meta := m.opts.Mode, taskMetadata(m.opts)
+	o := m.opts
+	if h.Directory != "" {
+		o.Workspace = h.Directory
+	}
+	mode, meta := o.Mode, taskMetadata(o)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()

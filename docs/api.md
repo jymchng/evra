@@ -181,6 +181,8 @@ operate on the session transcript.
 
 ## Session titles
 
+`PATCH /v1/sessions/{session_id}` accepts an optional boolean `background`. A true value keeps the session visible in the agents hub between tasks. Clients can set its title in the same request.
+
 `PATCH /v1/sessions/{session_id}` with `{"title":"tests run"}` renames a
 session (the hub's ctrl+r); `""` clears it. Sessions carry `title` when set.
 `{"permission_mode":"plan"}` changes the session's permission mode

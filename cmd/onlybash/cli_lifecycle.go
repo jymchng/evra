@@ -127,6 +127,11 @@ func stopConversation(args []string, stdout, stderr io.Writer) int {
 			return fail(stderr, err)
 		}
 	}
+	if selected.Background {
+		if err := c.SetSessionBackground(ctx, selected.ID, false, ""); err != nil {
+			return fail(stderr, err)
+		}
+	}
 	if selected.Status != core.SessionPaused && selected.Status != core.SessionStopped {
 		if err := c.PauseSession(ctx, selected.ID); err != nil {
 			return fail(stderr, err)

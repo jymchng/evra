@@ -283,8 +283,13 @@ func (c *Client) GetArtifact(ctx context.Context, id string) (*core.Artifact, er
 
 // CreateSession starts a session for an agent.
 func (c *Client) CreateSession(ctx context.Context, agentID string) (*core.Session, error) {
+	return c.CreateProjectSession(ctx, agentID, "")
+}
+
+// CreateProjectSession opens a session in the given workspace before its first task.
+func (c *Client) CreateProjectSession(ctx context.Context, agentID, workspace string) (*core.Session, error) {
 	var out core.Session
-	if err := c.do(ctx, "POST", agentPath(agentID)+"/sessions", map[string]any{}, &out); err != nil {
+	if err := c.do(ctx, "POST", agentPath(agentID)+"/sessions", map[string]string{"workspace": workspace}, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -452,6 +457,15 @@ func (c *Client) ListMCP(ctx context.Context, projectDir string) (*MCPList, erro
 // RenameSession sets a session's title ("" clears it).
 func (c *Client) RenameSession(ctx context.Context, id, title string) error {
 	return c.do(ctx, "PATCH", "/v1/sessions/"+id, map[string]string{"title": title}, nil)
+}
+
+// SetSessionBackground keeps a session listed between tasks and optionally sets its title.
+func (c *Client) SetSessionBackground(ctx context.Context, id string, background bool, title string) error {
+	body := map[string]any{"background": background}
+	if title != "" {
+		body["title"] = title
+	}
+	return c.do(ctx, "PATCH", "/v1/sessions/"+id, body, nil)
 }
 
 // SetPermissionMode changes a session's permission mode (auto, manual,

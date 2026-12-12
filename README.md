@@ -55,6 +55,7 @@ Bare `onlybash` opens an empty prompt. The per-user daemon starts on demand and 
 | --- | --- |
 | Print the final answer in a script | `git diff --cached \| onlybash -p "Summarize this staged diff"` |
 | Continue the latest conversation in this project | `onlybash --continue` |
+| Start work in the background | `onlybash --bg -n "release review" "Review the staged diff"` |
 | Attach to a session by name | `onlybash attach "release review"` |
 | Pick a previous conversation | `onlybash --resume` |
 | Open a session in the agents hub | `onlybash agents`, then select a row and press Enter or → |
