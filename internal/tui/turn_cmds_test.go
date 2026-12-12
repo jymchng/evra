@@ -132,3 +132,21 @@ func TestResumedSwitchesConversation(t *testing.T) {
 		t.Fatalf("session %s, history:\n%s", m.sessionID, out)
 	}
 }
+
+func TestRewoundRestoresPrompt(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width = 100
+	m.sessionID = "ses_a"
+	if got := rewindListText([]string{"first", "second"}); !strings.Contains(got, " 2. second") {
+		t.Fatalf("list %q", got)
+	}
+	next, _ := m.Update(rewoundMsg{command: "/rewind 2", entries: []map[string]any{{"role": "user", "content": "first"}}, prompt: "second"})
+	m = next.(model)
+	if m.input.Value() != "second" || m.sessionID != "ses_a" || !strings.Contains(stripANSI(strings.Join(m.history, "")), "first") {
+		t.Fatalf("input %q session %q", m.input.Value(), m.sessionID)
+	}
+	next, _ = m.Update(rewoundMsg{command: "/rewind 1", prompt: "first", fresh: true})
+	if m = next.(model); m.sessionID != "" {
+		t.Fatal("rewinding past the first prompt keeps the session")
+	}
+}

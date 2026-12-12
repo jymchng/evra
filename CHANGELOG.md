@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-- Slash commands `/btw`, `/recap`, `/branch` (`/fork`), `/diff`, `/init` and `/resume`, as in Claude Code.
+- Slash commands `/btw`, `/recap`, `/branch` (`/fork`), `/diff`, `/init`, `/resume` and `/rewind`, as in Claude Code.
 - `--setting-sources` limits which settings files supply permissions.
 - Fixed: the daemon read project permission settings from its own working
   directory; it now reads the task's project. A committed project
