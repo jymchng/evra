@@ -109,3 +109,4 @@ Newest additions are at the end of each section.
 | P37 | Enhance the README and documentation for everyday CLI and terminal use. | ✅ |
 | P38 | Update Codex model selection in OnlyBash. | ✅ |
 | P39 | Remember the last /model selection for new conversations. | ✅ |
+| P40 | Wrap up the background-session work, record a handover in PROGRESS.md, and publish the next patch release. | 🚧 |
