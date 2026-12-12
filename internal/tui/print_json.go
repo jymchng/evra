@@ -74,6 +74,9 @@ func printJSON(ctx context.Context, opts Options, taskID string, stream *client.
 			},
 			"stop_reason": "end_turn", "terminal_reason": "completed",
 		}
+		if so, ok := data["structured_output"]; ok {
+			obj["structured_output"] = so
+		}
 		if isError {
 			obj["stop_reason"], obj["terminal_reason"] = nil, subtype
 		}

@@ -43,7 +43,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var name string
 	var printResult, allowBypass, verbose bool
 	outputFormat := "text"
-	var systemPrompt, appendSystemPrompt, fallbackModel string
+	var systemPrompt, appendSystemPrompt, fallbackModel, jsonSchema string
 	var maxTurns int
 	var allowedTools, disallowedTools toolRuleList
 	var maxCost float64
@@ -59,6 +59,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&systemPrompt, "system-prompt", "", "replace OnlyBash's system prompt for this conversation")
 		fs.StringVar(&appendSystemPrompt, "append-system-prompt", "", "add text to the end of the system prompt")
 		fs.IntVar(&maxTurns, "max-turns", 0, "with --print: the most model turns")
+		fs.StringVar(&jsonSchema, "json-schema", "", "with --print: a JSON Schema (an object) the result must match")
 		fs.StringVar(&fallbackModel, "fallback-model", "", "models to try, in order, when the model is rate limited or failing (comma separated)")
 		for _, n := range []string{"allowed-tools", "allowedTools"} {
 			fs.Var(&allowedTools, n, "permission rules allowed without asking, e.g. \"Bash(git *) Edit\"")
@@ -129,6 +130,15 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	}
 	if maxTurns < 0 || (maxTurns > 0 && !printResult) {
 		return usageError(stderr, "--max-turns requires --print and a positive number")
+	}
+	if jsonSchema != "" {
+		var schema map[string]any
+		if !printResult {
+			return usageError(stderr, "--json-schema requires --print")
+		}
+		if err := json.Unmarshal([]byte(jsonSchema), &schema); err != nil || schema["type"] != "object" {
+			return usageError(stderr, "--json-schema must be a JSON Schema object with \"type\": \"object\"")
+		}
 	}
 	if outputFormat == "stream-json" && !verbose {
 		return fail(stderr, fmt.Errorf("when using --print, --output-format=stream-json requires --verbose"))
@@ -404,6 +414,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		MaxTurns:           maxTurns,
 		AllowedTools:       allowedTools,
 		FallbackModel:      fallbackModel,
+		JSONSchema:         jsonSchema,
 		DisallowedTools:    disallowedTools,
 		MaxCost:            maxCost,
 		Execution:          execution,

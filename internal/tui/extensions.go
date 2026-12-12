@@ -55,6 +55,9 @@ func taskMetadata(o Options) map[string]string {
 	if o.AppendSystemPrompt != "" {
 		md["append_system_prompt"] = o.AppendSystemPrompt
 	}
+	if o.JSONSchema != "" {
+		md["json_schema"] = o.JSONSchema
+	}
 	if o.FallbackModel != "" {
 		md["fallback_model"] = o.FallbackModel
 	}

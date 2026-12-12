@@ -207,5 +207,6 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - `--system-prompt`, `--append-system-prompt` and `--max-turns` followed: verified on gpt-6-luna (French answer, pirate reply, `error_max_turns` with exit 1; `evidence/102-system-prompt-flags.txt`) and in `TestRunSystemPromptFlags`.
 - `--allowedTools` / `--disallowedTools` followed: rules join the settings' rules for the task; a bare denied tool is removed from the model's list (`evidence/103-allowed-disallowed-tools.txt`: web tools absent from the provider request). Tests: rule splitting, tool removal, rule merge.
 - `--fallback-model` followed: on a rate limit or server error the turn retries on each listed model and emits `model.fallback` (`TestRunFallbackModel`; not shown live: the gateway cannot be made to rate-limit on demand).
-- Still open under P36: `--input-format stream-json`, `--json-schema`.
+- `--json-schema` followed: a `structured_output` tool with the schema as parameters, a basic schema check, up to two reminders after a text answer; JSON output carries `structured_output` like the reference (`evidence/104-json-schema.txt`, `TestRunStructuredOutput`).
+- Still open under P36: `--input-format stream-json`.
 

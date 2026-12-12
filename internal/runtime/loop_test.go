@@ -1261,3 +1261,33 @@ func TestRunFallbackModel(t *testing.T) {
 		t.Fatalf("no model.fallback event: %v", run.eventTypes())
 	}
 }
+
+func TestRunStructuredOutput(t *testing.T) {
+	t.Parallel()
+	run := newTestRun(t,
+		textTurn("three colours", model.Usage{InputTokens: 1, OutputTokens: 1}),
+		toolTurn(model.ToolCall{ID: "c1", Name: "structured_output", Arguments: `{"count":"3"}`}),
+		toolTurn(model.ToolCall{ID: "c2", Name: "structured_output", Arguments: `{"count":3,"names":["red","yellow","blue"]}`}),
+	)
+	run.cfg.Task.Metadata = map[string]string{"json_schema": `{"type":"object","properties":{"count":{"type":"integer"},"names":{"type":"array","items":{"type":"string"}}},"required":["count","names"]}`}
+	res, err := run.engine.Run(context.Background(), run.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Output != `{"count":3,"names":["red","yellow","blue"]}` {
+		t.Fatalf("output %q", res.Output)
+	}
+	first := run.script.requests[0]
+	if first.Tools[0].Name != "structured_output" || !strings.Contains(first.System, "call structured_output") {
+		t.Fatalf("tool not offered first or prompt silent: %v", first.Tools[0].Name)
+	}
+	// The text answer was sent back; the wrong type was refused.
+	if len(run.script.requests) != 3 || !strings.Contains(fmt.Sprint(run.script.requests[2].Messages), "$.names is required") {
+		t.Fatalf("requests %d; third: %v", len(run.script.requests), run.script.requests[len(run.script.requests)-1].Messages)
+	}
+	done := run.eventOfType("task.completed")
+	so, _ := done.Data["structured_output"].(map[string]any)
+	if so["count"] != 3.0 {
+		t.Fatalf("structured_output %v", done.Data)
+	}
+}

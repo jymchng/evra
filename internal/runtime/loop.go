@@ -149,6 +149,10 @@ func (e *EngineImpl) waitIfPaused(ctx context.Context) error {
 
 // runState holds per-run collaborators so the engine itself stays stateless.
 type runState struct {
+	// structured is the structured_output result (--json-schema), and
+	// nudges how often a text answer was sent back for it.
+	structured   string
+	nudges       int
 	cfg          *Config
 	exec         core.ExecutionConfig
 	ws           *Workspace
@@ -397,6 +401,13 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 				continue
 			}
 		}
+		if len(resp.Message.ToolCalls) == 0 && taskSchema(&cfg) != nil && st.nudges < structuredNudges {
+			// --json-schema: only structured_output delivers the result.
+			st.nudges++
+			tr.Append(TranscriptEntry{Role: model.RoleUser, Timestamp: now(),
+				Content: "Deliver the result by calling the " + structuredToolName + " tool with it as the parameters; a plain-text answer is not accepted."})
+			continue
+		}
 		if len(resp.Message.ToolCalls) == 0 {
 			result.Output = text
 			_ = tr.Save()
@@ -443,6 +454,12 @@ func (e *EngineImpl) Run(ctx context.Context, cfg Config) (*Result, error) {
 				Name:       call.Name,
 				Timestamp:  now(),
 			})
+			if call.Name == structuredToolName && !out.IsError {
+				finished = true
+				st.structured, _ = out.Data["structured"].(string)
+				result.Output = st.structured
+				break
+			}
 			if call.Name == "finish" && !out.IsError {
 				finished = true
 				if answer, ok := out.Data["answer"].(string); ok {
@@ -566,6 +583,9 @@ func (e *EngineImpl) baseSystemPrompt(cfg *Config, st *runState, now time.Time) 
 		// --append-system-prompt adds to it (task metadata, set by the CLI).
 		if sp := strings.TrimSpace(cfg.Task.Metadata["system_prompt"]); sp != "" {
 			prompt = sp + "\n"
+		}
+		if taskSchema(cfg) != nil {
+			prompt += "\nThe user wants the result in a set format: when the task is done, call " + structuredToolName + " with the result as its parameters. That call ends the run.\n"
 		}
 		if ap := strings.TrimSpace(cfg.Task.Metadata["append_system_prompt"]); ap != "" {
 			prompt += "\n" + ap + "\n"
@@ -986,7 +1006,7 @@ func firstLine(s string, limit int) string {
 // completionPayload is the terminal event data. It carries the output and a
 // resource snapshot so a client can render the result from the stream alone.
 func completionPayload(st *runState, output string) map[string]any {
-	return map[string]any{
+	data := map[string]any{
 		"turn":          st.turn,
 		"output":        output,
 		"output_bytes":  len(output),
@@ -995,6 +1015,13 @@ func completionPayload(st *runState, output string) map[string]any {
 		"output_tokens": st.meter.Usage().OutputTokens,
 		"cost_usd":      st.meter.Cost(),
 	}
+	if st.structured != "" {
+		var v any
+		if json.Unmarshal([]byte(st.structured), &v) == nil {
+			data["structured_output"] = v
+		}
+	}
+	return data
 }
 
 // commandPreview extracts a short, human-readable preview of a tool call so
