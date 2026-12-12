@@ -50,7 +50,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var allowedTools, disallowedTools toolRuleList
 	var addDirs dirList
 	var toolsFlag optionalString
-	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP bool
+	var partialMessages, replayUser, noPersistence, forkSession, noSlash, strictMCP, bare bool
 	var mcpConfigs stringList
 	var worktree optionalValue
 	var settingsArg, debugFile string
@@ -84,6 +84,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.Var(&worktree, "w", "short for --worktree")
 		fs.Var(&mcpConfigs, "mcp-config", "MCP servers for this conversation: a JSON string or file with {\"mcpServers\": …} (repeatable)")
 		fs.BoolVar(&strictMCP, "strict-mcp-config", false, "use only the --mcp-config servers, ignoring every other MCP configuration")
+		fs.BoolVar(&bare, "bare", false, "minimal mode: no skills, project instruction files, auto-memory, configured MCP servers, settings permission rules, or web tools unless --tools names them")
 		fs.BoolVar(&noSlash, "disable-slash-commands", false, "turn off slash commands and skills: text starting with / goes to the model")
 		fs.StringVar(&effort, "effort", "", "reasoning effort for the conversation: low, medium, high, xhigh or max")
 		fs.Var(&toolsFlag, "tools", `built-in tools to offer: "" for none, "default" for all, or names (e.g. "Bash,Edit,Read")`)
@@ -559,6 +560,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		Effort:               effort,
 		DisableSlashCommands: noSlash,
 		MCPConfig:            mcpConfig,
+		Bare:                 bare,
 		StrictMCPConfig:      strictMCP,
 		NoPersistence:        noPersistence && printResult,
 		PartialMessages:      partialMessages,
