@@ -546,3 +546,29 @@ func TestTaskSubagents(t *testing.T) {
 		t.Fatalf("unknown parent: want 404 got %d", rec.Code)
 	}
 }
+
+// TestTaskNewSessionID accepts a caller-chosen UUID for a new session
+// (--session-id) and refuses one already in use or not a UUID.
+func TestTaskNewSessionID(t *testing.T) {
+	t.Parallel()
+	srv, _ := newTestAPI(t)
+	h := srv.Handler()
+	agent := createTestAgent(t, h, "agent-sid")
+	const id = "0b6f2a4e-1c3d-4e5f-8a9b-0c1d2e3f4a5b"
+	md := map[string]string{"new_session_id": "true"}
+	rec := doReq(t, h, "POST", "/v1/agents/"+agent.ID+"/tasks", map[string]any{"input": "x", "session_id": "nope", "metadata": md}, nil)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("not a UUID: want 422 got %d", rec.Code)
+	}
+	rec = doReq(t, h, "POST", "/v1/agents/"+agent.ID+"/tasks", map[string]any{"input": "x", "session_id": id, "metadata": md}, nil)
+	if rec.Code >= 300 {
+		t.Fatalf("new UUID: got %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doReq(t, h, "POST", "/v1/agents/"+agent.ID+"/sessions", map[string]any{}, nil)
+	var other core.Session
+	decodeBody(t, rec, &other)
+	rec = doReq(t, h, "POST", "/v1/agents/"+agent.ID+"/tasks", map[string]any{"input": "x", "session_id": other.ID, "metadata": md}, nil)
+	if rec.Code != http.StatusConflict && rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("existing id: want 409 or 422 got %d", rec.Code)
+	}
+}

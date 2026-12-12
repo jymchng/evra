@@ -58,6 +58,9 @@ func taskMetadata(o Options) map[string]string {
 	if o.JSONSchema != "" {
 		md["json_schema"] = o.JSONSchema
 	}
+	if o.NewSession {
+		md["new_session_id"] = "true"
+	}
 	if len(o.AddDirs) > 0 {
 		md["add_dirs"] = strings.Join(o.AddDirs, "\n")
 	}

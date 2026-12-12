@@ -339,6 +339,10 @@ the output is the compact JSON and `task.completed` carries
 `structured_output`. A text-only answer is sent back with a reminder, at most
 twice.
 
+Task metadata `new_session_id: "true"` with a `session_id` that is a UUID
+not in use creates the session under that id (`onlybash --session-id`); a
+non-UUID is refused with 422 and an id in use with 409.
+
 Task metadata `add_dirs` (absolute folders, one per line) adds folders the
 file tools may use for that task, like `permissions.additionalDirectories`;
 the system prompt names them.

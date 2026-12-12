@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/x/term"
@@ -43,7 +44,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 	var name string
 	var printResult, allowBypass, verbose bool
 	outputFormat, inputFormat := "text", "text"
-	var systemPrompt, appendSystemPrompt, fallbackModel, jsonSchema string
+	var systemPrompt, appendSystemPrompt, fallbackModel, jsonSchema, newSessionID string
 	var maxTurns int
 	var allowedTools, disallowedTools toolRuleList
 	var addDirs dirList
@@ -63,6 +64,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		fs.IntVar(&maxTurns, "max-turns", 0, "with --print: the most model turns")
 		fs.StringVar(&jsonSchema, "json-schema", "", "with --print: a JSON Schema (an object) the result must match")
 		fs.StringVar(&fallbackModel, "fallback-model", "", "models to try, in order, when the model is rate limited or failing (comma separated)")
+		fs.StringVar(&newSessionID, "session-id", "", "use this UUID as the new conversation's session id")
 		fs.Var(&addDirs, "add-dir", "another folder the file tools may use (repeatable)")
 		for _, n := range []string{"allowed-tools", "allowedTools"} {
 			fs.Var(&allowedTools, n, "permission rules allowed without asking, e.g. \"Bash(git *) Edit\"")
@@ -345,6 +347,18 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, err)
 	}
 
+	if newSessionID != "" {
+		if !uuidPattern.MatchString(newSessionID) {
+			return fail(stderr, fmt.Errorf("invalid session ID. Must be a valid UUID"))
+		}
+		if latest || resume || command == "attach" || name != "" || background {
+			return usageError(stderr, "--session-id starts a new conversation: it cannot be used with --continue, --resume, attach, --name or --bg")
+		}
+		if _, err := c.GetSession(ctx, newSessionID); err == nil {
+			return fail(stderr, fmt.Errorf("session ID %s is already in use", newSessionID))
+		}
+		sessionID = newSessionID
+	}
 	if name != "" || background {
 		originalID := sessionID
 		copyActive := background && activeTask != ""
@@ -425,6 +439,7 @@ func launchChat(command string, args []string, stdout, stderr io.Writer) int {
 		AllowedTools:       allowedTools,
 		FallbackModel:      fallbackModel,
 		AddDirs:            addDirs,
+		NewSession:         newSessionID != "",
 		JSONSchema:         jsonSchema,
 		DisallowedTools:    disallowedTools,
 		MaxCost:            maxCost,
@@ -577,3 +592,6 @@ func (l *dirList) Set(v string) error {
 	*l = append(*l, abs)
 	return nil
 }
+
+// uuidPattern is a UUID in its canonical text form (--session-id).
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

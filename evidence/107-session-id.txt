@@ -1,0 +1,17 @@
+# --session-id (P36), stub provider, 2026-12-12
+# Claude Code 2.1.346: 'Error: Invalid session ID. Must be a valid UUID.' / the UUID as session_id / 'Error: Session ID <uuid> is already in use.'
+$ onlybash -p --session-id notauuid hi
+onlybash: invalid session ID. Must be a valid UUID
+→ exit 1
+$ onlybash -p --session-id 951e6850-acc2-4722-8f51-4e0acfff03d7 --output-format json "say hi"
+{"duration_ms":252,"is_error":false,"num_turns":1,"result":"Done.","session_id":"951e6850-acc2-4722-8f51-4e0acfff03d7","stop_reason":"end_turn","subtype":"success","terminal_reason":"completed","total_cost_usd":0,"type":"result","usage":{"input_tokens":10,"output_tokens":2}}
+→ exit 0
+$ onlybash -p --session-id 951e6850-acc2-4722-8f51-4e0acfff03d7 "say hi"   (again)
+onlybash: session ID 951e6850-acc2-4722-8f51-4e0acfff03d7 is already in use
+→ exit 1
+$ onlybash logs 951e6850-acc2-4722-8f51-4e0acfff03d7
+❯ say hi
+
+● Done.
+
+→ exit 0
