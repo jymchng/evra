@@ -52,8 +52,7 @@ func (e *EngineImpl) skillTool(cfg *Config) (tool, bool) {
 		return tool{}, false
 	}
 	var b strings.Builder
-	b.WriteString("Load a skill: packaged instructions (and optional scripts and reference files) for a kind of task. ")
-	b.WriteString("Call it with a skill's name to receive its instructions, the directory it lives in and the files beside it; call it again with \"file\" to read one of those files. ")
+	b.WriteString(skillDescription)
 	b.WriteString("Available skills:\n")
 	for i, s := range listed {
 		line := s.ListingLine()

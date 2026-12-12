@@ -6,6 +6,7 @@
 | [configuration.md](configuration.md) | You are signing in, selecting a model or connecting a gateway. |
 | [tui.md](tui.md) | You want to resume a session, follow a goal or navigate the agents hub. |
 | [skills-and-mcp.md](skills-and-mcp.md) | You want to load a skill or connect an MCP server. |
+| [prompts.md](prompts.md) | You want to read or change what OnlyBash tells the model: system prompt, tool and parameter descriptions. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | You need the layer model, invariants or the task state machine. |
 | [AGENT_LIFECYCLE.md](AGENT_LIFECYCLE.md) | You want one task traced end to end through the code. |
 | [api.md](api.md) | You are calling or changing the HTTP Agent API. |

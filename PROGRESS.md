@@ -6,8 +6,8 @@ Requirement ids refer to [REQUIREMENTS.md](REQUIREMENTS.md).
 
 Work order: ~~SendMessage~~ → ~~permission modes~~ → ~~Claude Code
 settings and env-var parity, `config init`~~ → /background, /rename,
-/export → ~~memory~~ → system prompt, prompts, tool and parameter
-descriptions.
+/export → ~~memory~~ → ~~system prompt, prompts, tool and parameter
+descriptions~~.
 
 ## Tools
 
@@ -59,10 +59,10 @@ subagents inherit the parent's mode. Evidence: `evidence/64-*`, `65-*`.
 
 | Item | Status | Notes |
 |---|---|---|
-| System prompt | ⏳ | P16; modelled on Claude Code's structure, in original wording |
-| Prompts | ⏳ | P16 |
-| Tool descriptions | 🚧 | new tools (web, task, bash background) written Claude Code style; the rest P16 |
-| Tool parameter descriptions | 🚧 | as above |
+| System prompt | ✅ | P16/P41: Claude Code's sections (system, doing tasks, care, tool use, tone, environment) in original wording; states permission mode, platform, date, model, git; one-line tool list (`prompt_text.go`) |
+| Prompts | ✅ | compaction, goal check, goal turns, web answer, learned notes reviewed; listed in `docs/prompts.md` |
+| Tool descriptions | ✅ | every tool in Claude Code style: when to use, when not, how (`descriptions.go`) |
+| Tool parameter descriptions | ✅ | every parameter says what it is, its default and its limits |
 | Compaction | ✅ | `/compact` |
 | Autocompaction | ✅ | `/autocompact`, threshold in settings |
 | Memory | ✅ | P20: user and project Markdown in the prompt, editable `/memory` panel, versioned project notes across sessions |
@@ -164,3 +164,11 @@ R12: merged feature commit `e5ef3fd` into dev at `0b2cbd5`. This merge brings de
 - Full Claude Code parity remains open under P36. The reference inventory is in `research/claude-code-cli/`. A concrete next issue is `onlybash logs <id|name>`, which currently returns the daemon log. Headless output formats, slash commands and animation timing still need comparison.
 - Release verification runs on dev before promotion to main. Main CI tags the patch and publishes the platform archives and checksums. The first dev run timed out in the shell and Docker tests.
 - Published v0.8.50 at main commit `f1d59fc` after dev and main CI passed. GitHub Release contains six platform archives and checksums. Verified the Linux amd64 archive against the published SHA-256 and repeated the named-session tmux test with the extracted binary.
+
+## System prompt, prompts and tool descriptions (P16, P41)
+
+- The system prompt is rebuilt each turn from fixed sections modelled on Claude Code's (`internal/runtime/prompt_text.go`) plus the environment, a one-line tool list (`name(param*, …) — summary`), working memory, budget and finishing. Full tool descriptions now travel only with the schemas, so the prompt no longer repeats them.
+- The model is told the permission mode in force (plan mode says to present changes with `exit_plan_mode`), the platform, date, model and whether the workspace is a git repository.
+- Every tool and parameter description was rewritten in Claude Code style (`internal/runtime/descriptions.go` and the tool files). The `task` description and the tool-use section say to wait for a subagent whose answer is needed and never to start another agent to fetch a background one's result: the known issue below, not yet confirmed with a live model.
+- Evidence: `evidence/95-system-prompt.txt`, the system prompt (1,330 words) and 12 tool schemas captured from a headless `onlybash -p` run against a local request-recording stub. Runtime tests (including the no-workflow phrase ban) pass; `docs/prompts.md` documents every prompt.
+

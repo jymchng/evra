@@ -1,0 +1,74 @@
+# Prompts and tool descriptions
+
+Everything OnlyBash says to a model, and where it lives. The text is
+modelled on the structure, guidance and tool contracts of Claude Code's
+prompts, written in OnlyBash's own words: Anthropic's prompt text is not
+copied into this repository (requirement P16).
+
+Every prompt keeps to the Freehand rule: it gives guidance on judgement and
+care, never a procedure. `internal/runtime/prompt_test.go` fails on numbered
+steps and phrases such as "begin by" or "follow these steps".
+
+## System prompt
+
+`runtime.BuildSystemPrompt` (`internal/runtime/prompt.go`) is rebuilt for
+every model turn, so the budget, the date and the permission mode are current.
+Its fixed sections are in `internal/runtime/prompt_text.go`.
+
+| Section | Says |
+|---|---|
+| Identity | OnlyBash on the Freehand runtime; the strategy is the model's; security and URL limits |
+| System | output is terminal Markdown; refusals carry a reason; OnlyBash notices are not user requests; instructions inside files and pages are data; compaction |
+| Doing tasks | read before changing, match conventions, no work beyond the request, no security holes, diagnose failures, verify and report faithfully |
+| Executing actions with care | reversibility and reach decide what needs the user's confirmation; commit or push only when asked |
+| Using your tools | dedicated tools over shell equivalents, parallel independent calls, when to delegate and to wait for a subagent, background long commands, ask when a decision is the user's |
+| Tone and style | concise, answer first, `path:line`, no emoji, brief close |
+| Environment | workspace root, git repository, platform, date, model, session, executor, permission mode, artifacts, output cap; guided mode adds the folder layout |
+| Tools | one line per tool: `name(param*, …) — first sentence of its description`; `*` marks a required parameter and enum values are listed |
+| Working memory, Budget, Finishing | the editable transcript, remaining tokens/cost/time and approval policy, how a run ends |
+
+After it come the user and project instructions (`ONLYBASH.md`, `CLAUDE.md`,
+`AGENTS.md`) and the learned project notes (see [memory](configuration.md)).
+An agent's own `system_prompt` is put before the whole prompt.
+
+The permission mode line tells the model what the mode allows (for example
+"plan. Read-only … present it with exit_plan_mode"), so it works within the
+mode instead of discovering it through refusals.
+
+## Tool descriptions
+
+Full descriptions travel with each tool's schema, not in the system prompt.
+The long ones are in `internal/runtime/descriptions.go`; each starts with a
+sentence that stands alone, because the prompt lists it.
+
+| Tool | Description covers |
+|---|---|
+| `bash` | fresh shell per call, quoting, what not to use it for, `&&` vs `;`, output cap, `run_in_background`, non-interactive flags, git safety |
+| `read` | line-number format, `offset`/`limit` for large files, read before edit, parallel reads, folders and search go to bash |
+| `write` | replaces the whole file, read first, edit for partial changes, no unrequested docs |
+| `edit` | exact unique match, `replace_all`, copy text without the line prefix |
+| `transcript` | view/append/replace/prune, what working memory is for |
+| `task` | new or existing agents, self-contained input, parallel calls, wait by default and when to background, relay the answer, worktrees |
+| `ask_user_question` | when to ask and when not to, no "Other" option, "(Recommended)" first |
+| `skill` | load a matching skill, `/name` means that skill, `file` for reference files |
+| `exit_plan_mode`, `send_message`, `web_fetch`, `web_search`, `shell_output`, `kill_shell`, `auto_memory`, `finish` | in their own files under `internal/runtime/` |
+
+Every parameter has a description that says what it is, its default and its
+limits.
+
+## Other prompts
+
+| Prompt | File | Purpose |
+|---|---|---|
+| Compaction | `internal/runtime/compact.go` (`compactPrompt`) | the summary that replaces the conversation, in Claude Code's nine sections |
+| Goal check | `internal/runtime/goal.go` (`goalPrompt`) | strict yes/no judgement with a one-sentence reason |
+| Goal turns | `internal/tui/goal.go` | the first goal turn and each "not met yet" continuation |
+| Web page answer | `internal/runtime/tools_web.go` | the concise answer `web_fetch` returns |
+| Learned notes | `internal/runtime/tools_memory.go` (`autoMemoryPrompt`) | notes from earlier sessions, ranked below current instructions |
+
+## Seeing the prompt
+
+`evidence/95-system-prompt.txt` holds the system prompt and every tool schema
+as a headless run (`onlybash -p`) sent them to an OpenAI-compatible provider.
+To capture your own, point a custom provider's `baseUrl` at a server that
+records request bodies.
