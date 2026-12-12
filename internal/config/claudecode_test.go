@@ -40,8 +40,11 @@ func TestClaudeCodeSettingsFileLoads(t *testing.T) {
 		st.Permissions == nil || st.Permissions.DefaultMode != "default" || len(st.Permissions.Deny) != 1 {
 		t.Fatalf("settings = %+v perms %+v", st, st.Permissions)
 	}
+	if st.Theme != "dark" || st.StatusLine == nil || st.StatusLine.Command != "x" {
+		t.Fatalf("theme %q statusLine %+v", st.Theme, st.StatusLine)
+	}
 	ign := IgnoredKeys()[filepath.Join(home, "settings.json")]
-	if strings.Join(ign, ",") != "cleanupPeriodDays,hooks,includeCoAuthoredBy,statusLine,theme" {
+	if strings.Join(ign, ",") != "cleanupPeriodDays,hooks,includeCoAuthoredBy" {
 		t.Fatalf("ignored = %v", ign)
 	}
 	// A typo is still an error.

@@ -90,6 +90,9 @@ type Settings struct {
 	// Theme is the TUI's colour theme (/theme): dark, light,
 	// dark-daltonized, light-daltonized, dark-ansi or light-ansi.
 	Theme string `json:"theme,omitempty"`
+	// StatusLine runs a command whose first output line shows under the
+	// TUI's footer, as Claude Code's statusLine does (/statusline).
+	StatusLine *StatusLine `json:"statusLine,omitempty"`
 	// AutoMemoryEnabled controls loading and saving learned project notes.
 	AutoMemoryEnabled *bool `json:"autoMemoryEnabled,omitempty"`
 	// AutoMemoryDirectory is the parent for per-project memory directories.
@@ -386,6 +389,9 @@ func (s *Settings) merge(o *Settings) {
 	}
 	if o.AutoCompactTokens != 0 {
 		s.AutoCompactTokens = o.AutoCompactTokens
+	}
+	if o.StatusLine != nil {
+		s.StatusLine = o.StatusLine
 	}
 	if o.AutoMemoryEnabled != nil {
 		s.AutoMemoryEnabled = o.AutoMemoryEnabled
@@ -855,4 +861,12 @@ func EditPermissionRule(path, list, rule string, add bool) (bool, error) {
 func LocalProjectSettingsPath(projectDir string) string {
 	_, local := projectSettingsPaths(projectDir)
 	return local
+}
+
+// StatusLine is the statusLine setting: {"type": "command", "command": …}.
+// The command gets the session as JSON on stdin.
+type StatusLine struct {
+	Type    string `json:"type,omitempty"`
+	Command string `json:"command"`
+	Padding int    `json:"padding,omitempty"`
 }

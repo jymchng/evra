@@ -91,6 +91,7 @@ a provider and in `permissions`: it is ignored.
   "promptCacheTTL": "5m",             // 5m | 1h, where the provider lets the caller choose
   "autoCompact": true,                // summarise the conversation when it gets large
   "autoCompactTokens": 400000,        // context size that triggers it
+  "statusLine": {"type": "command", "command": "~/bin/status.sh"}, // first output line under the footer (/statusline)
   "theme": "dark",                     // TUI colours: dark, light, dark-daltonized, light-daltonized, dark-ansi, light-ansi (/theme)
   "skillOverrides": { "pdf": "off" }, // name-only | user-invocable-only | off (see /skills)
   "webTools": true,                   // web_fetch and web_search (see docs/web-tools.md)

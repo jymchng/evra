@@ -2,6 +2,7 @@ package tui
 
 import (
 	"github.com/charmbracelet/lipgloss"
+	"github.com/jymchng/onlybash/internal/config"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +28,8 @@ func TestEffortAddDirCopyCommands(t *testing.T) {
 		t.Fatalf("add dirs %v", m.opts.AddDirs)
 	}
 	var copied []string
+	orig := osc52
+	t.Cleanup(func() { osc52 = orig })
 	osc52 = func(s string) { copied = append(copied, s) }
 	m.copyCommand("")
 	if len(copied) != 0 || !strings.Contains(stripANSI(strings.Join(m.history, "")), "No response to copy yet.") {
@@ -154,6 +157,8 @@ func TestRewoundRestoresPrompt(t *testing.T) {
 
 func TestThemeCommand(t *testing.T) {
 	var saved string
+	orig := saveTheme
+	t.Cleanup(func() { saveTheme = orig })
 	saveTheme = func(name string) error { saved = name; return nil }
 	t.Cleanup(func() { SetTheme("dark") })
 	m := newModel(plainOpts())
@@ -214,5 +219,48 @@ func TestPermissionsEdit(t *testing.T) {
 	m.permissionsCommand("grant X")
 	if !strings.Contains(stripANSI(strings.Join(m.history, "")), "Usage: /permissions") {
 		t.Fatal("bad verb accepted")
+	}
+}
+
+func TestStatusLine(t *testing.T) {
+	var saved []string
+	orig := saveStatusLine
+	t.Cleanup(func() { saveStatusLine = orig })
+	saveStatusLine = func(c string) error { saved = append(saved, c); return nil }
+	o := plainOpts()
+	o.Model = "m-1"
+	m := newModel(o)
+	m.width = 100
+	cmd := m.statusLineCommand(`python3 -c "import json,sys; print('model=' + json.load(sys.stdin)['model']['id']); print('second')"`)
+	if cmd == nil || len(saved) != 1 {
+		t.Fatal("not set")
+	}
+	next, _ := m.Update(cmd())
+	m = next.(model)
+	if m.statusText != "model=m-1" || !strings.Contains(m.View(), "model=m-1") {
+		t.Fatalf("status %q", m.statusText)
+	}
+	m.statusLineCommand("off")
+	if m.statusText != "" || saved[1] != "" || strings.Contains(m.View(), "model=m-1") {
+		t.Fatal("not removed")
+	}
+}
+
+func TestStatusLineSetting(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	t.Setenv("HOME", home)
+	if err := saveStatusLine("echo hi"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := config.LoadSettings()
+	if err != nil || st.StatusLine == nil || st.StatusLine.Command != "echo hi" || st.StatusLine.Type != "command" {
+		t.Fatalf("%+v %v", st.StatusLine, err)
+	}
+	if err := saveStatusLine(""); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := config.LoadSettings(); st.StatusLine != nil {
+		t.Fatal("not removed")
 	}
 }

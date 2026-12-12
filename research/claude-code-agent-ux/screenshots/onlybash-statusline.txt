@@ -1,0 +1,20 @@
+===== /statusline <command>
+  ctx ' + str(d['context_window']['used_tokens']))"
+  ⎿  Status line set. It runs after each turn.
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+  [stub-model] ctx 0
+===== after a turn (context updated)
+✻ Brewed for 0s · 12 tokens
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+  [stub-model] ctx 12
+===== new session: loaded from settings
+❯ Try "how does <filepath> work?"
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+  [stub-model] ctx 0
