@@ -1,0 +1,68 @@
+package config
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/jymchng/onlybash/internal/core"
+	"github.com/jymchng/onlybash/internal/model"
+)
+
+// Check reports settings values that decode but cannot work: an unknown
+// provider api or auth, permission mode, autonomy mode, executor and so on.
+// Unknown keys are caught by decoding; Check catches the values, so
+// `onlybash config set` refuses a typo before it is written and
+// `onlybash config check` finds one in a hand-edited file.
+func (s *Settings) Check() []error {
+	var errs []error
+	bad := func(key, val, want string) {
+		errs = append(errs, fmt.Errorf("%s: %q is not valid (want %s)", key, val, want))
+	}
+	oneOf := func(key, val string, fold bool, want ...string) {
+		if val == "" {
+			return
+		}
+		for _, w := range want {
+			if val == w || (fold && strings.EqualFold(val, w)) {
+				return
+			}
+		}
+		bad(key, val, strings.Join(want, ", "))
+	}
+	if s.Mode != "" {
+		if _, err := core.ParseAutonomyMode(s.Mode); err != nil {
+			bad("mode", s.Mode, "guided, adaptive or autonomous")
+		}
+	}
+	if s.Permissions != nil && s.Permissions.DefaultMode != "" {
+		if _, ok := core.ParsePermissionMode(s.Permissions.DefaultMode); !ok {
+			bad("permissions.defaultMode", s.Permissions.DefaultMode, "auto, default, acceptEdits, plan, dontAsk or bypassPermissions")
+		}
+	}
+	oneOf("executor", s.Executor, false, "local", "docker", "none")
+	oneOf("transport", s.Transport, false, "memory", "nats")
+	oneOf("logLevel", s.LogLevel, false, "debug", "info", "warn", "error")
+	oneOf("logFormat", s.LogFormat, false, "json", "text")
+	oneOf("promptCacheTTL", s.PromptCacheTTL, false, "5m", "1h")
+	names := make([]string, 0, len(s.Providers))
+	for n := range s.Providers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		p := s.Providers[n]
+		key := "providers." + n
+		oneOf(key+".api", p.API, false, "openai", "anthropic", "codex", "fake")
+		oneOf(key+".auth", p.Auth, true, "apiKey", "optional", "none", "chatgpt-oauth")
+		if p.PromptCache != "" {
+			if _, err := model.ParseCacheStyle(p.PromptCache); err != nil {
+				bad(key+".promptCache", p.PromptCache, "auto, cache_control, key or off")
+			}
+		}
+		if b := p.BaseURL; b != "" && !strings.HasPrefix(b, "http://") && !strings.HasPrefix(b, "https://") {
+			bad(key+".baseUrl", b, "an http:// or https:// URL")
+		}
+	}
+	return errs
+}

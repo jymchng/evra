@@ -571,3 +571,28 @@ func TestNormalizeUsageIgnoresImpossibleCacheCount(t *testing.T) {
 		t.Fatalf("input = %d", u.InputTokens)
 	}
 }
+
+// A keyless gateway or local server ("auth": "none") runs without a key and
+// gets no auth header; without KeyOptional the key is still required.
+func TestAnthropicKeyOptional(t *testing.T) {
+	t.Parallel()
+	if _, err := NewAnthropic(ProviderConfig{BaseURL: "http://localhost:1"}); err == nil {
+		t.Fatal("a key should be required by default")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("x-api-key") != "" || r.Header.Get("Authorization") != "" {
+			t.Errorf("no auth header expected, got x-api-key=%q authorization=%q", r.Header.Get("x-api-key"), r.Header.Get("Authorization"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"m","model":"gpt-6-luna","role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Hi"}],"usage":{"input_tokens":1,"output_tokens":1}}`)
+	}))
+	defer srv.Close()
+	p, err := NewAnthropic(ProviderConfig{BaseURL: srv.URL, Model: "gpt-6-luna", KeyOptional: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := p.Complete(context.Background(), Request{Messages: []Message{{Role: RoleUser, Content: "hi"}}})
+	if err != nil || resp.Message.Content != "Hi" {
+		t.Fatalf("resp=%+v err=%v", resp, err)
+	}
+}

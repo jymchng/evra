@@ -128,6 +128,22 @@ loads skills (`{"name": …, "file": …, "args": …}`).
 | `POST` | `/v1/sessions/{session_id}/close` | Terminate and unregister. |
 | `GET` | `/v1/sessions/{session_id}/checkpoints` | Infrastructure checkpoints. |
 
+The per-user daemon saves agents, sessions, tasks and events to
+`~/.onlybash/daemon/state.json` and reloads them when it starts, so session
+and task ids stay valid across `onlybash restart`. A task that was not
+terminal when the daemon stopped comes back `FAILED` with
+`error` = "the daemon stopped while this task ran (…)", and its session
+`stopped`. Stored `model.delta` events of finished tasks are not kept.
+
+A task runs on its agent's `provider` and `model`, not the daemon's active
+provider. When that provider cannot be built (for example it was configured
+only by environment variables the daemon no longer has), the task fails with
+`provider NAME: … (this conversation runs on provider "NAME", which the
+daemon cannot use without the settings it was started with; save them …)`.
+When the daemon has no usable provider at all, tasks fail with
+`no model provider configured: <cause> (run onlybash doctor; after changing
+settings, onlybash restart)`.
+
 ## Tasks
 
 | Method | Path | Description |

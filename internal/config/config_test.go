@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jymchng/onlybash/internal/model"
 )
 
 func TestLoadDefaults(t *testing.T) {
@@ -346,5 +348,32 @@ func TestTaskPermissionsTrustAndSources(t *testing.T) {
 	}
 	if p := TaskPermissions(proj, []string{"none"}); len(p.Allow)+len(p.Deny) != 0 {
 		t.Fatalf("no sources: %+v", p)
+	}
+}
+
+// "auth": "none" (and "optional") reach the model layer as KeyOptional, so
+// an Anthropic-style local gateway starts without a key.
+func TestKeylessProviderIsKeyOptional(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("ONLYBASH_HOME", home)
+	for _, k := range []string{"ONLYBASH_PROVIDER", "ONLYBASH_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ONLYBASH_BASE_URL"} {
+		t.Setenv(k, "")
+	}
+	settings := `{"provider":"local","model":"gpt-6-luna","providers":{"local":{"api":"anthropic","baseUrl":"http://localhost:4000","auth":"none"},"keyed":{"api":"anthropic","baseUrl":"http://localhost:4001"}}}`
+	if err := os.WriteFile(filepath.Join(home, "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pc := cfg.ProviderConfig(); !pc.KeyOptional {
+		t.Fatalf("active keyless provider: KeyOptional = false (%+v)", pc)
+	}
+	if pc, err := cfg.ProviderConfigFor("keyed", ""); err != nil || pc.KeyOptional {
+		t.Fatalf("keyed provider: KeyOptional = %v err=%v", pc.KeyOptional, err)
+	}
+	if _, err := model.NewFromConfig(cfg.ProviderConfig()); err != nil {
+		t.Fatalf("keyless anthropic provider should build: %v", err)
 	}
 }

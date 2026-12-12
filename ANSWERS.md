@@ -63,3 +63,25 @@ view printed "✗ Failed:" with nothing after it. Both are fixed on dev
 now shows its reason. The exact error from your run could not be read
 (the daemon runs as root), so if it still fails after updating, the message
 will now say why.
+
+## 2026-12-12 — "how can one run onlybash with localhost:4000"
+
+The gateway at `localhost:4000` speaks the Anthropic Messages API and serves
+`gpt-6-luna`. Two ways, both verified with OnlyBash 0.8.60:
+
+1. Per shell, with environment variables (what every live test used):
+   `ANTHROPIC_BASE_URL=http://localhost:4000 ANTHROPIC_MODEL=gpt-6-luna
+   ANTHROPIC_AUTH_TOKEN=dummy ONLYBASH_PROVIDER=anthropic onlybash` (the
+   gateway accepts any token). The daemon reads the environment when it
+   starts, so run `onlybash restart` (with the same variables) if one is
+   already running with other settings.
+2. Saved in `~/.onlybash/settings.json`:
+   `onlybash config set providers.local.api anthropic`,
+   `… providers.local.baseUrl http://localhost:4000`,
+   `… providers.local.apiKey dummy`, `… providers.local.discoverModels true`,
+   `… provider local`, `… model gpt-6-luna`, then `onlybash restart`.
+
+Found while checking: `"auth": "none"` (documented for keyless local
+servers) does not work with `"api": "anthropic"`. The daemon logs
+"anthropic: api key is required", and tasks fail with only "no model
+provider configured". Use a placeholder key until that is fixed.

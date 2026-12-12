@@ -110,6 +110,7 @@ func (c *Config) ProviderConfig() model.ProviderConfig {
 		AuthHeader:   c.AuthHeader,
 		Headers:      c.Headers,
 		PromptCache:  cacheStyle(ps.PromptCache),
+		KeyOptional:  !ps.KeyRequired(),
 	}
 	if strings.EqualFold(ps.Auth, "chatgpt-oauth") {
 		pc.TokenSource = c.Credentials().TokenSource()
@@ -143,6 +144,7 @@ func (c *Config) ProviderConfigFor(name, modelID string) (model.ProviderConfig, 
 		AuthHeader:   ps.AuthHeader,
 		Headers:      ps.Headers,
 		PromptCache:  cacheStyle(ps.PromptCache),
+		KeyOptional:  !ps.KeyRequired(),
 	}
 	if strings.EqualFold(ps.Auth, "chatgpt-oauth") {
 		pc.TokenSource = c.Credentials().TokenSource()

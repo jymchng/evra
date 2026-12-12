@@ -1,0 +1,33 @@
+$ onlybash config init
+wrote $JOB_TMP/luna/home-p48b/settings.json
+
+Next:
+  onlybash config providers       see which providers are ready
+  $EDITOR $JOB_TMP/luna/home-p48b/settings.json
+                                  add your own under "providers": fill in an example, delete its
+                                  "disabled" line; discoverModels lists <baseUrl>/models in /model
+  onlybash config set provider NAME
+$ onlybash config init   # again
+$JOB_TMP/luna/home-p48b/settings.json already exists (left unchanged).
+Wrote the annotated example to $JOB_TMP/luna/home-p48b/settings.example.json:
+copy the parts you need, then `onlybash config check`.
+$ onlybash config add-provider gw --api anthropic --base-url http://localhost:4000 --auth none --model gpt-6-luna --use
+added provider gw to $JOB_TMP/luna/home-p48b/settings.json
+gw is now the active provider
+✓ models: gpt-6-luna, openai/gpt-6-luna
+$ onlybash config check
+✓ $JOB_TMP/luna/home-p48b/settings.json
+✓ provider gw (api anthropic, http://localhost:4000) ready
+To test the provider itself: onlybash doctor
+$ onlybash -p "say hello in one word"
+Hello
+$ onlybash config set permissions.defaultMode yolo
+onlybash: permissions.defaultMode: "yolo" is not valid (want auto, default, acceptEdits, plan, dontAsk or bypassPermissions) (nothing written)
+exit=1
+$ onlybash config set --local model gpt-6-luna
+set model in $JOB_TMP/luna/proj/.onlybash/settings.local.json
+The daemon (pid 1542900) still uses the settings it started with; apply with: onlybash restart
+$ onlybash config get model
+gpt-6-luna
+  from $JOB_TMP/luna/proj/.onlybash/settings.local.json
+  overrides $JOB_TMP/luna/home-p48b/settings.json: gpt-6-luna

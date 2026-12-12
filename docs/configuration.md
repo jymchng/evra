@@ -120,22 +120,45 @@ environment.
 
 ### Editing from the command line
 
+Recipes for the common setups (a gateway on `localhost:4000`, ChatGPT,
+several providers, per-project settings) are in
+[config-guide.md](config-guide.md).
+
 ```sh
 onlybash config                      # effective configuration, its sources, ignored Claude Code keys
-onlybash config init                 # starter settings.json (only when there is none)
+onlybash config init                 # annotated starter settings.json; when one exists,
+                                     # writes ~/.onlybash/settings.example.json instead
 onlybash config providers            # every provider, its API, and what it still needs
+onlybash config add-provider gw --api anthropic --base-url http://localhost:4000 --auth none --use
+                                     # define a provider in one step and list its models
 onlybash config env                  # environment variables OnlyBash reads, and which are set
 onlybash config env --all            # every Claude Code variable and its OnlyBash counterpart
+onlybash config get model            # the value in effect, its file, and what it overrides
 onlybash config set model MODEL-ID   # an id /model lists
+onlybash config set --project model MODEL-ID   # .onlybash/settings.json
+onlybash config set --local permissions.defaultMode acceptEdits   # .onlybash/settings.local.json
 onlybash config set env.HTTPS_PROXY http://proxy:3128
 onlybash config set providers.openai.discoverModels false
 onlybash config unset model
+onlybash config check                # validate every settings file and the provider
 onlybash config path
 ```
 
-`config set` writes the user file with mode 0600. A value that parses as a
-JSON literal (`true`, `5`, `["a","b"]`, `{...}`) is stored as JSON; anything
-else is stored as a string.
+`config set` writes the user file (or, with `--project`/`--local`, the
+project's) with mode 0600. A value that parses as a JSON literal (`true`,
+`5`, `["a","b"]`, `{...}`) is stored as JSON; anything else is stored as a
+string. A value OnlyBash knows to be invalid (an unknown `api`, `auth`,
+`mode`, `permissions.defaultMode`, `executor`, `logLevel`,
+`promptCacheTTL`, a `baseUrl` without `http://`/`https://`) is refused and
+nothing is written. When the daemon is running, `set` and `unset` remind you
+that `onlybash restart` applies the change.
+
+`config add-provider NAME` flags: `--api openai|anthropic|codex`,
+`--base-url URL`, `--auth apiKey|optional|none`, `--key-env VAR`,
+`--key-helper CMD`, `--model ID`, `--local`, `--use` (make it the active
+provider), `--scope user|project|local`. It writes `providers.NAME` with
+`discoverModels`, then asks `<baseUrl>/models` and prints what it lists, or
+why it could not.
 
 ## Providers are settings
 
@@ -196,7 +219,8 @@ What discovery reads, by `api`:
 | `anthropic` | `GET <baseUrl>/v1/models?limit=1000` with `x-api-key` (or `authHeader`) and `anthropic-version` | `data[].id` |
 | `codex` | the ChatGPT account's model catalogue | the models the plan includes |
 
-A local server needs no key: set `"auth": "none"` and `"local": true`, and
+A local server needs no key: set `"auth": "none"` and `"local": true` (any
+`api`, `anthropic` included; no auth header is sent), and
 `/model` shows "not running" when it does not answer:
 
 ```json
@@ -341,8 +365,18 @@ onlybash logs
 
 Settings and keys are read when the daemon starts, so run `onlybash restart`
 after changing them. A ChatGPT session and `auth.json` keys are re-read on use.
-With the default in-memory store, sessions do not survive a restart; set
-`dbUrl` to keep them.
+The daemon keeps its conversations (agents with their provider and model,
+sessions, tasks, events) in `~/.onlybash/daemon/state.json` (mode 0600),
+saved within seconds of a change and on exit, so they survive `restart`,
+`update` and the idle exit. A turn that was running when the daemon stopped
+is marked failed with the reason; resume the conversation to go on. A
+damaged file is moved aside (`state.json.bad-<time>`) and the daemon starts
+empty. With `dbUrl` set, Postgres holds them instead.
+
+Each conversation runs on the provider and model its agent started with, not
+on the current default: a conversation begun on a gateway resumes there
+while `"provider"` is `chatgpt`. See
+[config-guide.md#several-providers](config-guide.md#several-providers).
 
 To use a server elsewhere instead, set `"server"` (or `--server`,
 `ONLYBASH_SERVER`) and `"apiToken"`.

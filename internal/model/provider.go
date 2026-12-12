@@ -26,6 +26,10 @@ type ProviderConfig struct {
 	// AuthHeader sends the key in this header verbatim instead of the
 	// dialect's default ("Authorization: Bearer" or "x-api-key").
 	AuthHeader string
+	// KeyOptional lets a provider run without a key (settings "auth":
+	// "none" or "optional", e.g. a local server or a keyless gateway); no
+	// auth header is sent when the key is empty.
+	KeyOptional bool
 	// Headers are extra request headers (e.g. OpenRouter's HTTP-Referer).
 	Headers map[string]string
 	// TokenSource supplies an OAuth access token and account id per request

@@ -28,8 +28,10 @@ type Server struct {
 	Store    store.Store
 	Fabric   fabric.Fabric
 	Provider model.Provider
-	API      *api.Server
-	Logger   *slog.Logger
+	// providerErr is why the configured provider could not be built.
+	providerErr error
+	API         *api.Server
+	Logger      *slog.Logger
 
 	providers  *providerSet
 	lastSeen   atomic.Int64 // unix nanos of the latest request
@@ -49,6 +51,10 @@ type Options struct {
 	// runs get that project's skills and MCP servers. Only the per-user
 	// daemon sets it: a shared server must not read paths callers name.
 	LocalProjects bool
+	// StatePath, when set and no Store or database is given, keeps the
+	// in-memory store in this file across restarts (the per-user daemon:
+	// ~/.onlybash/daemon/state.json; see store.OpenMemoryFile).
+	StatePath string
 	// Store overrides the configured store (tests).
 	Store store.Store
 	// Fabric overrides the configured fabric (tests).
@@ -79,6 +85,19 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 			if err != nil {
 				return nil, fmt.Errorf("open postgres: %w", err)
 			}
+			s.closers = append(s.closers, st.Close)
+		} else if opts.StatePath != "" {
+			// The per-user daemon keeps its sessions across restarts,
+			// updates and idle exits (see store.OpenMemoryFile).
+			mem, err := store.OpenMemoryFile(opts.StatePath)
+			if err != nil {
+				s.Logger.Warn("session state", "err", err)
+			}
+			if mem == nil {
+				mem = store.NewMemory()
+			}
+			mem.StartAutosave(ctx, 5*time.Second, func(err error) { s.Logger.Warn("save session state", "err", err) })
+			st = mem
 			s.closers = append(s.closers, st.Close)
 		} else {
 			st = store.NewMemory()
@@ -111,6 +130,7 @@ func New(ctx context.Context, cfg *config.Config, opts Options) (*Server, error)
 		if err != nil {
 			// A server can still serve management endpoints without a provider.
 			slog.Warn("no model provider; task execution disabled", "err", err)
+			s.providerErr = err
 		} else {
 			s.Provider = p
 		}

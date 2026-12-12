@@ -21,8 +21,16 @@ func TestCLIConfigInitAndEnv(t *testing.T) {
 	if !strings.Contains(string(b), `"discoverModels": true`) {
 		t.Fatal("template has no discoverModels example")
 	}
-	if code, _, errOut := run("config", "init"); code == exitOK || !strings.Contains(errOut, "already exists") {
-		t.Fatalf("second init: %d %q", code, errOut)
+	// A second init keeps settings.json and writes the annotated example beside it.
+	before, _ := os.ReadFile(filepath.Join(home, "settings.json"))
+	if code, out, errOut := run("config", "init"); code != exitOK || !strings.Contains(out, "already exists") || !strings.Contains(out, "settings.example.json") {
+		t.Fatalf("second init: %d %q %q", code, out, errOut)
+	}
+	if after, _ := os.ReadFile(filepath.Join(home, "settings.json")); string(after) != string(before) {
+		t.Fatal("second init changed settings.json")
+	}
+	if ex, err := os.ReadFile(filepath.Join(home, "settings.example.json")); err != nil || !strings.Contains(string(ex), "my-anthropic-local") {
+		t.Fatalf("example not written: %v", err)
 	}
 	if code, out, _ := run("config", "providers"); code != exitOK || strings.Contains(out, "my-gateway") {
 		t.Fatalf("disabled examples listed:\n%s", out)
