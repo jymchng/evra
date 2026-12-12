@@ -33,3 +33,18 @@ func TestEffortAddDirCopyCommands(t *testing.T) {
 		t.Fatalf("copied %v", copied)
 	}
 }
+
+func TestContextCommand(t *testing.T) {
+	m := newModel(plainOpts())
+	m.width = 100
+	m.contextCommand()
+	if !strings.Contains(stripANSI(strings.Join(m.history, "")), "nothing yet") {
+		t.Fatal("empty context")
+	}
+	m.ctxUsed, m.ctxLimit = 50_000, 200_000
+	m.contextCommand()
+	out := stripANSI(strings.Join(m.history, ""))
+	if strings.Count(out, "⛁") != 50+1 || !strings.Contains(out, "50.0k/200k tokens (25%)") && !strings.Contains(out, "50k/200k tokens (25%)") {
+		t.Fatalf("grid:\n%s", out)
+	}
+}

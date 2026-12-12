@@ -15,6 +15,7 @@ Use `/model` to change the current agent and remember that provider and model fo
 
 With `-p`, the prompt argument comes first and piped text follows on a new line. The final assistant text goes to stdout. A failed turn returns a nonzero exit status. Use `--max-budget-usd` with a positive amount to cap the cost of a print-mode task.
 
+`/context` draws the context in use against the autocompact threshold.
 `/effort [level]` sets the reasoning effort of the next turns (`--effort`),
 `/add-dir <path>` adds a working directory (`--add-dir`), and `/copy [n]`
 copies the latest (or nth latest) answer to the clipboard through the system

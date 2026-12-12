@@ -71,6 +71,9 @@ func (m *model) execCommandArgs(name, args string) tea.Cmd {
 		return nil
 	case "/copy":
 		return m.copyCommand(args)
+	case "/context":
+		m.contextCommand()
+		return nil
 	case "/quit", "/exit":
 		return tea.Quit
 	default:
