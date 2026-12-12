@@ -1,0 +1,266 @@
+===== say hi
+OnlyBash v0.1.0-dev · stub-model
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+❯ say hi
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
+===== /help
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+                ── THE BASH-POWERED WORKSPACE ──
+OnlyBash v0.1.0-dev · stub-model
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+❯ say hi
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Help   General   Commands   Custom commands
+  OnlyBash works in your project and runs commands with your permission.
+  Shortcuts
+  ! for shell mode                    shift+tab to cycle modes            esc to interrupt
+  / for commands                      ctrl+s to stash prompt              ctrl+x ctrl+s to send queued input
+  ← for agents                        ctrl+o to view latest agent         ? to toggle shortcuts
+  For more help: https://github.com/jymchng/onlybash/tree/main/docs
+  ←/→ to switch · esc to close
+
+===== /model
+  Command Code  commandcode  ○ needs $COMMANDCODE_API_KEY
+  DeepSeek  deepseek  ○ needs $DEEPSEEK_API_KEY
+  Fireworks AI  fireworks  ○ needs $FIREWORKS_API_KEY
+  Google Gemini  gemini  ○ needs $GEMINI_API_KEY
+  Groq  groq  ○ needs $GROQ_API_KEY
+  llama.cpp server  llamacpp  ○ not running
+  LM Studio  lmstudio  ○ not running
+  Mistral  mistral  ○ needs $MISTRAL_API_KEY
+  Moonshot AI  moonshot  ○ needs $MOONSHOT_API_KEY
+  Ollama  ollama  ○ not running
+  OpenAI  openai  ○ needs $OPENAI_API_KEY
+  Any OpenAI-compatible endpoint (set baseUrl)  openai-compatible  ○ not configured
+  ↓ 5 more
+  ↑/↓ to select · enter to use · type to filter · esc to close
+
+===== /status
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+                ── THE BASH-POWERED WORKSPACE ──
+OnlyBash v0.1.0-dev · stub-model
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+❯ say hi
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings   Status   Config   Usage   Stats
+  Version:          v0.1.0-dev
+  Session ID:       ses_mxk5e1ns022ddaad9d820bb9
+  Session kind:     interactive
+  cwd:              /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+  Server:           http://127.0.0.1:35395
+  Agent:            agt_mxk5dynm63e6136b15f23ef2
+  Model:            stub-model
+  Mode:             autonomous
+  MCP servers:      none · /mcp
+  Skills:           0 · /skills
+  Setting sources:  User settings
+  ←/→ to switch · esc to close
+
+===== /usage
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+                ── THE BASH-POWERED WORKSPACE ──
+OnlyBash v0.1.0-dev · stub-model
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+❯ say hi
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings   Status   Config   Usage   Stats
+  Context window
+  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  0% used
+  /compact frees it · /autocompact sets when it happens by itself
+  Session
+  Estimated cost:         unknown (no price for this model: set modelPricing)
+  Total duration (API):   0s
+  Total duration (wall):  18s
+  Turns:                  1
+  Usage:                  12 tokens
+  ←/→ to switch · esc to close
+
+===== /config
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings   Status   Config   Usage   Stats
+  Provider:                 stub
+  Model:                    stub-model
+  Default permission mode:  autonomous (default)
+  Auto-compact:             on
+  Auto-compact at tokens:   auto (default)
+  Max output tokens:        128000 (default)
+  Prompt caching:           on
+  Prompt cache TTL:         5m (default)
+  Executor:                 local (default)
+  Sandbox network:          on
+  Transport:                memory (default)
+  Daemon idle minutes:      30 (default)
+  Log level:                info (default)
+  MCP servers (user):       0
+  Skill overrides:          0
+  Change with: onlybash config set <key> <value>
+  ←/→ to switch · esc to close
+
+===== /autocompact
+❯ say hi
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Auto-compact window
+  Current setting for stub-model: 400k tokens (default)
+  Auto-compact summarises the conversation as its context nears this size, so the next turn starts from the
+  summary instead of the full history.
+  The auto setting uses OnlyBash's default of 400k tokens and is recommended. You can override it below.
+  Window: auto
+  ─▲─────────────────────────────────────────────────────────────
+  auto  100k  200k  300k  400k  500k  600k  700k  800k  900k   1m
+  ←/→ to adjust · enter to apply · esc to cancel
+
+===== /autocompact off
+  ⎿  Auto-compact window for stub-model unchanged: 400k tokens (default)
+  auto-compact off
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
+===== /autocompact on
+  auto-compact off
+  auto-compact on at 400.0k tokens
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
+===== /goal
+❯ say hi
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+  ⎿  Auto-compact window for stub-model unchanged: 400k tokens (default)
+  auto-compact off
+  auto-compact on at 400.0k tokens
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Goal
+  No goal set
+  /goal <condition> to set one
+  esc to close
+
+===== /mcp
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+❯ say hi
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+  ⎿  Auto-compact window for stub-model unchanged: 400k tokens (default)
+  auto-compact off
+  auto-compact on at 400.0k tokens
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  MCP servers
+  0 servers
+  No MCP servers. Add one: onlybash mcp add NAME -- COMMAND, or a .mcp.json in the project.
+  Learn more: docs/skills-and-mcp.md
+  ↑/↓ to navigate · enter to view · esc to close
+
+===== /memory
+● Done.
+✻ Brewed for 0s · 12 tokens
+  ⎿  Auto-compact window for stub-model unchanged: 400k tokens (default)
+  auto-compact off
+  auto-compact on at 400.0k tokens
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Memory
+    Auto-memory  on
+  ❯ User · ONLYBASH.md
+    /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/home/.onlybash/ONLYBASH.md
+    Project · ONLYBASH.md
+    /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj/ONLYBASH.md
+    Auto memory · MEMORY.md
+    /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/home/.onlybash/projects/c6e9a20f96f5aab65d6d8139d2222693620dd8aa
+    Open learned notes folder
+  ↑/↓ choose file · enter open · tab auto-memory · esc close
+
+===== /skills
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+❯ say hi
+Thought for 0s
+● Done.
+✻ Brewed for 0s · 12 tokens
+  ⎿  Auto-compact window for stub-model unchanged: 400k tokens (default)
+  auto-compact off
+  auto-compact on at 400.0k tokens
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Skills
+  0 skills
+  ⌕ Search skills…
+  No skills. Add a SKILL.md under ~/.onlybash/skills/<name>/ or ./.claude/skills/<name>/
+  ↑/↓ to navigate · space to change · / to search · t to sort · esc to close
+
+===== /compact
+  auto-compact off
+  auto-compact on at 400.0k tokens
+❯ /skills
+  ⎿  No changes
+  ✻ Compacting conversation…
+  ✻ Conversation compacted · 10 → 79 tokens · the next turn starts from the summary
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
+===== /rename slash pass
+❯ /rename slash pass
+  ⎿  Session renamed to: slash pass
+───────────────────────────────────────────────────────────────────────────────────────────────── slash pass ─
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
+===== /export slash-pass
+❯ /export slash-pass
+  ⎿  Conversation exported to /home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj/slash-pass.txt
+───────────────────────────────────────────────────────────────────────────────────────────────── slash pass ─
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
+===== /clear
+ ██████╗ ███╗   ██╗██╗  ██╗   ██╗██████╗  █████╗ ███████╗██╗  ██╗
+██╔═══██╗████╗  ██║██║  ╚██╗ ██╔╝██╔══██╗██╔══██╗██╔════╝██║  ██║
+██║   ██║██╔██╗ ██║██║   ╚████╔╝ ██████╔╝███████║███████╗███████║
+██║   ██║██║╚██╗██║██║    ╚██╔╝  ██╔══██╗██╔══██║╚════██║██╔══██║
+╚██████╔╝██║ ╚████║███████╗██║   ██████╔╝██║  ██║███████║██║  ██║
+ ╚═════╝ ╚═╝  ╚═══╝╚══════╝╚═╝   ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
+                ── THE BASH-POWERED WORKSPACE ──
+OnlyBash v0.1.0-dev · stub-model
+/home/ai-slave3/.claude/jobs/2e9bfe87/tmp/proj
+───────────────────────────────────────────────────────────────────────────────────────────────── slash pass ─
+❯ Try "how does <filepath> work?"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
+===== /exit
+EXITED
+

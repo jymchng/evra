@@ -140,7 +140,7 @@ Commands:
   restart    Restart the daemon (picks up a new binary, settings or credentials)
   stop [ID]  Stop a session, or the daemon when called without arguments
   kill ID    Stop a session and keep its conversation
-  logs       Print the daemon log
+  logs [ID|NAME]  Print a session's recent conversation, or the daemon log
   update     Install the latest release (--check to only look)
   version    Print build information
   help       Show this help
@@ -167,7 +167,7 @@ var simpleHelp = map[string]string{
 	"status":  "Show the per-user daemon: pid, version, url, uptime, log file.",
 	"restart": "Restart the daemon so it picks up a new binary, settings or credentials.",
 	"stop":    "Stop a session by ID, or the daemon with no arguments.",
-	"logs":    "Print the daemon log.",
+	"logs":    "Print a session's recent conversation (by id or part of its name), or the daemon log.",
 }
 
 func wantsHelp(args []string) bool {

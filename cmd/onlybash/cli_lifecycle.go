@@ -13,6 +13,7 @@ import (
 	"github.com/jymchng/onlybash/internal/client"
 	"github.com/jymchng/onlybash/internal/core"
 	"github.com/jymchng/onlybash/internal/envvar"
+	"github.com/jymchng/onlybash/internal/tui"
 	"github.com/jymchng/onlybash/internal/update"
 )
 
@@ -147,21 +148,59 @@ func stopConversation(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// runLogs prints the daemon log's tail.
+// runLogs prints a session's recent conversation (`onlybash logs <id|name>`,
+// as Claude Code's `claude logs`), or the daemon log's tail with no session.
 func runLogs(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("onlybash logs [<id|name>]", flag.ContinueOnError)
+	var cf commonFlags
+	addCommon(fs, &cf)
+	code, ok, rest := parseFlags(fs, args, stderr)
+	if !ok {
+		return code
+	}
+	if len(rest) > 1 {
+		return usageError(stderr, "expected one session id or name (quote a name with spaces)")
+	}
+	if len(rest) == 1 {
+		ctx, cancel := signalContext()
+		defer cancel()
+		c := newAPIClient(cf)
+		session, err := resolveAttachment(ctx, c, rest[0])
+		if err != nil {
+			return fail(stderr, err)
+		}
+		tr, err := c.Transcript(ctx, session.ID)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		raw, _ := tr["entries"].([]any)
+		var entries []map[string]any
+		for _, v := range raw {
+			if entry, ok := v.(map[string]any); ok {
+				entries = append(entries, entry)
+			}
+		}
+		_, _ = io.WriteString(stdout, tailLines([]byte(tui.PlainTranscript(entries, 100))))
+		return exitOK
+	}
 	b, err := os.ReadFile(daemonManager().LogPath())
 	if err != nil {
 		return fail(stderr, err)
 	}
+	_, _ = stdout.Write([]byte(tailLines(b)))
+	return exitOK
+}
+
+// tailLines keeps the last 16 KiB of b, starting at a whole line.
+func tailLines(b []byte) string {
 	const tail = 16 << 10
 	if len(b) > tail {
 		b = b[len(b)-tail:]
 		if i := bytes.IndexByte(b, '\n'); i >= 0 {
-			b = b[i+1:] // start at a whole line
+			b = b[i+1:]
 		}
 	}
-	_, _ = stdout.Write(b)
-	return exitOK
+	return string(b)
 }
 
 // runUpdate is `onlybash update`: install the latest release over this

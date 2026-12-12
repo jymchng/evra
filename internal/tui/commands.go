@@ -156,7 +156,7 @@ func (m *model) autocompactCommand(args string) {
 	}
 	state := "off"
 	if th := config.AutoCompactThreshold(); th > 0 {
-		state = fmt.Sprintf("on at %s tokens", humanTokens(int64(th)))
+		state = fmt.Sprintf("on at %s tokens", windowLabel(th))
 	}
 	m.history = append(m.history, m.styles.dim.Render("  auto-compact "+state)+"\n\n")
 }

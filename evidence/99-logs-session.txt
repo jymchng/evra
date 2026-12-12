@@ -1,0 +1,14 @@
+$ onlybash logs "logs check"
+❯ say hi
+
+● Done.
+
+→ exit 0
+
+$ onlybash logs nosuch
+onlybash: no session matching "nosuch". Run 'onlybash agents' to list sessions
+→ exit 1
+
+$ onlybash logs | tail -2
+{"time":"2026-12-12T09:25:49.951178455+01:00","level":"INFO","msg":"onlybash daemon listening","url":"http://127.0.0.1:44801","pid":1089400,"provider":"stub","version":"dev","idle_exit":"1h0m0s"}
+{"time":"2026-12-12T09:25:50.064090184+01:00","level":"INFO","msg":"launching task","task_id":"tsk_mxk5h69b1fc2940e3cef787a"}

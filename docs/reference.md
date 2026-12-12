@@ -29,7 +29,7 @@ can call. Each row links to the guide that explains it. `onlybash <command>
 | `onlybash status` / `restart` | The per-user daemon: state, or restart with a new binary or settings | [OPERATIONS.md](OPERATIONS.md) |
 | `onlybash stop [ID]` | Stop a session's work, or the daemon with no id | [OPERATIONS.md](OPERATIONS.md) |
 | `onlybash kill ID` | Stop a session and keep its conversation | [OPERATIONS.md](OPERATIONS.md) |
-| `onlybash logs` | Print the daemon log | [OPERATIONS.md](OPERATIONS.md) |
+| `onlybash logs [ID\|NAME]` | A session's recent conversation (by id or part of its name), or the daemon log with no session | [OPERATIONS.md](OPERATIONS.md) |
 | `onlybash update [--check]` | Install the latest release | [README](../README.md) |
 | `onlybash version`, `help` | Build information, usage | |
 
